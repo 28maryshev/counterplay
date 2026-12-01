@@ -305,6 +305,29 @@ case "$acode" in
   *) warn "админка отвечает $acode" ;;
 esac
 
+# Картинки блога. 22.10 из самой читаемой статьи сняли картинку, файл остался
+# лежать без ссылки, и полтора месяца этого никто не видел. Проверку держит сам
+# сайт (scripts/check-blog.mjs): статьи против public/ и против живых страниц —
+# каждая картинка статьи на странице есть и открывается. Здесь только её вывод.
+SITE_REPO_DIR="${SITE_REPO:-/c/Indexcounterplay}"
+if [ -f "$SITE_REPO_DIR/scripts/check-blog.mjs" ] && command -v node >/dev/null 2>&1; then
+  blog_out=$(cd "$SITE_REPO_DIR" && SITE_URL="$SITE_URL" node scripts/check-blog.mjs --live 2>&1)
+  # heredoc, а не конвейер: иначе while уйдёт в подоболочку и счётчики потеряются
+  while IFS= read -r line; do
+    case "$line" in
+      "ok: "*)   ok   "блог: ${line#ok: }" ;;
+      "note: "*) echo "  [ .. ] блог: ${line#note: }" ;;
+      "warn: "*) warn "блог: ${line#warn: }" ;;
+      "bad: "*)  bad  "блог: ${line#bad: }" ;;
+      ?*)        bad  "блог: проверка упала: $line" ;;
+    esac
+  done <<EOF
+$blog_out
+EOF
+else
+  warn "блог: нет $SITE_REPO_DIR/scripts/check-blog.mjs или node — картинки статей не проверены"
+fi
+
 # ──────────────────────── база движка в релизе ────────────────────────
 head2 "БАЗА ДВИЖКА (релиз data)"
 man=$(curl -sL --max-time 25 "https://github.com/$REPO/releases/download/data/data-version.json" 2>/dev/null)
