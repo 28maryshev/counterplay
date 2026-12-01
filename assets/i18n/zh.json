@@ -41,7 +41,10 @@
     "f3body": " 考虑你的熟练度——优先拿手英雄，不盲目反制。",
     "updateReady": "新版本 {0} — 请重启 Counterplay",
     "draftOff": "选人推荐已关闭，选人阶段不会弹出窗口。可在设置中重新开启。",
-    "alert": "注意"
+    "alert": "注意",
+    "donate": "请我们喝杯咖啡",
+    "donateWhy": "永久免费 · $3 助力 Counterplay 成长",
+    "donateTip": "将打开 ko-fi.com/counterplay。可用银行卡或 PayPal，无需注册"
   },
   "tip": {
     "pin": "贴靠到客户端右边缘",
@@ -598,13 +601,13 @@
     "splitHint": "拖动可以给英雄池或胜率留出更多空间",
     "duoNoPool": "给双排池加星，你们的共同胜率就会出现在这里。",
     "duoNoMate": "还没有识别出队友。用这个池一起进入选人阶段，或导入对方的池文件，组合就会开始统计。",
-    "mateChange": "Change partner",
-    "mateUnknown": "not set",
-    "mateNone": "No games together yet",
-    "mateForget": "Forget partner",
+    "mateChange": "更换搭档",
+    "mateUnknown": "未设置",
+    "mateNone": "还没有一起玩过的对局",
+    "mateForget": "清除搭档",
     "mateReset": "重置",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
-    "duoSuggest": "Suggest your partner takes {0}"
+    "mateWhy": "此池跟随的人：程序会在你的队伍中寻找这个人，并据此统计组合胜率",
+    "duoSuggest": "建议搭档选 {0}"
   },
   "phaseState": {
     "none": "就绪",
@@ -645,6 +648,8 @@
     "readyChampsHint": "最近30天各英雄的胜率",
     "readyPhase": "状态行",
     "readyPhaseHint": "就绪、房间或选人，当前在做什么",
+    "readyDonate": "打赏按钮",
+    "readyDonateHint": "链接到 Ko-fi 打赏页面。所有功能仍然免费",
     "readyBeta": "信息面板",
     "readyBetaHint": "新闻、提示、更新和故障通知",
     "draftRolePool": "本位置全部英雄",

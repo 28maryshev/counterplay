@@ -41,7 +41,10 @@
     "f3body": " 熟練度を加味 — まず得意チャンピオン、無理なカウンターは避けます。",
     "updateReady": "新バージョン {0} — Counterplay を再起動してください",
     "draftOff": "ピック提案はオフです。チャンピオン選択中もウィンドウは出ません。設定で戻せます。",
-    "alert": "注意"
+    "alert": "注意",
+    "donate": "コーヒーをおごる",
+    "donateWhy": "ずっと無料 · $3 で Counterplay の開発を応援",
+    "donateTip": "ko-fi.com/counterplay が開きます。カードまたは PayPal、登録不要"
   },
   "tip": {
     "pin": "クライアントの右端に固定",
@@ -598,13 +601,13 @@
     "splitHint": "ドラッグするとプールか勝率の表示領域を広げられます",
     "duoNoPool": "デュオプールに星を付けると、二人の勝率がここに表示されます。",
     "duoNoMate": "相方をまだ特定できていません。このプールで一緒にドラフトに入るか、相手のプールファイルを読み込むと集計が始まります。",
-    "mateChange": "Change partner",
-    "mateUnknown": "not set",
-    "mateNone": "No games together yet",
-    "mateForget": "Forget partner",
+    "mateChange": "相方を変更",
+    "mateUnknown": "未設定",
+    "mateNone": "まだ一緒にプレイした試合はありません",
+    "mateForget": "相方を解除",
     "mateReset": "リセット",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
-    "duoSuggest": "Suggest your partner takes {0}"
+    "mateWhy": "このプールが追う相手：アプリはチーム内でこの人を探し、ペアの勝率をこの人で集計します",
+    "duoSuggest": "相方には{0}がおすすめ"
   },
   "phaseState": {
     "none": "待機中",
@@ -645,6 +648,8 @@
     "readyChampsHint": "直近30日のチャンピオン別勝率",
     "readyPhase": "ステータス行",
     "readyPhaseHint": "準備完了・ロビー・ドラフト — 今の状況",
+    "readyDonate": "応援ボタン",
+    "readyDonateHint": "Ko-fi の応援ページへのリンク。すべての機能は無料のままです",
     "readyBeta": "情報パネル",
     "readyBetaHint": "ニュース、ヒント、アップデート、障害のお知らせ",
     "draftRolePool": "ロールの全チャンピオン",

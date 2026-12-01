@@ -41,7 +41,10 @@
     "f3body": " Uwzględnia twoje mastery — najpierw komfortowe postacie, żadnych ślepych kontr-picków.",
     "updateReady": "Nowa wersja {0} — uruchom Counterplay ponownie",
     "draftOff": "Podpowiedzi do picków są wyłączone — w drafcie okno się nie pojawi. Możesz je włączyć w ustawieniach.",
-    "alert": "UWAGA"
+    "alert": "UWAGA",
+    "donate": "Postaw nam kawę",
+    "donateWhy": "Zawsze za darmo · $3 pomaga rozwijać Counterplay",
+    "donateTip": "Otwiera ko-fi.com/counterplay. Karta lub PayPal, bez rejestracji"
   },
   "tip": {
     "pin": "Przypnij do prawej krawędzi klienta",
@@ -603,7 +606,7 @@
     "mateNone": "Brak wspólnych gier",
     "mateForget": "Zapomnij partnera",
     "mateReset": "Resetuj",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
+    "mateWhy": "Kogo śledzi ta pula: aplikacja szuka w drużynie właśnie tej osoby i według niej liczy winrate duetu",
     "duoSuggest": "Propozycja dla partnera: {0}"
   },
   "phaseState": {
@@ -645,6 +648,8 @@
     "readyChampsHint": "Winrate na bohatera z ostatnich 30 dni",
     "readyPhase": "Pasek stanu",
     "readyPhaseHint": "Gotowe, Lobby czy Draft — co dzieje się teraz",
+    "readyDonate": "Przycisk wsparcia",
+    "readyDonateHint": "Link do strony napiwków na Ko-fi. Wszystkie funkcje pozostają darmowe",
     "readyBeta": "Panel informacyjny",
     "readyBetaHint": "Nowości, porady, aktualizacje i komunikaty o awariach",
     "draftRolePool": "Wszyscy bohaterowie roli",

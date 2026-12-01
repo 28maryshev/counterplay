@@ -20,7 +20,10 @@
     "f3body": " Berücksichtigt deine Mastery — Comfort-Champions zuerst, keine blinden Konterpicks.",
     "updateReady": "Neue Version {0} — starte Counterplay neu",
     "draftOff": "Pick-Vorschläge sind aus — das Fenster bleibt in der Championauswahl ausgeblendet. Du kannst sie in den Einstellungen wieder einschalten.",
-    "alert": "ACHTUNG"
+    "alert": "ACHTUNG",
+    "donate": "Spendier uns einen Kaffee",
+    "donateWhy": "Immer kostenlos · $3 für die Weiterentwicklung von Counterplay",
+    "donateTip": "Öffnet ko-fi.com/counterplay. Karte oder PayPal, ohne Anmeldung"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",
@@ -603,7 +606,7 @@
     "mateNone": "Noch keine gemeinsamen Spiele",
     "mateForget": "Partner vergessen",
     "mateReset": "Zurücksetzen",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
+    "mateWhy": "Wem dieser Pool folgt: Die App sucht genau diese Person in deinem Team und berechnet nach ihr die Winrates des Duos",
     "duoSuggest": "Vorschlag für deinen Partner: {0}"
   },
   "phaseState": {
@@ -645,6 +648,8 @@
     "readyChampsHint": "Winrate pro Champion über die letzten 30 Tage",
     "readyPhase": "Statuszeile",
     "readyPhaseHint": "Bereit, Lobby oder Draft — was gerade passiert",
+    "readyDonate": "Spenden-Button",
+    "readyDonateHint": "Link zur Spendenseite auf Ko-fi. Alle Funktionen bleiben kostenlos",
     "readyBeta": "Infofeld",
     "readyBetaHint": "Neuigkeiten, Tipps, Updates und Störungsmeldungen",
     "draftRolePool": "Alle Champions deiner Rolle",

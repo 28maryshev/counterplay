@@ -41,7 +41,10 @@
     "f3body": " คำนึงถึงความชำนาญ — แชมป์ถนัดก่อน ไม่เคาน์เตอร์แบบมองไม่เห็น",
     "updateReady": "เวอร์ชันใหม่ {0} — เปิด Counterplay ใหม่อีกครั้ง",
     "draftOff": "คำแนะนำการพิคถูกปิดอยู่ — หน้าต่างจะไม่ขึ้นตอนเลือกแชมเปียน เปิดกลับได้ที่หน้าตั้งค่า",
-    "alert": "โปรดทราบ"
+    "alert": "โปรดทราบ",
+    "donate": "เลี้ยงกาแฟเราสักแก้ว",
+    "donateWhy": "ใช้ฟรีตลอดไป · $3 ช่วยให้ Counterplay เติบโต",
+    "donateTip": "เปิด ko-fi.com/counterplay จ่ายด้วยบัตรหรือ PayPal ไม่ต้องสมัคร"
   },
   "tip": {
     "pin": "ปักไว้ที่ขอบขวาของไคลเอนต์",
@@ -598,13 +601,13 @@
     "splitHint": "ลากเพื่อเพิ่มพื้นที่ให้กับพูลหรืออัตราชนะ",
     "duoNoPool": "ติดดาวให้พูลดูโอ แล้วอัตราชนะร่วมกันจะขึ้นที่นี่",
     "duoNoMate": "ยังไม่ทราบว่าเพื่อนดูโอคือใคร เข้าดราฟต์ด้วยกันโดยใช้พูลนี้ หรือโหลดไฟล์พูลของเขา แล้วระบบจะเริ่มนับ",
-    "mateChange": "Change partner",
-    "mateUnknown": "not set",
-    "mateNone": "No games together yet",
-    "mateForget": "Forget partner",
+    "mateChange": "เปลี่ยนเพื่อนดูโอ",
+    "mateUnknown": "ยังไม่ได้เลือก",
+    "mateNone": "ยังไม่มีเกมที่เล่นด้วยกัน",
+    "mateForget": "ลบเพื่อนดูโอ",
     "mateReset": "รีเซ็ต",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
-    "duoSuggest": "Suggest your partner takes {0}"
+    "mateWhy": "พูลนี้ติดตามใคร: แอปจะหาคนนี้ในทีมของคุณ แล้วนับอัตราชนะของคู่จากเขา",
+    "duoSuggest": "แนะนำให้เพื่อนดูโอเล่น {0}"
   },
   "phaseState": {
     "none": "พร้อม",
@@ -645,6 +648,8 @@
     "readyChampsHint": "อัตราชนะรายแชมเปียนใน 30 วันล่าสุด",
     "readyPhase": "แถบสถานะ",
     "readyPhaseHint": "พร้อม ล็อบบี้ หรือดราฟต์ — ตอนนี้เกิดอะไรขึ้น",
+    "readyDonate": "ปุ่มสนับสนุน",
+    "readyDonateHint": "ลิงก์ไปหน้าสนับสนุนบน Ko-fi ทุกฟีเจอร์ยังใช้ฟรี",
     "readyBeta": "แผงข้อมูล",
     "readyBetaHint": "ข่าว เคล็ดลับ อัปเดต และแจ้งปัญหา",
     "draftRolePool": "แชมเปียนทั้งหมดในตำแหน่งคุณ",

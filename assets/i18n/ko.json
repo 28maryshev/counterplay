@@ -20,7 +20,10 @@
     "f3body": " 당신의 숙련도를 반영합니다 — 자신 있는 챔피언 우선, 무리한 카운터픽은 배제합니다.",
     "updateReady": "새 버전 {0} — Counterplay를 다시 시작하세요",
     "draftOff": "픽 추천이 꺼져 있어 밴픽에서 창이 뜨지 않습니다. 설정에서 다시 켤 수 있습니다.",
-    "alert": "주의"
+    "alert": "주의",
+    "donate": "커피 한 잔 사주기",
+    "donateWhy": "언제나 무료 · $3가 Counterplay 발전에 힘이 됩니다",
+    "donateTip": "ko-fi.com/counterplay가 열립니다. 카드 또는 PayPal, 가입 불필요"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",
@@ -598,13 +601,13 @@
     "splitHint": "드래그하면 챔피언 풀이나 승률 쪽에 더 넓은 자리를 줄 수 있습니다",
     "duoNoPool": "듀오 풀에 별을 표시하면 함께한 승률이 여기에 표시됩니다.",
     "duoNoMate": "아직 듀오 상대를 확인하지 못했습니다. 이 풀로 함께 드래프트에 들어가거나 상대의 풀 파일을 불러오면 조합이 집계됩니다.",
-    "mateChange": "Change partner",
-    "mateUnknown": "not set",
-    "mateNone": "No games together yet",
-    "mateForget": "Forget partner",
+    "mateChange": "듀오 상대 변경",
+    "mateUnknown": "미지정",
+    "mateNone": "아직 함께한 게임이 없습니다",
+    "mateForget": "듀오 상대 지우기",
     "mateReset": "초기화",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
-    "duoSuggest": "Suggest your partner takes {0}"
+    "mateWhy": "이 풀이 따르는 사람: 앱이 팀에서 바로 이 사람을 찾아 그 기준으로 조합 승률을 계산합니다",
+    "duoSuggest": "듀오 상대에게 {0} 추천"
   },
   "phaseState": {
     "none": "대기 중",
@@ -645,6 +648,8 @@
     "readyChampsHint": "최근 30일 챔피언별 승률",
     "readyPhase": "상태 표시줄",
     "readyPhaseHint": "준비됨, 로비, 밴픽 — 지금 상황",
+    "readyDonate": "후원 버튼",
+    "readyDonateHint": "Ko-fi 후원 페이지 링크. 모든 기능은 계속 무료입니다",
     "readyBeta": "정보 패널",
     "readyBetaHint": "소식, 팁, 업데이트, 장애 알림",
     "draftRolePool": "내 역할 전체 챔피언",

@@ -41,7 +41,10 @@
     "f3body": " Tính đến độ thành thạo — ưu tiên tướng quen tay, không khắc chế mù.",
     "updateReady": "Phiên bản mới {0} — khởi động lại Counterplay",
     "draftOff": "Gợi ý chọn tướng đang tắt — cửa sổ sẽ không hiện khi chọn tướng. Bạn có thể bật lại trong Cài đặt.",
-    "alert": "CHÚ Ý"
+    "alert": "CHÚ Ý",
+    "donate": "Mời chúng tôi một ly cà phê",
+    "donateWhy": "Luôn miễn phí · $3 giúp Counterplay phát triển",
+    "donateTip": "Mở ko-fi.com/counterplay. Thẻ hoặc PayPal, không cần đăng ký"
   },
   "tip": {
     "pin": "Ghim vào mép phải của client",
@@ -598,13 +601,13 @@
     "splitHint": "Kéo để dành thêm chỗ cho pool hoặc tỉ lệ thắng",
     "duoNoPool": "Đánh dấu sao một pool đôi, tỷ lệ thắng chung sẽ hiện ở đây.",
     "duoNoMate": "Chưa xác định được người chơi cùng. Hãy vào draft cùng nhau với pool này, hoặc nhập tệp pool của họ, rồi các cặp sẽ bắt đầu được tính.",
-    "mateChange": "Change partner",
-    "mateUnknown": "not set",
-    "mateNone": "No games together yet",
-    "mateForget": "Forget partner",
+    "mateChange": "Đổi người chơi cùng",
+    "mateUnknown": "chưa chọn",
+    "mateNone": "Chưa có trận nào chơi cùng",
+    "mateForget": "Bỏ người chơi cùng",
     "mateReset": "Đặt lại",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
-    "duoSuggest": "Suggest your partner takes {0}"
+    "mateWhy": "Pool này theo dõi ai: ứng dụng tìm đúng người này trong đội của bạn và tính tỷ lệ thắng của cặp theo họ",
+    "duoSuggest": "Gợi ý người chơi cùng chọn {0}"
   },
   "phaseState": {
     "none": "Sẵn sàng",
@@ -645,6 +648,8 @@
     "readyChampsHint": "Tỉ lệ thắng theo tướng trong 30 ngày qua",
     "readyPhase": "Dòng trạng thái",
     "readyPhaseHint": "Sẵn sàng, Sảnh chờ hay Draft — đang diễn ra điều gì",
+    "readyDonate": "Nút ủng hộ",
+    "readyDonateHint": "Liên kết tới trang ủng hộ trên Ko-fi. Mọi tính năng vẫn miễn phí",
     "readyBeta": "Bảng thông tin",
     "readyBetaHint": "Tin tức, mẹo, cập nhật và thông báo sự cố",
     "draftRolePool": "Mọi tướng cho vị trí của bạn",

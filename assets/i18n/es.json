@@ -20,7 +20,10 @@
     "f3body": " Tiene en cuenta tu maestría — primero tus campeones de confianza, sin contra-picks a ciegas.",
     "updateReady": "Nueva versión {0} — reinicia Counterplay",
     "draftOff": "Las sugerencias de pick están desactivadas — la ventana no aparecerá en el draft. Puedes volver a activarlas en Ajustes.",
-    "alert": "ATENCIÓN"
+    "alert": "ATENCIÓN",
+    "donate": "Invítanos a un café",
+    "donateWhy": "Siempre gratis · $3 ayudan a que Counterplay crezca",
+    "donateTip": "Abre ko-fi.com/counterplay. Tarjeta o PayPal, sin registro"
   },
   "metric": {
     "base": "Fuerza este parche",
@@ -603,7 +606,7 @@
     "mateNone": "Aún no hay partidas juntos",
     "mateForget": "Olvidar compañero",
     "mateReset": "Restablecer",
-    "mateWhy": "Who this pool follows: the app looks for this exact person in your team and counts the pair's win rates by them",
+    "mateWhy": "A quién sigue este pool: la app busca a esta persona en tu equipo y calcula con ella los winrates de la pareja",
     "duoSuggest": "Sugerencia para tu compañero: {0}"
   },
   "phaseState": {
@@ -645,6 +648,8 @@
     "readyChampsHint": "Winrate por campeón en los últimos 30 días",
     "readyPhase": "Línea de estado",
     "readyPhaseHint": "Listo, Sala o Draft — qué está pasando ahora mismo",
+    "readyDonate": "Botón de apoyo",
+    "readyDonateHint": "Enlace a la página de propinas de Ko-fi. Todas las funciones siguen siendo gratis",
     "readyBeta": "Panel de información",
     "readyBetaHint": "Noticias, consejos, actualizaciones y avisos de fallos",
     "draftRolePool": "Todos los campeones de tu rol",
