@@ -89,8 +89,9 @@
     "updateReady": "New version {0} — restart Counterplay",
     "draftOff": "Pick suggestions are off — the window stays hidden during champion select. You can turn them back on in Settings.",
     "alert": "ATTENTION",
-    "donate": "Support Counterplay",
-    "donateTip": "Every feature stays free. A tip on Ko-fi helps keep the servers running."
+    "donate": "Buy us a coffee",
+    "donateWhy": "Always free · $3 helps keep stats fresh every patch",
+    "donateTip": "Opens ko-fi.com/counterplay. Card or PayPal, no sign-up"
   },
   "tip": {
     "pin": "Pin to the right edge of the client",
