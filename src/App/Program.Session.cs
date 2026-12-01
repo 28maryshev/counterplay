@@ -108,8 +108,11 @@ partial class Program
                                     overlay.SetOwnedChampions);
         await owned.LoadAsync("подключение", ct);
         // Аккаунт (puuid) — ключ пулов чемпионов: подгружаем набор этого игрока.
-        var (poolPuuid, poolName) = await PlayerInfo.GetAccountAsync(http, ct);
-        PoolStore.SetAccount(poolPuuid, poolName);
+        // Только что запущенный клиент отвечает 404 — тогда аккаунт спросим
+        // ещё раз после подписки и на событиях (AccountWatch).
+        var account = new AccountWatch(c => PlayerInfo.GetAccountAsync(http, c));
+        var firstAccount = await account.CheckAsync("подключение", ct);
+        PoolStore.SetAccount(firstAccount?.Puuid, firstAccount?.Name);
 
         // Обмен наигранностью с напарником по дуо-пулу: своё выкладываем, его
         // забираем в кэш. С пути запуска это снято намеренно — нынешний драфт
@@ -120,7 +123,7 @@ partial class Program
 
         // Клиент назвал аккаунт — раньше этого синхронизироваться не с чем:
         // адрес строки на сервере считается из пароля И профиля.
-        _ = SyncClient.AutoAsync(poolPuuid, "запуск", ct);
+        _ = SyncClient.AutoAsync(account.Puuid, "запуск", ct);
 
         // Импорт рун и билда прямо в клиент — по кнопкам в панели.
         overlay.ApplyRunesHandler  = (page, id, name) => RunesImporter.ApplyRunesAsync(http, page, id, name, ct);
@@ -257,19 +260,22 @@ partial class Program
             }
         }
 
-        // Сменили аккаунт в клиенте — перечитываем ВСЁ, что к нему привязано.
-        // Без этого панель ждала бы следующего тика фонового обновления (до
-        // минуты) и показывала бы ранг с пулом прошлого игрока.
-        async Task ReloadAccountAsync()
+        // Сменили аккаунт в клиенте (или клиент только теперь узнал игрока) —
+        // перечитываем ВСЁ, что к нему привязано. Без этого панель ждала бы
+        // следующего тика фонового обновления (до минуты) и показывала бы ранг
+        // с пулом прошлого игрока.
+        async Task ReloadAccountAsync(string why)
         {
             try
             {
-                var (puuid, name) = await PlayerInfo.GetAccountAsync(http, ct);
-                // Пусто — клиент между аккаунтами (вышли, ещё не вошли): ничего
-                // не трогаем, дождёмся события о новом игроке.
-                if (string.IsNullOrEmpty(puuid) || puuid == poolPuuid) return;
-                poolPuuid = puuid;
+                // null — тот же игрок или клиент между аккаунтами (вышли, ещё не
+                // вошли): ничего не трогаем, дождёмся события о новом игроке.
+                if (await account.CheckAsync(why, ct) is not { } got) return;
+                var (puuid, name) = got;
                 PoolStore.SetAccount(puuid, name);
+                // Кнопки пула — сразу: ниже ранг может не прочитаться, и выход
+                // до перерисовки оставил бы на экране пулы прежнего аккаунта.
+                overlay.RefreshPoolMode();
 
                 // Синхронизация — и здесь, а не только при старте. Программа
                 // часто стартует раньше, чем игрок вошёл в клиент (автозапуск с
@@ -369,6 +375,11 @@ partial class Program
         await socket.ConnectAsync(ct);
         // WebSocket открылся — клиент принял пароль: это и есть «подключились».
         ReportClientConnected(creds, ct);
+        // Клиент мог узнать игрока, пока собирался движок, — до подписки, и
+        // событие о входе ушло мимо (01.12: программа спросила на 9-й секунде
+        // после запуска клиента, клиент узнал игрока на 9,8-й). Подписка уже
+        // есть — спросить ещё раз: всё, что позже, придёт событием.
+        if (account.Puuid is null) await ReloadAccountAsync("после подписки");
 
         var lastHash = "";
         var draftTray = new DraftTray(overlay, ct); // окно и трей по таймеру драфта
@@ -396,12 +407,15 @@ partial class Program
             if (ev is null) continue;
             if (!replay && ev.Uri == "/lol-champ-select/v1/session")
                 lastDraftEvent = ev.EventType == "Delete" ? null : ev;
+            // Аккаунт всё ещё не узнан — спросить на любом событии клиента
+            // (не чаще AccountWatch.RetryGap).
+            if (account.Due) await ReloadAccountAsync("повтор");
             if (owned.TryHandle(ev)) continue;   // список чемпионов аккаунта
 
             switch (ev.Uri)
             {
                 case "/lol-summoner/v1/current-summoner":
-                    await ReloadAccountAsync();
+                    await ReloadAccountAsync("смена в клиенте");
                     break;
 
                 // Состав пати: кто со мной в лобби. Нужен, чтобы в драфте узнать
