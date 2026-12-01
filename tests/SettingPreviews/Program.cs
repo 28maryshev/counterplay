@@ -75,6 +75,7 @@ internal static class Program
         new("ReadyPool",    "profile", "RootGrid", OnOff, Focus: ["PoolButtonsRow"]),
         new("ReadyChamps",  "profile", "RootGrid", OnOff, Focus: ["MyChampsBox"]),
         new("ReadyPhase",   "profile", "RootGrid", OnOff, Focus: ["ReadyStatusText"]),
+        new("ReadyDonate",  "profile", "RootGrid", OnOff, Focus: ["DonateBtn"]),
         new("ReadyBeta",    "profile", "RootGrid", OnOff, Focus: ["BetaCard"]),
         new("DraftEnabled", "profile", "RootGrid", OnOff, Focus: ["PoolButtonsRow", "DraftOffNotice"]),
         new("FontScale",    "profile", "RootGrid", ["0.9", "1", "1.15"]),

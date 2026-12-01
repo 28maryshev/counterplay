@@ -145,12 +145,7 @@ public partial class OverlayWindow : Window
     // Клик по ссылке в плашке беты — открываем в системном браузере.
     private void OpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                e.Uri.AbsoluteUri) { UseShellExecute = true });
-        }
-        catch { /* нет браузера/URL битый — молча игнорируем */ }
+        OpenUrl(e.Uri.AbsoluteUri);   // OverlayWindow.Donate.cs
         e.Handled = true;
     }
 

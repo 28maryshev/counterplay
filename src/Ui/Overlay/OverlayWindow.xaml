@@ -692,11 +692,48 @@
               </StackPanel>
             </Border>
 
-            <!-- Фаза, в которой находится окно — крупно, над плашкой беты -->
+            <!-- Фаза, в которой находится окно — крупно, над плашкой беты.
+                 С 26.11.2026 скрыта по умолчанию (ReadyPhase); её место занял
+                 DonateBtn ниже. -->
+
             <TextBlock x:Name="ReadyStatusText" Text="Готов"
                        FontFamily="{StaticResource DisplayFont}" FontSize="19" FontWeight="Bold"
                        Foreground="#C89B3C" HorizontalAlignment="Center" TextAlignment="Center"
                        TextWrapping="Wrap" Margin="0,12,0,0"/>
+
+            <!-- «Поддержать Counterplay» — страница донатов. Стоит на месте
+                 строки фазы: та с 26.11.2026 по умолчанию скрыта. Это только
+                 просьба: всё в программе бесплатно, наград и напоминаний нет,
+                 гасится в настройках (ReadyDonate). Сердце нарисовано вектором —
+                 символа ♥ в системном шрифте может не оказаться. Адрес и
+                 нажатие — OverlayWindow.Donate.cs. -->
+            <Button x:Name="DonateBtn" Click="Donate_Click" HorizontalAlignment="Center"
+                    Margin="0,12,0,0" Cursor="Hand" Focusable="False"
+                    ToolTip="{loc:T ready.donateTip}">
+              <Button.Template>
+                <ControlTemplate TargetType="Button">
+                  <Border x:Name="Box" CornerRadius="14" BorderThickness="1"
+                          BorderBrush="#55FF5A4D" Background="#14FF5A4D" Padding="14,5,15,6"
+                          SnapsToDevicePixels="True">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Width="12" Height="11" Stretch="Uniform" VerticalAlignment="Center"
+                            Margin="0,1,7,0" Fill="#FF5A4D"
+                            Data="M6,10.6 C5.7,10.4 0.5,6.9 0.5,3.6 C0.5,1.8 1.9,0.5 3.5,0.5 C4.6,0.5 5.5,1.1 6,2 C6.5,1.1 7.4,0.5 8.5,0.5 C10.1,0.5 11.5,1.8 11.5,3.6 C11.5,6.9 6.3,10.4 6,10.6 Z"/>
+                      <TextBlock x:Name="Label" Text="{loc:T ready.donate}" VerticalAlignment="Center"
+                                 FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="Bold"
+                                 Foreground="#E9C9C5"/>
+                    </StackPanel>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Box" Property="Background" Value="#2EFF5A4D"/>
+                      <Setter TargetName="Box" Property="BorderBrush" Value="#AAFF5A4D"/>
+                      <Setter TargetName="Label" Property="Foreground" Value="#FFFFFF"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Button.Template>
+            </Button>
 
             <!-- Плашка беты: светящаяся надпись + просьба писать в поддержку -->
             <!-- Под курсором сообщения не сменяются: человек целится в вариант

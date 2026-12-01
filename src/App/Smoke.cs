@@ -128,6 +128,24 @@ internal static class Smoke
         OverlayWindow w = null!;
         await Step("главное окно", () => { w = new OverlayWindow(); ShowHidden(w); });
         await Step("экран ожидания", () => w.ShowReady(Loc.T("status.readyIdle")));
+        await Step("кнопка «Поддержать»", async () =>
+        {
+            // На экране ожидания кнопка видна, и нажатие ведёт на страницу
+            // донатов. Адрес перехватываем — настоящий браузер не открывается.
+            await Settle();
+            var btn = (System.Windows.Controls.Button)w.FindName("DonateBtn");
+            if (!btn.IsVisible) throw new InvalidOperationException("на экране ожидания нет кнопки «Поддержать»");
+            string? opened = null;
+            var open = OverlayWindow.OpenUrl;
+            OverlayWindow.OpenUrl = u => opened = u;
+            try
+            {
+                btn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            }
+            finally { OverlayWindow.OpenUrl = open; }
+            if (opened != OverlayWindow.DonateUrl)
+                throw new InvalidOperationException($"кнопка открыла «{opened}» вместо {OverlayWindow.DonateUrl}");
+        });
         await Step("профиль игрока", () => w.ShowSession(Session()));
         await Step("подсказка режима пула", async () =>
         {

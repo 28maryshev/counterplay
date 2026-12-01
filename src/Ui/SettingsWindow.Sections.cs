@@ -100,6 +100,8 @@ sealed partial class SettingsWindow
         body.Children.Add(Group(Loc.T("settings.groupInfo")));
         body.Children.Add(Previewed(Row(Loc.T("settings.readyPhase"),  Loc.T("settings.readyPhaseHint"),
             s.ReadyPhase,  v => { s.ReadyPhase = v;  MarkDirty(); }), "ReadyPhase"));
+        body.Children.Add(Previewed(Row(Loc.T("settings.readyDonate"), Loc.T("settings.readyDonateHint"),
+            s.ReadyDonate, v => { s.ReadyDonate = v; MarkDirty(); }), "ReadyDonate"));
         body.Children.Add(Previewed(Row(Loc.T("settings.readyBeta"),   Loc.T("settings.readyBetaHint"),
             s.ReadyBeta,   v => { s.ReadyBeta = v;   MarkDirty(); }), "ReadyBeta"));
     }

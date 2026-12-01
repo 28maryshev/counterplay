@@ -25,6 +25,7 @@ public sealed class AppSettings
     public bool PoolFirstTipShown { get; set; }
     public bool ReadyChamps  { get; set; } = true;   // полоса «винрейт за 30 дней»
     public bool ReadyBeta    { get; set; } = true;   // плашка беты и поддержки
+    public bool ReadyDonate  { get; set; } = true;   // кнопка «Поддержать Counterplay»
     // Строка фазы (Готов / Лобби / Драфт). С 26.11.2026 по умолчанию ВЫКЛЮЧЕНА:
     // служебная строка крупным шрифтом посреди экрана ожидания, человеку она
     // ничего не даёт. Включается в настройках; у старых файлов гасит миграция 1 → 2.

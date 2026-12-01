@@ -103,6 +103,7 @@ public partial class OverlayWindow
         ApplyPoolArea();
         DraftOffNotice.Visibility = V(!s.DraftEnabled);
         ReadyStatusText.Visibility = V(s.ReadyPhase);
+        DonateBtn.Visibility      = V(s.ReadyDonate);
         BetaCard.Visibility       = V(s.ReadyBeta);
         // Полосу чемпионов гасим только принудительно: сама она появляется
         // лишь когда игры есть (см. FillMyChamps).

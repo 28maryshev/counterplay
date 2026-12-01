@@ -88,7 +88,9 @@
     "f3body": " Factors in your mastery — comfort champions first, no blind counter-picks.",
     "updateReady": "New version {0} — restart Counterplay",
     "draftOff": "Pick suggestions are off — the window stays hidden during champion select. You can turn them back on in Settings.",
-    "alert": "ATTENTION"
+    "alert": "ATTENTION",
+    "donate": "Support Counterplay",
+    "donateTip": "Every feature stays free. A tip on Ko-fi helps keep the servers running."
   },
   "tip": {
     "pin": "Pin to the right edge of the client",
@@ -645,6 +647,8 @@
     "readyChampsHint": "Win rate per champion over the last 30 days",
     "readyPhase": "Status line",
     "readyPhaseHint": "Ready, Lobby or Draft — what is happening right now",
+    "readyDonate": "Support button",
+    "readyDonateHint": "Link to the Ko-fi tip page. Every feature stays free",
     "readyBeta": "Info panel",
     "readyBetaHint": "News, tips, updates and outage notices",
     "draftRolePool": "Every champion for your role",
