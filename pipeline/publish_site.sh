@@ -46,6 +46,12 @@ mkdir -p "$TMP/draft" "$TMP/stats"
 python3 "$HERE/export_tiers.py" --db "$DB" --out "$TMP/draft" --regions-out "$TMP/stats/tiers"
 python3 "$HERE/export_draft.py" --db "$DB" --out "$TMP/draft"
 python3 "$HERE/export_runes.py" --db "$DB" --out "$TMP/stats"
+# Умения чемпионов на страницах контрпиков — свежий Data Dragon, как в программе
+# (до 02.12 сайт показывал июльский снимок). Кэш по версии: внутри патча Data
+# Dragon не трогаем. Не вышло — выкладка идёт дальше, на сайте остаётся прежний
+# файл: scp ниже берёт только то, что выгружено.
+python3 "$HERE/export_abilities.py" --out "$TMP/draft" --cache "$HOME/counterplay-collector/cache/abilities" \
+  || say "умения чемпионов не обновлены (Data Dragon недоступен?) — на сайте остаются прежние"
 
 say "выгружено: $(ls "$TMP/draft" | wc -l) файлов данных, $(find "$TMP/stats/v1" -type f | wc -l) файлов рун, $(ls "$TMP/stats/tiers" | wc -l) серверов тир-листа"
 
