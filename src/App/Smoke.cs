@@ -130,21 +130,29 @@ internal static class Smoke
         await Step("экран ожидания", () => w.ShowReady(Loc.T("status.readyIdle")));
         await Step("кнопка «Поддержать»", async () =>
         {
-            // На экране ожидания кнопка видна, и нажатие ведёт на страницу
-            // донатов. Адрес перехватываем — настоящий браузер не открывается.
+            // На экране ожидания кнопка Ko-fi и строка Patreon видны, и каждая
+            // ведёт на свою страницу. Адрес перехватываем — настоящий браузер
+            // не открывается.
             await Settle();
             var btn = (System.Windows.Controls.Button)w.FindName("DonateBtn");
             if (!btn.IsVisible) throw new InvalidOperationException("на экране ожидания нет кнопки «Поддержать»");
+            var patreon = (System.Windows.Documents.Hyperlink)w.FindName("PatreonLink");
+            if (patreon.Parent is not FrameworkElement { IsVisible: true })
+                throw new InvalidOperationException("под кнопкой нет строки про Patreon");
             string? opened = null;
             var open = OverlayWindow.OpenUrl;
             OverlayWindow.OpenUrl = u => opened = u;
             try
             {
                 btn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                if (opened != OverlayWindow.DonateUrl)
+                    throw new InvalidOperationException($"кнопка открыла «{opened}» вместо {OverlayWindow.DonateUrl}");
+                opened = null;
+                patreon.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+                if (opened != OverlayWindow.PatreonUrl)
+                    throw new InvalidOperationException($"строка Patreon открыла «{opened}» вместо {OverlayWindow.PatreonUrl}");
             }
             finally { OverlayWindow.OpenUrl = open; }
-            if (opened != OverlayWindow.DonateUrl)
-                throw new InvalidOperationException($"кнопка открыла «{opened}» вместо {OverlayWindow.DonateUrl}");
         });
         await Step("профиль игрока", () => w.ShowSession(Session()));
         await Step("подсказка режима пула", async () =>

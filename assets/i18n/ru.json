@@ -91,7 +91,9 @@
     "alert": "ВНИМАНИЕ",
     "donate": "Угости нас кофе",
     "donateWhy": "Всегда бесплатно · $3 — на развитие Counterplay",
-    "donateTip": "Откроется ko-fi.com/counterplay. Карта или PayPal, без регистрации"
+    "donateTip": "Откроется ko-fi.com/counterplay. Карта или PayPal, без регистрации",
+    "donatePatreon": "или каждый месяц на Patreon",
+    "donatePatreonTip": "Откроется patreon.com/Counterplay. Подписка $3 в месяц"
   },
   "tip": {
     "pin": "Прикрепить к правому краю клиента",

@@ -2,15 +2,18 @@ using System.Windows;
 
 namespace Counterplay;
 
-// Кнопка «Поддержать Counterplay» на экране ожидания.
+// Донаты на экране ожидания: кнопка «Угости нас кофе» (Ko-fi) и строка под
+// ней «или каждый месяц на Patreon».
 //
 // Донаты — только просьба: все функции бесплатны, донатеру ничего не
-// открывается. Кнопка живёт лишь на экране ожидания, в драфте и в игре её нет.
-// Сервис — Ko-fi: 0% с разовых донатов, платят картой или PayPal без
-// регистрации (выбор по географии игроков — журнал 2026-12-01-donations).
+// открывается. Блок живёт лишь на экране ожидания, в драфте и в игре его нет.
+// Ko-fi — разово: 0% с разовых донатов, платят картой или PayPal без
+// регистрации. Patreon — каждый месяц: разовых донатов у него нет, зато его
+// знают все и карту он принимает сам. Выбор — журнал 2026-12-01-donations.
 public partial class OverlayWindow
 {
     public const string DonateUrl = "https://ko-fi.com/counterplay";
+    public const string PatreonUrl = "https://www.patreon.com/cw/Counterplay";
 
     /// Чем открыть адрес в браузере. Дымовая проверка подменяет, чтобы нажать
     /// кнопку и не открыть настоящий браузер.
@@ -32,5 +35,11 @@ public partial class OverlayWindow
     {
         Log.Write("донат: открыта страница поддержки");
         OpenUrl(DonateUrl);
+    }
+
+    private void Patreon_Click(object sender, RoutedEventArgs e)
+    {
+        Log.Write("донат: открыт Patreon");
+        OpenUrl(PatreonUrl);
     }
 }
