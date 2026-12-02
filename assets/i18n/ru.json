@@ -93,7 +93,10 @@
     "donateWhy": "Всегда бесплатно · $3 — на развитие Counterplay",
     "donateTip": "Откроется ko-fi.com/counterplay. Карта или PayPal, без регистрации",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "Подписка $3 в месяц. Откроется patreon.com/Counterplay"
+    "donatePatreonTip": "Подписка $3 в месяц. Откроется patreon.com/Counterplay",
+    "donateRaised": "{0} из {1}",
+    "donateReached": "Собрано — спасибо!",
+    "donateGoalTip": "Донаты с Ko-fi и Patreon. Обновляется раз в полчаса"
   },
   "tip": {
     "pin": "Прикрепить к правому краю клиента",
@@ -651,7 +654,7 @@
     "readyPhase": "Строка состояния",
     "readyPhaseHint": "Готов, Лобби или Драфт — что происходит прямо сейчас",
     "readyDonate": "Кнопка поддержки",
-    "readyDonateHint": "Ссылка на страницу донатов Ko-fi. Все функции остаются бесплатными",
+    "readyDonateHint": "Кнопки Ko-fi и Patreon и полоса сбора. Все функции остаются бесплатными",
     "readyBeta": "Информационное поле",
     "readyBetaHint": "Новости, советы, обновления и сообщения о неполадках",
     "draftRolePool": "Все чемпионы роли",

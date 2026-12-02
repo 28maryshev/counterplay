@@ -153,6 +153,41 @@ internal static class Smoke
             }
             finally { OverlayWindow.OpenUrl = open; }
         });
+        await Step("полоса сбора", async () =>
+        {
+            // Цель из админки сайта: над кнопками заголовок, «$60 из $250» и
+            // заливка по доле. Цели нет — полосы нет, подпись обычная. Ответ
+            // сайта подставляем; Frozen не даёт окну сходить за настоящим.
+            DonateGoal.Frozen = true;
+            try
+            {
+                DonateGoal.Use("""{"goal":{"id":"smoke","title":{"en":"Code signing","ru":"Подпись"},"raised":60,"target":250,"currency":"USD"}}""");
+                w.ApplyDonateGoal();
+                await Settle();
+                var box = (FrameworkElement)w.FindName("DonateGoalBox");
+                if (!box.IsVisible) throw new InvalidOperationException("цель задана, а полосы сбора нет");
+                var amount = ((System.Windows.Controls.TextBlock)w.FindName("DonateGoalAmount")).Text;
+                if (!amount.Contains("$60") || !amount.Contains("$250"))
+                    throw new InvalidOperationException($"подпись суммы «{amount}» — без $60 и $250");
+                var fill = ((FrameworkElement)w.FindName("DonateGoalFill")).ActualWidth;
+                var track = ((FrameworkElement)w.FindName("DonateGoalTrack")).ActualWidth;
+                if (track <= 0 || Math.Abs(fill / track - 0.24) > 0.02)
+                    throw new InvalidOperationException($"заливка {fill:0} из {track:0} — а собрано 24%");
+
+                DonateGoal.Use("{}");
+                w.ApplyDonateGoal();
+                await Settle();
+                if (box.IsVisible) throw new InvalidOperationException("цели нет, а полоса сбора видна");
+                if (!((FrameworkElement)w.FindName("DonateWhyText")).IsVisible)
+                    throw new InvalidOperationException("цели нет, а обычной подписи под кнопками нет");
+            }
+            finally
+            {
+                DonateGoal.Use(null);
+                DonateGoal.Frozen = false;
+                w.ApplyDonateGoal();
+            }
+        });
         await Step("профиль игрока", () => w.ShowSession(Session()));
         await Step("подсказка режима пула", async () =>
         {

@@ -128,6 +128,9 @@ public partial class OverlayWindow : Window
         // спрашиваем сайт — так новость доходит без обновления программы.
         StartNoticeWatch();
 
+        // Полоса сбора над кнопками донатов: цель и сумма — из админки сайта.
+        StartDonateGoalWatch();
+
         // Подсказка режима пула в лобби: следит за составом пати сама.
         InitPoolHint();
 

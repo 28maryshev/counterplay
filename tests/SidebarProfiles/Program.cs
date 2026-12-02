@@ -77,6 +77,10 @@ internal static class Program
         Console.OutputEncoding = Encoding.UTF8;
         var baseDir = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "SidebarProfiles");
         try { Directory.Delete(baseDir, true); } catch { }
+        // Своя папка — ДО языка: Loc.SetLanguage пишет settings.json, и до 02.12
+        // писал его в настоящую папку игрока. Дальше папка своя у каждого игрока.
+        AppPaths.RootOverride = Path.Combine(baseDir, "assets");
+        Directory.CreateDirectory(AppPaths.RootOverride);
         Log.FileDisabled = true;
         Loc.SetLanguage("ru");
         var snap = Environment.GetEnvironmentVariable("CP_SNAP");
@@ -127,6 +131,10 @@ internal static class Program
         using var lcu = new FakeLcu(p.Puuid, "игрок", games, p.Ranks);
         using var http = new LcuHttpClient(lcu.Credentials);
 
+        // Полоса сбора над кнопками донатов — подставная, с заголовком и
+        // суммой: сайдбар должен вмещать и её. На сайт за целью не ходим.
+        DonateGoal.Frozen = true;
+        DonateGoal.Use("""{"goal":{"id":"preview","title":{"en":"Code signing certificate","ru":"Сертификат подписи программы"},"raised":60,"target":250,"currency":"USD"}}""");
         var w = new OverlayWindow();
         ShowHidden(w);
         try

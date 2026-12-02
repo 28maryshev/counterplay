@@ -141,6 +141,10 @@ internal static class Program
         PoolStore.DirOverride = Path.Combine(baseDir, "pools");
         Directory.CreateDirectory(PoolStore.DirOverride);
         PoolStore.Reload();
+        // Полоса сбора над кнопками донатов — подставная цель, а не та, что
+        // сейчас на сайте: картинки не должны меняться от каждого доната.
+        DonateGoal.Frozen = true;
+        DonateGoal.Use("""{"goal":{"id":"preview","title":{"en":"Code signing certificate","ru":"Сертификат подписи программы"},"raised":60,"target":250,"currency":"USD"}}""");
         CopyAssets(player, baseDir);
         var outDir = Path.Combine(Repo(), "assets", "previews");
 

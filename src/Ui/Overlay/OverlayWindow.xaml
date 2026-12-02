@@ -719,8 +719,51 @@
 
                  Чашка с паром и сердцем нарисована вектором — символов ☕ и ♥ в
                  системном шрифте может не оказаться. Адреса и нажатия —
-                 OverlayWindow.Donate.cs. -->
+                 OverlayWindow.Donate.cs.
+
+                 Над кнопками — полоса сбора (DonateGoalBox, владелец 02.12):
+                 на что собираем и сколько собрано. Цель задаётся в админке
+                 сайта, сумма приходит оттуда же (DonateGoal); цели нет —
+                 полосы нет, блок выглядит как раньше. Ширина — по колонке
+                 (не больше 282): колонка бывает уже, и полоса с фиксированной
+                 шириной обрезала бы сумму справа. Заливка — доля звёздных
+                 колонок, её ставит код. -->
             <StackPanel x:Name="DonateBox" Margin="0,12,0,0">
+              <StackPanel x:Name="DonateGoalBox" MaxWidth="282" Margin="0,0,0,9"
+                          Visibility="Collapsed"
+                          ToolTip="{loc:T ready.donateGoalTip}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="DonateGoalTitle" TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Bottom"
+                             FontFamily="{StaticResource UiFont}" FontSize="11.5" FontWeight="SemiBold"
+                             Foreground="#D5DDE6"/>
+                  <TextBlock x:Name="DonateGoalAmount" Grid.Column="1" Margin="10,0,0,0"
+                             VerticalAlignment="Bottom"
+                             FontFamily="{StaticResource UiFont}" FontSize="11.5" FontWeight="Bold"
+                             Foreground="#F3DAD6"/>
+                </Grid>
+                <Border x:Name="DonateGoalTrack" Height="6" Margin="0,5,0,0" CornerRadius="3"
+                        Background="#1AFFFFFF" SnapsToDevicePixels="True">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition x:Name="DonateGoalFillCol" Width="0*"/>
+                      <ColumnDefinition x:Name="DonateGoalRestCol" Width="1*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="DonateGoalFill" CornerRadius="3">
+                      <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                          <GradientStop Color="#FF5A4D" Offset="0"/>
+                          <GradientStop Color="#FF8A5B" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Border.Background>
+                    </Border>
+                  </Grid>
+                </Border>
+              </StackPanel>
               <Viewbox StretchDirection="DownOnly" MaxWidth="282" HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                   <Button x:Name="DonateBtn" Click="Donate_Click" Cursor="Hand" Focusable="False"
@@ -782,7 +825,13 @@
                   </Button>
                 </StackPanel>
               </Viewbox>
-              <TextBlock Text="{loc:T ready.donateWhy}" Margin="0,5,0,0"
+              <TextBlock x:Name="DonateWhyText" Text="{loc:T ready.donateWhy}" Margin="0,5,0,0"
+                         MaxWidth="282" TextWrapping="Wrap" TextAlignment="Center"
+                         HorizontalAlignment="Center"
+                         FontFamily="{StaticResource UiFont}" FontSize="11"
+                         Foreground="#8A98A8"/>
+              <!-- Пояснение цели из админки — вместо обычной подписи, если задано. -->
+              <TextBlock x:Name="DonateNoteText" Visibility="Collapsed" Margin="0,5,0,0"
                          MaxWidth="282" TextWrapping="Wrap" TextAlignment="Center"
                          HorizontalAlignment="Center"
                          FontFamily="{StaticResource UiFont}" FontSize="11"
