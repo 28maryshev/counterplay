@@ -131,10 +131,25 @@ internal static class Program
             ["it"] = "it_IT", ["pl"] = "pl_PL", ["pt"] = "pt_BR", ["tr"] = "tr_TR", ["uk"] = "uk_UA",
             ["ja"] = "ja_JP", ["ko"] = "ko_KR", ["zh"] = "zh_CN", ["th"] = "th_TH", ["vi"] = "vi_VN",
         };
+        // Справочник языка — из кэша игрока (только чтение), а нет там — из
+        // своей папки. Программа держит справочник только на языке игрока:
+        // 02.12 на машине с русской программой английского не было, и пункт
+        // падал «справочника имён на диске нет», а прочие языки мерились
+        // английскими именами. Недостающие скачиваем к себе, не к игроку.
+        var own = Path.Combine(AppPaths.RootOverride!, "ddragon");
+        string? FileOf(string loc) => new[] { dd, own }
+            .Select(d => Path.Combine(d, $"champion-{loc}.json")).FirstOrDefault(File.Exists);
+        var missing = locales.Values.Where(l => FileOf(l) is null).ToList();
+        foreach (var l in missing) DataDragon.LoadAsync(l, CancellationToken.None).GetAwaiter().GetResult();
+        if (missing.Count > 0)
+        {
+            Console.WriteLine($"   справочник скачан к себе: {string.Join(", ", missing)}");
+            DataDragon.LoadFromCache("ru_RU");   // имена в выводе — снова русские
+        }
         List<(string Key, string Name)>? Names(string loc)
         {
-            var f = Path.Combine(dd, $"champion-{loc}.json");
-            if (!File.Exists(f)) return null;
+            var f = FileOf(loc);
+            if (f is null) return null;
             using var doc = JsonDocument.Parse(File.ReadAllText(f));
             return [.. doc.RootElement.GetProperty("data").EnumerateObject()
                          .Select(c => (c.Value.GetProperty("key").GetString() ?? "", c.Value.GetProperty("name").GetString() ?? ""))];

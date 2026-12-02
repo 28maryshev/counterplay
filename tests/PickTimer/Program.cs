@@ -271,12 +271,18 @@ internal static class Program
         };
         d3 = d3 with { Me = d3.MyTeam[3] };
         w.UpdateRecommendations(engine.Recommend(d3, AppSettings.Current.DraftCount), d3, engine);
-        w.SetPickTimer(DateTime.UtcNow.AddMilliseconds(4500), 30000, mine: false);
+        // Новый состав дорисовать ДО отсчёта: запас до смены цифры — полсекунды
+        // (4,5 с → «5»), а раскладка окна под ход врагов на этой машине 02.12
+        // заняла их целиком (659 мс с запуска отсчёта — на экране «4»).
         Pump();
+        var t0 = DateTime.UtcNow;
+        w.SetPickTimer(t0.AddMilliseconds(4500), 30000, mine: false);
+        Pump();
+        var waited = (DateTime.UtcNow - t0).TotalMilliseconds;
         Check("ход врагов: отсчёт у обоих врагов, у меня нет",
               Slot(enemies, 3).Clock.Visibility == Visibility.Visible && ReferenceEquals(Slot(enemies, 4).Clock, Slot(enemies, 3).Clock)
               && ShownText(enemies, 3).Contains("5") && ReferenceEquals(Clock(), PickClock.None),
-              $"«{Slot(enemies, 3).Clock.Seconds}», на экране {string.Join(" ", ShownText(enemies, 3))}");
+              $"«{Slot(enemies, 3).Clock.Seconds}», на экране {string.Join(" ", ShownText(enemies, 3))}, с запуска отсчёта {waited:0} мс");
         Check("ход не мой: последние секунды красные, но рамки центра нет",
               Slot(enemies, 3).Clock.Urgent && frame.Visibility != Visibility.Visible,
               $"{Slot(enemies, 3).Clock.Color}, рамка {frame.Visibility}");

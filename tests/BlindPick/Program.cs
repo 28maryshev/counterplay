@@ -251,7 +251,8 @@ internal static class Program
             var others = new[] { "jungle", "mid", "adc", "support" }.ToDictionary(r => r, Avg);
             Check("топ: разброс против своей линии вдвое больше любой другой",
                   others.Values.All(v => own > 2 * v),
-                  $"топ {own:F2}; " + string.Join(", ", others.Select(kv => $"{kv.Key} {kv.Value:F2}")));
+                  $"топ {own:F2}; " + string.Join(", ", others.Select(kv => $"{kv.Key} {kv.Value:F2}"))
+                  + $"; больше ближайшей в {own / others.Values.Max():F3} раза");
         }
 
         // ── Этап 1: первый пик, врагов не видно ─────────────────────────────
