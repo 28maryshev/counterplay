@@ -130,15 +130,14 @@ internal static class Smoke
         await Step("экран ожидания", () => w.ShowReady(Loc.T("status.readyIdle")));
         await Step("кнопка «Поддержать»", async () =>
         {
-            // На экране ожидания кнопка Ko-fi и строка Patreon видны, и каждая
-            // ведёт на свою страницу. Адрес перехватываем — настоящий браузер
-            // не открывается.
+            // На экране ожидания видны кнопки Ko-fi и Patreon, и каждая ведёт
+            // на свою страницу. Адрес перехватываем — настоящий браузер не
+            // открывается.
             await Settle();
             var btn = (System.Windows.Controls.Button)w.FindName("DonateBtn");
             if (!btn.IsVisible) throw new InvalidOperationException("на экране ожидания нет кнопки «Поддержать»");
-            var patreon = (System.Windows.Documents.Hyperlink)w.FindName("PatreonLink");
-            if (patreon.Parent is not FrameworkElement { IsVisible: true })
-                throw new InvalidOperationException("под кнопкой нет строки про Patreon");
+            var patreon = (System.Windows.Controls.Button)w.FindName("PatreonBtn");
+            if (!patreon.IsVisible) throw new InvalidOperationException("рядом нет кнопки Patreon");
             string? opened = null;
             var open = OverlayWindow.OpenUrl;
             OverlayWindow.OpenUrl = u => opened = u;
@@ -148,9 +147,9 @@ internal static class Smoke
                 if (opened != OverlayWindow.DonateUrl)
                     throw new InvalidOperationException($"кнопка открыла «{opened}» вместо {OverlayWindow.DonateUrl}");
                 opened = null;
-                patreon.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+                patreon.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 if (opened != OverlayWindow.PatreonUrl)
-                    throw new InvalidOperationException($"строка Patreon открыла «{opened}» вместо {OverlayWindow.PatreonUrl}");
+                    throw new InvalidOperationException($"кнопка Patreon открыла «{opened}» вместо {OverlayWindow.PatreonUrl}");
             }
             finally { OverlayWindow.OpenUrl = open; }
         });

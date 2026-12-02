@@ -92,8 +92,8 @@
     "donate": "Buy us a coffee",
     "donateWhy": "Always free · $3 helps Counterplay grow",
     "donateTip": "Opens ko-fi.com/counterplay. Card or PayPal, no sign-up",
-    "donatePatreon": "or monthly on Patreon",
-    "donatePatreonTip": "Opens patreon.com/Counterplay. $3 a month"
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "$3 a month. Opens patreon.com/Counterplay"
   },
   "tip": {
     "pin": "Pin to the right edge of the client",
