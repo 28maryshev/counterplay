@@ -57,6 +57,22 @@ fi
 
 echo "в хранилище уедет со следующим суточным бэкапом (или сразу: ssh $HOST '. ~/.backup.env && ~/backup-collector.sh')"
 
+# SEO-план — боту: по понедельникам он присылает из него владельцу шаг, цифры
+# и что нужно сделать (bot/lib/seoPlan.js). Бот видит control/ коллектора как
+# /control. Битый JSON не отправляем: бот прислал бы «плана нет» вместо плана.
+# Подмена одним mv — бот не прочитает недописанный файл.
+PLAN="$DIR/seo/plan.json"
+if [ -f "$PLAN" ]; then
+  if node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$PLAN" 2>/dev/null ||
+     python -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$PLAN" 2>/dev/null; then
+    scp -q "$PLAN" "$HOST:counterplay-collector/control/seo-plan.json.new" &&
+      ssh "$HOST" 'mv ~/counterplay-collector/control/seo-plan.json.new ~/counterplay-collector/control/seo-plan.json' &&
+      echo "SEO-план отправлен боту (control/seo-plan.json)"
+  else
+    echo "внимание: seo/plan.json не читается как JSON — боту не отправлен"
+  fi
+fi
+
 # База знаний — журнал, справочник, CLAUDE.md, память Claude и остальное, что
 # нужно другой машине, — едет своим путём (git, ops/brain-sync.sh). Хуки Claude
 # отправляют её сами, но после записи в журнал не ждём следующего хука.

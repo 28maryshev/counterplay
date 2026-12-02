@@ -1,26 +1,16 @@
-// Еженедельное напоминание посмотреть позиции в поиске.
+// Еженедельное письмо владельцу: SEO-план — шаг, что сделано, цифры, что от
+// него нужно (решение владельца 02.12.2026; до того здесь было голое «пора
+// посмотреть позиции» со списком цифр из сентября).
 //
-// Приходит в личные сообщения владельцу, а не в канал: канал установок на
-// сервере не настроен (CH_INSTALLS пуст), да и напоминание это личное — в общий
-// канал ему незачем. Адресаты — ADMIN_USER_IDS.
+// Приходит в личные сообщения, а не в канал: канал установок на сервере не
+// настроен (CH_INSTALLS пуст), да и письмо это личное. Адресаты — ADMIN_USER_IDS.
 //
-// Сам отчёт бот собрать не может и не должен: ключи Search Console и Bing лежат
-// ТОЛЬКО на машине владельца, и переносить их на сервер ради напоминалки — плохой
-// размен. Поэтому здесь напоминание с готовым списком, на что смотреть, а цифры
-// даёт `python ops/seo.py` на месте.
-//
-// Порядок пунктов не случайный: сверху то, что решает, снизу то, что следствие.
-// Позиции сами по себе ничего не говорят, пока на сайт никто не ссылается.
+// Цифры бот не считает и не должен: ключи Search Console и Bing лежат ТОЛЬКО
+// на машине владельца. Их пишет в план сессия Claude, план приезжает в
+// control/ с `bash ops/journal-push.sh`, письмо собирает lib/seoPlan.js.
 const { COLORS, embed } = require('../lib/embeds');
 const logger = require('../lib/logger');
-
-const WATCH = [
-  '**Входящие ссылки** — стало не ноль? Это главный признак, что дело сдвинулось.',
-  '**Показы в Google** — растут ли (было 75 за неделю).',
-  '**CTR в Bing** — растёт ли (было 1.3% при 1 689 показах).',
-  '**Запрос `counterplay`** — ползёт ли вверх с 33 места.',
-  '**`Discovered, not indexed`** — уменьшается ли доля.'
-];
+const seoPlan = require('../lib/seoPlan');
 
 async function run(ctx) {
   const { client, config } = ctx;
@@ -29,14 +19,14 @@ async function run(ctx) {
     return;
   }
 
-  const e = embed(COLORS.blue)
-    .setTitle('Пора посмотреть позиции в поиске')
-    .setDescription('```\npython ops/seo.py\n```Обе выдачи разом — Google и Bing.')
-    .addFields({ name: 'На что смотреть, в этом порядке', value: WATCH.join('\n') })
-    .addFields({
-      name: 'Чего не делать',
-      value: 'Не смотреть дневные скачки — там один шум. Движение видно за две-три недели.'
-    });
+  const plan = seoPlan.loadPlan();
+  if (!plan) logger.warn(`seoReminder: плана нет или он битый — ${seoPlan.planPath()}`);
+  const today = new Date().toISOString().slice(0, 10);
+  const r = plan ? seoPlan.render(plan, today) : seoPlan.missing();
+
+  const e = embed(plan ? COLORS.blue : COLORS.red).setTitle(r.title).setDescription(r.description);
+  if (r.fields.length) e.addFields(...r.fields);
+  if (r.footer) e.setFooter({ text: r.footer });
 
   let sent = 0;
   for (const id of config.adminIds) {
@@ -52,4 +42,4 @@ async function run(ctx) {
   logger.info(`seoReminder: отправлено ${sent} из ${config.adminIds.length}`);
 }
 
-module.exports = { run, WATCH };
+module.exports = { run };
