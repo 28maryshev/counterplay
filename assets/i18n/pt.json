@@ -23,7 +23,9 @@
     "alert": "ATENÇÃO",
     "donate": "Pague um café pra gente",
     "donateWhy": "Sempre grátis · $3 ajudam o Counterplay a crescer",
-    "donateTip": "Abre ko-fi.com/counterplay. Cartão ou PayPal, sem cadastro"
+    "donateTip": "Abre ko-fi.com/counterplay. Cartão ou PayPal, sem cadastro",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "$3 por mês. Abre patreon.com/Counterplay"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",

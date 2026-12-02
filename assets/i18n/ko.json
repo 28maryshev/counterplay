@@ -23,7 +23,9 @@
     "alert": "주의",
     "donate": "커피 한 잔 사주기",
     "donateWhy": "언제나 무료 · $3가 Counterplay 발전에 힘이 됩니다",
-    "donateTip": "ko-fi.com/counterplay가 열립니다. 카드 또는 PayPal, 가입 불필요"
+    "donateTip": "ko-fi.com/counterplay가 열립니다. 카드 또는 PayPal, 가입 불필요",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "월 $3. patreon.com/Counterplay가 열립니다"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",

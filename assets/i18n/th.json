@@ -44,7 +44,9 @@
     "alert": "โปรดทราบ",
     "donate": "เลี้ยงกาแฟเราสักแก้ว",
     "donateWhy": "ใช้ฟรีตลอดไป · $3 ช่วยให้ Counterplay เติบโต",
-    "donateTip": "เปิด ko-fi.com/counterplay จ่ายด้วยบัตรหรือ PayPal ไม่ต้องสมัคร"
+    "donateTip": "เปิด ko-fi.com/counterplay จ่ายด้วยบัตรหรือ PayPal ไม่ต้องสมัคร",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "เดือนละ $3 เปิด patreon.com/Counterplay"
   },
   "tip": {
     "pin": "ปักไว้ที่ขอบขวาของไคลเอนต์",

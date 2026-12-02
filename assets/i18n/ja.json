@@ -44,7 +44,9 @@
     "alert": "注意",
     "donate": "コーヒーをおごる",
     "donateWhy": "ずっと無料 · $3 で Counterplay の開発を応援",
-    "donateTip": "ko-fi.com/counterplay が開きます。カードまたは PayPal、登録不要"
+    "donateTip": "ko-fi.com/counterplay が開きます。カードまたは PayPal、登録不要",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "月額 $3。patreon.com/Counterplay が開きます"
   },
   "tip": {
     "pin": "クライアントの右端に固定",

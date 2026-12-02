@@ -23,7 +23,9 @@
     "alert": "DİKKAT",
     "donate": "Bize bir kahve ısmarla",
     "donateWhy": "Her zaman ücretsiz · $3, Counterplay'in büyümesine destek olur",
-    "donateTip": "ko-fi.com/counterplay açılır. Kart veya PayPal, kayıt gerekmez"
+    "donateTip": "ko-fi.com/counterplay açılır. Kart veya PayPal, kayıt gerekmez",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "Aylık $3. patreon.com/Counterplay açılır"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",

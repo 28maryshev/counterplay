@@ -44,7 +44,9 @@
     "alert": "CHÚ Ý",
     "donate": "Mời chúng tôi một ly cà phê",
     "donateWhy": "Luôn miễn phí · $3 giúp Counterplay phát triển",
-    "donateTip": "Mở ko-fi.com/counterplay. Thẻ hoặc PayPal, không cần đăng ký"
+    "donateTip": "Mở ko-fi.com/counterplay. Thẻ hoặc PayPal, không cần đăng ký",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "$3 mỗi tháng. Mở patreon.com/Counterplay"
   },
   "tip": {
     "pin": "Ghim vào mép phải của client",

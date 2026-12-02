@@ -44,7 +44,9 @@
     "alert": "УВАГА",
     "donate": "Пригости нас кавою",
     "donateWhy": "Завжди безкоштовно · $3 — на розвиток Counterplay",
-    "donateTip": "Відкриється ko-fi.com/counterplay. Картка або PayPal, без реєстрації"
+    "donateTip": "Відкриється ko-fi.com/counterplay. Картка або PayPal, без реєстрації",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "Підписка $3 на місяць. Відкриється patreon.com/Counterplay"
   },
   "tip": {
     "pin": "Приколоти до правого краю клієнта",

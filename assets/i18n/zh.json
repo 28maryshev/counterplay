@@ -44,7 +44,9 @@
     "alert": "注意",
     "donate": "请我们喝杯咖啡",
     "donateWhy": "永久免费 · $3 助力 Counterplay 成长",
-    "donateTip": "将打开 ko-fi.com/counterplay。可用银行卡或 PayPal，无需注册"
+    "donateTip": "将打开 ko-fi.com/counterplay。可用银行卡或 PayPal，无需注册",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "每月 $3。将打开 patreon.com/Counterplay"
   },
   "tip": {
     "pin": "贴靠到客户端右边缘",

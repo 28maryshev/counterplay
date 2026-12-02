@@ -44,7 +44,9 @@
     "alert": "ATTENZIONE",
     "donate": "Offrici un caffè",
     "donateWhy": "Sempre gratis · $3 aiutano Counterplay a crescere",
-    "donateTip": "Apre ko-fi.com/counterplay. Carta o PayPal, senza registrazione"
+    "donateTip": "Apre ko-fi.com/counterplay. Carta o PayPal, senza registrazione",
+    "donatePatreon": "Patreon",
+    "donatePatreonTip": "$3 al mese. Apre patreon.com/Counterplay"
   },
   "tip": {
     "pin": "Aggancia al bordo destro del client",
