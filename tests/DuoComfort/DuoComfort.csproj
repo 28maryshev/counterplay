@@ -20,4 +20,8 @@
     <Compile Include="..\Shared\FakeSyncServer.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\TestRoot.cs" />
+  </ItemGroup>
+
 </Project>

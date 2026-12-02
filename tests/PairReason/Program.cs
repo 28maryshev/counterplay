@@ -30,6 +30,7 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
+        TestRoot.Use("PairReason");   // своя папка вместо папки игрока — до всего остального
         Console.OutputEncoding = Encoding.UTF8;
         Log.FileDisabled = true;
         Loc.SetLanguage("ru");

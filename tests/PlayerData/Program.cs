@@ -21,6 +21,7 @@ namespace Counterplay.Tests;
 /// Как устроено:
 /// 1. В коде нет путей в папку игрока мимо AppPaths. Иначе подмена папки не
 ///    работает, и проверки (а то и песочница) пишут в настоящие файлы.
+///    И ни одна проверка не зовёт хранилища раньше, чем подменила папку.
 /// 2. Во временной папке штатным кодом собираются «данные игрока»: пулы с
 ///    дуо-пулом, журнал игр со связками, настройки, пароль синхронизации.
 /// 3. Песочница проходит всё, что в ней делают: вход, профиль «мой аккаунт»,
@@ -57,6 +58,9 @@ internal static class Program
         var bypass = Bypasses();
         Check("все пути в папку игрока идут через AppPaths", bypass.Count == 0,
               bypass.Count == 0 ? "" : string.Join("; ", bypass));
+        var early = EarlyStores();
+        Check("каждая проверка подменяет папку игрока до первого обращения к хранилищам",
+              early.Count == 0, early.Count == 0 ? "" : string.Join("; ", early));
 
         // ── 2. Данные игрока во временной папке ────────────────────────────
         var root = Path.Combine(Path.GetTempPath(), "counterplay-test-playerdata", Guid.NewGuid().ToString("N")[..8]);
@@ -253,6 +257,45 @@ internal static class Program
             for (var i = 0; i < lines.Length; i++)
                 if (Regex.IsMatch(lines[i], @"SpecialFolder\.ApplicationData\b"))
                     res.Add($"{Path.GetRelativePath(src, f)}:{i + 1}");
+        }
+        return res;
+    }
+
+    /// Проверки, которые зовут хранилища раньше, чем подменили папку игрока,
+    /// или не подменяют её вовсе. 02.12.2026 таких было 14: Loc.SetLanguage
+    /// писал язык в настоящий settings.json, окно драфта — кэш объявлений,
+    /// DuoChain «возвращал» настройки поверх ui.json игрока. Читаем от начала
+    /// Main по порядку строк до подмены (`AppPaths.RootOverride =` или
+    /// `TestRoot.Use(`). Пулы и база в счёт не идут: у них свои швы
+    /// (PoolStore.DirOverride, DataDb.DirOverride).
+    private static List<string> EarlyStores()
+    {
+        var tests = Path.Combine(RepoRoot(), "tests");
+        var store = new Regex(@"\bLoc\.(SetLanguage|Init)\(|\bAppSettings\.(Current|Save|SaveQuiet)\b|\bSettings\.(Set|Get\w*)\(" +
+                              @"|new (OverlayWindow|PoolWindow|SettingsWindow|PhrasesWindow)\(|\bNotice\.\w+\(" +
+                              @"|\bSessionTracker\.\w+\(|\bSyncPassword\.\w+\(");
+        var swap = new Regex(@"AppPaths\.RootOverride\s*=(?!=)|TestRoot\.Use\(");
+        var main = new Regex(@"static (async )?(Task<int>|Task|int|void) Main\(");
+        var res = new List<string>();
+        foreach (var dir in Directory.EnumerateDirectories(tests))
+        {
+            var name = Path.GetFileName(dir);
+            if (name is "Shared" or "PlayerData") continue;   // эта сама сверяет настоящую папку
+            foreach (var f in Directory.EnumerateFiles(dir, "*.cs"))
+            {
+                var lines = File.ReadAllLines(f);
+                var start = Array.FindIndex(lines, l => main.IsMatch(l));
+                if (start < 0) continue;
+                for (var i = start; i < lines.Length; i++)
+                {
+                    var l = lines[i].Trim();
+                    if (l.StartsWith("//")) continue;
+                    if (swap.IsMatch(l)) break;
+                    if (!store.IsMatch(l)) continue;
+                    res.Add($"{name}:{i + 1} {l[..Math.Min(50, l.Length)]}");
+                    break;
+                }
+            }
         }
         return res;
     }

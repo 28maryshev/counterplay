@@ -40,6 +40,7 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
+        TestRoot.Use("DuoChain");   // своя папка вместо папки игрока — до всего остального
         Console.OutputEncoding = Encoding.UTF8;
         Log.FileDisabled = true;
 
@@ -59,11 +60,8 @@ internal static class Program
         Loc.SetLanguage("ru");
 
         var before = File.Exists(PoolsPath) ? File.ReadAllText(PoolsPath) : null;
-        var wasAllTime = AppSettings.Current.DuoWinratesAllTime;
-        // Окно пулов запоминает своё место и деление — чужие значения не трогаем.
-        var wasSplit = AppSettings.Current.PoolSplit;
-        var wasGeom = (AppSettings.Current.PoolWinLeft, AppSettings.Current.PoolWinTop,
-                       AppSettings.Current.PoolWinWidth, AppSettings.Current.PoolWinHeight);
+        // Настройки — в своей папке (TestRoot): «запомнить и вернуть» настройки
+        // игрока, как было до 02.12, переписывало его ui.json в конце прогона.
         try
         {
             if (before is not null) File.Delete(PoolsPath);
@@ -73,14 +71,9 @@ internal static class Program
         finally
         {
             SessionTracker.Preview = null;
-            AppSettings.Current.DuoWinratesAllTime = wasAllTime;
-            AppSettings.Current.PoolSplit = wasSplit;
-            (AppSettings.Current.PoolWinLeft, AppSettings.Current.PoolWinTop,
-             AppSettings.Current.PoolWinWidth, AppSettings.Current.PoolWinHeight) = wasGeom;
-            AppSettings.SaveQuiet();
             if (before is not null) File.WriteAllText(PoolsPath, before);
             else if (File.Exists(PoolsPath)) File.Delete(PoolsPath);
-            Console.WriteLine("\nсвои пулы и настройки возвращены на место");
+            Console.WriteLine("\nпулы проверки убраны");
         }
 
         Console.WriteLine();

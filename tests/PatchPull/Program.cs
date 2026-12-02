@@ -35,6 +35,7 @@ internal static class Program
 
     private static int Main()
     {
+        TestRoot.Use("PatchPull");   // своя папка вместо папки игрока — до всего остального
         Console.OutputEncoding = Encoding.UTF8;
         Log.FileDisabled = true;
         Loc.SetLanguage("ru");

@@ -5,9 +5,11 @@
 
 **Данные игрока проверки не трогают.** Всё, что лежит в `%APPDATA%\Counterplay`,
 программа берёт через `AppPaths.Root`. Проверка, которой нужны эти файлы,
-первым делом ставит `AppPaths.RootOverride` на свою временную папку (так делают
-BanReason, DuoPairsLive, InstallId, NoticeCard, NoticePoll, FastStart, Sync, SyncMerge,
-PoolWindow, CrashLog, UiMigrate).
+первым делом ставит `AppPaths.RootOverride` на свою временную папку — проще всего
+`TestRoot.Use("<Имя>")` первой строкой `Main` (`tests/Shared/TestRoot.cs`: своя
+пустая папка, база матчей на чтение, справочник имён копией). Подмена — до
+`Loc.SetLanguage`: он пишет язык в `settings.json`. `PlayerData` роняет проверку,
+которая трогает хранилища раньше подмены.
 Скачанную базу матчей читать можно: у неё свой шов, `DataDb.DirOverride`.
 «Сохранить и вернуть как было» не годится: правку, сделанную рядом работающей
 программой, это откатывает.
@@ -26,6 +28,13 @@ dotnet run --project tests/PlayerData/PlayerData.csproj -c Release
 
 Что меряет:
 
+- каждая проверка подменяет папку игрока (`AppPaths.RootOverride` или
+  `TestRoot.Use`) **до** первого обращения к хранилищам — языку
+  (`Loc.SetLanguage` пишет `settings.json`), настройкам, окнам, объявлениям,
+  журналу игр, паролю синхронизации; читается от начала `Main` по порядку
+  строк. 02.12.2026 таких было 14, за прогон они переписали `ui.json`,
+  `notice.json` и `settings.json` владельца. Убрать `TestRoot.Use` у
+  Archetype — пункт падает: «Archetype:54 Loc.SetLanguage("ru")»;
 - в `src` нет путей в папку игрока мимо `AppPaths` — иначе подмена папки не
   действует и проверки с песочницей пишут в настоящие файлы;
 - во временной папке штатным кодом собираются «данные игрока»: пулы с дуо-пулом,

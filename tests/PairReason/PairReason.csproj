@@ -18,4 +18,8 @@
     <ProjectReference Include="..\..\Counterplay.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\TestRoot.cs" />
+  </ItemGroup>
+
 </Project>
