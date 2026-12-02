@@ -21,6 +21,7 @@ namespace Counterplay.Tests;
 ///    место «…», в начале с заглавной. Варианты: стандартные или свои (копия
 ///    стандартных), у каждой кнопки свои; переименовать, добавить, убрать.
 /// 4. На всех 15 языках есть стандартные фразы и подписи окна и настроек.
+/// 5. Полоса прокрутки списка советов не уходит под «Выбрать» и фразы.
 /// </summary>
 internal static class Program
 {
@@ -507,6 +508,7 @@ internal static class Program
         var list = (ItemsControl)w.FindName("PhraseList");
         Check(list.Items.Count == 6, "шесть кнопок фраз", $"{list.Items.Count}");
         Check(((FrameworkElement)w.FindName("RecTail")).ActualHeight > 0, "в конце списка пиков есть место под полосу");
+        ListScrollBar(w);
         var labels = list.Items.OfType<PhraseChip>().Select(c => c.Text).ToList();
         Check(labels.Count == 6 && labels[0] == "Всем привет!" && labels[1] == "…, кого будешь брать? ▾" && labels[3] == "Нам нужен … ▾"
               && labels[4] == "Можно я пикну …? ▾",
@@ -739,6 +741,40 @@ internal static class Program
         }
         DataDragon.LoadAsync(Loc.DDragonLocale, CancellationToken.None).GetAwaiter().GetResult();
         IconCache.PreloadAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// Полоса прокрутки списка советов (просьба игрока 02.12: колесо мыши не
+    /// работает — крутить нечем). Видна; карточки кончаются там, где она
+    /// начинается; «Выбрать» и полоса фраз её не накрывают, в колонку врагов
+    /// она не заходит; щелчок по дорожке крутит список.
+    private static void ListScrollBar(OverlayWindow w)
+    {
+        var rec = (ScrollViewer)w.FindName("RecScroll");
+        var cards = (FrameworkElement)w.FindName("FullRecList");
+        var column = (FrameworkElement)((FrameworkElement)w.FindName("CenterGrid")).Parent;
+        rec.ApplyTemplate();
+        var sb = rec.Template.FindName("PART_VerticalScrollBar", rec) as System.Windows.Controls.Primitives.ScrollBar;
+        Check(sb is { Visibility: Visibility.Visible, IsEnabled: true, ActualWidth: > 0 },
+              "у списка пиков видна полоса прокрутки", sb is null ? "нет" : $"{sb.Visibility}, крутится {sb.IsEnabled}, ширина {sb.ActualWidth:0}");
+        if (sb is null) return;
+        double X(FrameworkElement e, double x) => e.TranslatePoint(new System.Windows.Point(x, 0), w).X;
+        var sbLeft = X(sb, 0);
+        var sbRight = X(sb, sb.ActualWidth);
+        Check(Math.Abs(X(cards, cards.ActualWidth) - sbLeft) < 0.5, "карточки кончаются там, где начинается полоса",
+              $"карточки до {X(cards, cards.ActualWidth):0}, полоса с {sbLeft:0}");
+        var stack = (FrameworkElement)w.FindName("BottomStack");
+        Check(X(stack, stack.ActualWidth) <= sbLeft + 0.5, "«Выбрать» и кнопки фраз левее полосы — не накрывают её",
+              $"полоса с {sbLeft:0}, кнопки до {X(stack, stack.ActualWidth):0}");
+        Check(sbRight <= X(column, column.ActualWidth) + 0.5, "полоса в своей колонке, не в колонке врагов",
+              $"полоса до {sbRight:0}, колонка до {X(column, column.ActualWidth):0}");
+        System.Windows.Controls.Primitives.ScrollBar.PageDownCommand.Execute(null, sb);
+        Pump();
+        Check(rec.VerticalOffset > 0, "щелчок по дорожке крутит список вниз", $"{rec.VerticalOffset:0}");
+        rec.ScrollToVerticalOffset(0);
+        Pump();
+        var ban = (ScrollViewer)w.FindName("BanScroll");
+        Check(ban.VerticalScrollBarVisibility == ScrollBarVisibility.Visible && ban.Margin == rec.Margin,
+              "у списка банов такая же полоса", $"{ban.VerticalScrollBarVisibility}, поле {ban.Margin}");
     }
 
     private static void Pump()

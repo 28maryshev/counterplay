@@ -174,7 +174,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ScrollBar">
-          <Grid Background="Transparent">
+          <Grid x:Name="Root" Background="Transparent">
             <Border CornerRadius="2" Margin="3" Background="#12FFFFFF"/>
             <Track x:Name="PART_Track" IsDirectionReversed="True">
               <Track.Thumb>
@@ -189,6 +189,11 @@
             </Track>
           </Grid>
           <ControlTemplate.Triggers>
+            <!-- Крутить нечего (полоса всегда видна, а список короткий) — ни
+                 дорожки, ни ползунка; место остаётся, раскладка не прыгает. -->
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Root" Property="Visibility" Value="Hidden"/>
+            </Trigger>
             <!-- Горизонтальный скролл: направление не инвертируем. -->
             <Trigger Property="Orientation" Value="Horizontal">
               <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
