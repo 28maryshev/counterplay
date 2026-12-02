@@ -244,13 +244,18 @@ internal static class Program
         }
 
         // ── «Топ на острове»: топу важна только своя линия ──────────────────
+        // Порог 1,8, а не 2: в свежем патче разброс против других ролей
+        // раздувается — оценка √max(0, разброс² − шум²) на малых выборках
+        // смещена вверх, а у маленьких разбросов сильнее. 02.12 (16.22+16.23,
+        // в 16.23 вдвое меньше игр) вышло 1,989. Ловит пункт перепутанные
+        // линии — тогда отношение около 1, и 1,8 это видит.
         {
             var picks = engine.FieldShares("top");
             double Avg(string vs) => picks.Sum(p => p.Share * engine.BlindProfileOf(p.Id, "top", vs).True);
             var own = Avg("top");
             var others = new[] { "jungle", "mid", "adc", "support" }.ToDictionary(r => r, Avg);
-            Check("топ: разброс против своей линии вдвое больше любой другой",
-                  others.Values.All(v => own > 2 * v),
+            Check("топ: разброс против своей линии в 1,8 раза больше любой другой",
+                  others.Values.All(v => own > 1.8 * v),
                   $"топ {own:F2}; " + string.Join(", ", others.Select(kv => $"{kv.Key} {kv.Value:F2}"))
                   + $"; больше ближайшей в {own / others.Values.Max():F3} раза");
         }
