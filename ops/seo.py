@@ -7,7 +7,9 @@
 них разные: Bing пока даёт нам заметно больше показов и кликов, чем Google.
 
 Запуск:
-    python ops/seo.py            обе картины: позиции, динамика недели, запросы, страницы
+    python ops/seo.py            обе картины: позиции, динамика недели, 12 недель
+                                 по группам страниц (с сигналом «просела группа»),
+                                 запросы, страницы
     python ops/seo.py --google   только Google
     python ops/seo.py --bing     только Bing
     python ops/seo.py --index    выборочная проверка индексации (Google, 15 адресов)
@@ -65,6 +67,119 @@ def rows(svc, start, end, dims, limit=25):
     return svc.searchanalytics().query(siteUrl=SITE, body=body).execute().get("rows", [])
 
 
+# ------------------------------------------------------ группы страниц ---
+#
+# Неделя к неделе по сайту целиком не видит провал одной группы: с 05.10 по
+# 02.12 английские страницы чемпионов упали с ~27 места на ~57, а показы
+# сайта в сумме держались за счёт главной — и два месяца этого никто не
+# заметил (журнал 2026-12-02-seo-trends). Поэтому отчёт раскладывает показы по
+# группам страниц за 12 недель и сам называет группы, которые просели.
+
+LANGS = "es|pt|de|fr|it|pl|ru|uk|tr|vi|th|ja|ko|zh"
+GROUPS = ["главная", "zh", "чемп.en", "чемп.ru", "чемп.копии", "хаб+тир", "блог", "прочее"]
+
+
+def page_group(url: str) -> str:
+    """Группа страницы. zh — отдельно целиком: это лучшая страница в Bing и
+    кандидат на перевод. «чемп.копии» — страницы чемпионов на языках без
+    авторского текста (с 02.12 закрыты noindex, показы должны уйти в ноль)."""
+    p = re.split(r"[?#]", short_url(url))[0]
+    m = re.match(rf"^/({LANGS})(?=/|$)", p)
+    lang = m.group(1) if m else "en"
+    rest = (p[len(m.group(0)):] if m else p) or "/"
+    if lang == "zh":
+        return "zh"
+    if rest == "/":
+        return "главная"
+    if re.match(r"^/counters/[^/]+$", rest):
+        return {"en": "чемп.en", "ru": "чемп.ru"}.get(lang, "чемп.копии")
+    if rest in ("/counters", "/tier-list"):
+        return "хаб+тир"
+    if rest.startswith("/blog"):
+        return "блог"
+    return "прочее"
+
+
+def print_groups(title, periods, cell, note=""):
+    """Таблица «период × группа»; пустые группы не печатаются."""
+    used = [g for g in GROUPS if any(periods[p].get(g, [0])[0] for p in periods)]
+    print(f"\n=== {title} ===")
+    if note:
+        print(f"  {note}")
+    print("  " + " " * 11 + "".join(f"{g:>12}" for g in used))
+    for p in sorted(periods):
+        print(f"  {str(p):<11}" + "".join(f"{cell(periods[p].get(g)):>12}" for g in used))
+
+
+def group_alerts(periods, complete, with_pos=False):
+    """Просела ли группа: показы последних двух полных периодов против
+    четырёх до них. Порог — половина, и только где было что терять (от 30
+    показов за период). Для Google — ещё и позиция хуже на 10 и больше."""
+    ks = [k for k in sorted(periods) if k in complete]
+    if len(ks) < 6:
+        return []
+    last, base = ks[-2:], ks[-6:-2]
+    out = []
+    for g in GROUPS:
+        def avg(keys, i):
+            return sum(periods[k].get(g, [0, 0, 0])[i] for k in keys) / len(keys)
+        b, l = avg(base, 0), avg(last, 0)
+        if b >= 30 and l <= b / 2:
+            out.append(f"{g}: показов {l:.0f} за период против {b:.0f} до того")
+        if with_pos and b >= 30 and l >= 30:
+            pb, pl = avg(base, 2) / b, avg(last, 2) / l
+            if pl - pb >= 10:
+                out.append(f"{g}: позиция {pl:.0f} против {pb:.0f} до того")
+    return out
+
+
+def google_groups(svc, end, weeks=12):
+    start = end - dt.timedelta(days=end.weekday()) - dt.timedelta(weeks=weeks - 1)
+    rs = rows(svc, start, end, ["date", "page"], 25000)
+    if len(rs) == 25000:
+        print("  (строк ровно 25 000 — ответ мог обрезаться)")
+    per = {}
+    days = {}
+    for r in rs:
+        d = dt.date.fromisoformat(r["keys"][0])
+        w = d - dt.timedelta(days=d.weekday())
+        a = per.setdefault(w, {}).setdefault(page_group(r["keys"][1]), [0, 0, 0])
+        a[0] += r["impressions"]; a[1] += r["clicks"]; a[2] += r["position"] * r["impressions"]
+        days.setdefault(w, set()).add(d)
+    complete = {w for w in per if w + dt.timedelta(days=6) <= end}
+    print_groups(f"GOOGLE: ПО НЕДЕЛЯМ И ГРУППАМ СТРАНИЦ ({weeks} нед., показы/клики)", per,
+                 lambda a: f"{a[0]:.0f}/{a[1]:.0f}" if a and a[0] else "·",
+                 "неделя с понедельника; последняя неполная, если в ней меньше 7 дней данных")
+    print_groups("GOOGLE: СРЕДНЯЯ ПОЗИЦИЯ ПО ГРУППАМ", per,
+                 lambda a: f"{a[2] / a[0]:.1f}" if a and a[0] else "·")
+    alerts = group_alerts(per, complete, with_pos=True)
+    for a in alerts:
+        print(f"  ⚠ просела группа — {a}")
+    if not alerts:
+        print("  провалов по группам нет (последние 2 недели против 4 до них)")
+
+
+def bing_groups(key):
+    """Bing отдаёт страницы недельными срезами (дата среза — конец недели)."""
+    per = {}
+    for r in bing_call("GetPageStats", key) or []:
+        d = bing_date(r.get("Date"))
+        if not d:
+            continue
+        a = per.setdefault(d, {}).setdefault(page_group(str(r.get("Query", ""))), [0, 0])
+        a[0] += r.get("Impressions", 0); a[1] += r.get("Clicks", 0)
+    keep = sorted(per)[-12:]
+    per = {k: per[k] for k in keep}
+    print_groups("BING: ПО НЕДЕЛЯМ И ГРУППАМ СТРАНИЦ (показы/клики)", per,
+                 lambda a: f"{a[0]}/{a[1]}" if a and a[0] else "·",
+                 "срез — неделя, дата среза от Bing")
+    alerts = group_alerts(per, set(per))
+    for a in alerts:
+        print(f"  ⚠ просела группа — {a}")
+    if not alerts:
+        print("  провалов по группам нет (последние 2 среза против 4 до них)")
+
+
 def top_by_shows(svc, start, end, dim, n):
     """Search Console отдаёт строки по кликам. Нам интереснее показы: запрос, по
     которому нас видят сотню раз и ни разу не нажимают, — это и есть работа."""
@@ -102,6 +217,8 @@ def report(svc):
         line("средняя позиция", now["position"], was["position"], "{:.1f}", less_is_better=True)
     else:
         print("  сравнивать не с чем")
+
+    google_groups(svc, end)
 
     print("\n=== GOOGLE: ЗАПРОСЫ (28 дней, по показам) ===")
     for r in top_by_shows(svc, start, end, "query", 15):
@@ -185,6 +302,8 @@ def bing_report():
         line("показы", "Impressions")
     else:
         print("  сравнивать не с чем")
+
+    bing_groups(key)
 
     # Запросы и страницы Bing отдаёт одной сводкой, без разбивки по дням.
     for title, method in (("ЗАПРОСЫ", "GetQueryStats"), ("СТРАНИЦЫ", "GetPageStats")):
