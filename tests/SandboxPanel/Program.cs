@@ -107,6 +107,10 @@ internal static class Program
         Personal(panel, engine);
 
         Console.WriteLine();
+        Console.WriteLine("сбор донатов:");
+        Donate(panel, overlay, snap);
+
+        Console.WriteLine();
         Console.WriteLine("«Заново»:");
         Restart(panel, overlay);
 
@@ -770,6 +774,74 @@ internal static class Program
         }
         DataDragon.LoadAsync(Loc.DDragonLocale, CancellationToken.None).GetAwaiter().GetResult();
         IconCache.PreloadAllAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// Сбор донатов в песочнице (владелец 02.12: посмотреть полосу до
+    /// выпуска). Вкладка в нижней карточке открывает поля, разбор рун прячется;
+    /// «Своя цель» — полоса в окне по полям; «Собрано» и «Нет цели» — свои
+    /// виды; снятая галочка возвращает цель с сайта (Frozen снят, подставная
+    /// не дожила до настоящей работы); обратно — снова разбор рун.
+    private static void Donate(Window panel, OverlayWindow overlay, string? snap)
+    {
+        var tab = Descendants(panel).OfType<TextBlock>().FirstOrDefault(t => t.Text == "СБОР ДОНАТОВ");
+        Check("вкладка «Сбор донатов» в нижней карточке", tab is not null, tab is null ? "нет" : "есть");
+        if (tab is null) return;
+        void Tap(TextBlock t) => t.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+            System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+            { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+
+        Tap(tab);
+        Pump();
+        var own = Get<CheckBox>(panel, "_donateOwn")!;
+        var raised = Get<System.Windows.Controls.TextBox>(panel, "_donateRaised")!;
+        var target = Get<System.Windows.Controls.TextBox>(panel, "_donateTarget")!;
+        var runes = Get<TextBlock>(panel, "_runeAiText")!;
+        Check("вкладка открыта: поля видны, разбор рун спрятан", own.IsVisible && !runes.IsVisible,
+              $"галочка {(own.IsVisible ? "видна" : "не видна")}, разбор рун {(runes.IsVisible ? "виден" : "спрятан")}");
+        double Edge() => Descendants(panel)
+            .Where(e => e.IsVisible && (e is Button || e is System.Windows.Controls.TextBox || e is CheckBox))
+            .Max(e => e.TranslatePoint(new System.Windows.Point(e.ActualWidth, 0), panel).X);
+        var edge = Edge();
+        Check("поля и кнопки сбора — внутри окна", edge <= panel.ActualWidth + 0.5,
+              $"правый край {edge:0} из {panel.ActualWidth:0}");
+        if (snap is { Length: > 0 }) Snap(panel, snap, "panel-donate.png");
+        double w = panel.Width, h = panel.Height;
+        panel.Width = panel.MinWidth; panel.Height = panel.MinHeight;
+        Pump();
+        edge = Edge();
+        Check("наименьшее окно: поля и кнопки сбора — внутри окна", edge <= panel.ActualWidth + 0.5,
+              $"правый край {edge:0} из {panel.ActualWidth:0}");
+        panel.Width = w; panel.Height = h;
+        Pump();
+
+        var box = (FrameworkElement)overlay.FindName("DonateGoalBox");
+        var amount = (TextBlock)overlay.FindName("DonateGoalAmount");
+        own.IsChecked = true;
+        Pump();
+        Check("«Своя цель»: полоса в окне по полям", box.Visibility == Visibility.Visible
+              && amount.Text.Contains("$60") && amount.Text.Contains("$250") && DonateGoal.Frozen,
+              $"полоса {box.Visibility}, «{amount.Text}», Frozen {DonateGoal.Frozen}");
+
+        raised.Text = "250";
+        Pump();
+        Check("собрано 250 из 250 — «Собрано — спасибо!» вместо суммы", amount.Text == Loc.T("ready.donateReached"),
+              $"«{amount.Text}»");
+
+        target.Text = "0";
+        Pump();
+        Check("цель 0 — полосы нет", box.Visibility != Visibility.Visible, $"полоса {box.Visibility}");
+
+        own.IsChecked = false;
+        Pump();
+        Check("галочка снята — цель снова с сайта", !DonateGoal.Frozen, $"Frozen {DonateGoal.Frozen}");
+
+        var back = Descendants(panel).OfType<TextBlock>().First(t => t.Text.StartsWith("ПОДБОР РУН"));
+        Tap(back);
+        Pump();
+        Check("обратно на разбор рун", runes.IsVisible && !own.IsVisible,
+              $"разбор рун {(runes.IsVisible ? "виден" : "спрятан")}");
+        raised.Text = "60";
+        target.Text = "250";
     }
 
     private static T? Get<T>(object o, string field) where T : class =>

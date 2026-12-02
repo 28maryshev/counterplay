@@ -150,9 +150,65 @@ sealed partial class TestPanel
             DockPanel.SetDock(card, Dock.Top);
             root.Children.Add(card);
         }
-        // Разбор подбора рун — на всё оставшееся место, длинный — с прокруткой.
-        root.Children.Add(Card("ПОДБОР РУН (COUNTERPLAY AI)", RuneAiBody()));
+        // Внизу — на всё оставшееся место — разбор подбора рун или сбор донатов.
+        root.Children.Add(BottomCard());
         return root;
+    }
+
+    // ── Нижняя карточка: разбор подбора рун или сбор донатов ────────────────
+    //
+    // Два вида на одном месте, переключатель — в заголовке. Отдельной карточке
+    // для донатов места нет: на экране высотой 760 она съедала разбор рун
+    // целиком (tests/SandboxPanel держит под него не меньше 60 точек). Разбор
+    // нужен в драфте, сбор — на экране ожидания, одновременно они не нужны.
+    private UIElement BottomCard()
+    {
+        var runes = RuneAiBody();
+        var donate = DonateBody();
+        donate.Visibility = Visibility.Collapsed;
+
+        var head = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8)
+        };
+        TextBlock Tab(string text) => new()
+        {
+            Text = text, FontSize = 10.5, FontWeight = FontWeights.Bold,
+            Cursor = System.Windows.Input.Cursors.Hand,
+        };
+        var tabRunes = Tab("ПОДБОР РУН (COUNTERPLAY AI)");
+        var tabDonate = Tab("СБОР ДОНАТОВ");
+        tabDonate.ToolTip = "Своя цель для полосы над кнопками донатов на экране ожидания — посмотреть до выпуска";
+        var sep = Tab("  ·  ");
+        sep.Cursor = null;
+        sep.Foreground = DimFg;
+        void Show(bool donating)
+        {
+            runes.Visibility = donating ? Visibility.Collapsed : Visibility.Visible;
+            donate.Visibility = donating ? Visibility.Visible : Visibility.Collapsed;
+            tabRunes.Foreground = donating ? DimFg : PlainFg;
+            tabDonate.Foreground = donating ? PlainFg : DimFg;
+        }
+        tabRunes.MouseLeftButtonUp += (_, _) => Show(false);
+        tabDonate.MouseLeftButtonUp += (_, _) => Show(true);
+        Show(false);
+        head.Children.Add(tabRunes);
+        head.Children.Add(sep);
+        head.Children.Add(tabDonate);
+
+        var dock = new DockPanel();
+        DockPanel.SetDock(head, Dock.Top);
+        dock.Children.Add(head);
+        var bodies = new Grid();
+        bodies.Children.Add(runes);
+        bodies.Children.Add(donate);
+        dock.Children.Add(bodies);
+        return new Border
+        {
+            Background = CardBg, BorderBrush = CardBorder, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 9, 12, 11),
+            Margin = new Thickness(0, 0, 0, 10), Child = dock,
+        };
     }
 
     // ── Драфт: запуск, «Заново», «Сброс», состояние ─────────────────────────
