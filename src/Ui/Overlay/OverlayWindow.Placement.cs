@@ -113,7 +113,8 @@ public partial class OverlayWindow
         // показать, а не читать. Растём вдвое медленнее общего масштаба — на
         // маленьком окне размер прежний, на большом текст не разъезжается.
         // Совсем зафиксировать нельзя: при ×1.5 он стал бы нечитаемым.
-        Disclaimer.FontSize = DisclaimerBase * (1 + (Math.Max(1.0, scale) - 1) * 0.5) / Math.Max(1.0, scale);
+        Disclaimer.FontSize = DisclaimerShort.FontSize =
+            DisclaimerBase * (1 + (Math.Max(1.0, scale) - 1) * 0.5) / Math.Max(1.0, scale);
         if (Math.Abs(scale - _loggedScale) > 0.005)
         {
             Log.Write($"масштаб {scale:0.00} (окно {w:0}px, вид {(draftView ? "драфт" : "панель")}, " +

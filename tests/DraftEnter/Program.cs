@@ -82,6 +82,7 @@ internal static class Program
         var idle  = (UIElement)w.FindName("IdlePanel");
         var full  = (UIElement)w.FindName("FullView");
         Check("до драфта — панель профиля", idle.IsVisible, $"ширина {w.ActualWidth:0}");
+        CheckRiotText(w, sidebar: true);
         var sidebarW = w.ActualWidth;
 
         // Каждое изменение размера: что видно в окне в этот момент.
@@ -113,7 +114,36 @@ internal static class Program
                             $"вид драфта {(bad.Draft ? "виден" : "нет")}");
         Check("после — вид драфта", full.IsVisible && !idle.IsVisible,
               $"драфт {(full.IsVisible ? "виден" : "нет")}, профиль {(idle.IsVisible ? "виден" : "нет")}");
+        CheckRiotText(w, sidebar: false);
         w.Close();
+    }
+
+    /// <summary>
+    /// Обязательный текст Riot (03.12.2026). В драфте — целиком на виду, в
+    /// сайдбаре — первая фраза, а целиком в подсказке. Полный текст должен
+    /// быть виден хоть где-то: Riot требует «readily visible to players».
+    /// </summary>
+    private static void CheckRiotText(OverlayWindow w, bool sidebar)
+    {
+        var full  = (System.Windows.Controls.TextBlock)w.FindName("Disclaimer");
+        var brief = (System.Windows.Controls.TextBlock)w.FindName("DisclaimerShort");
+        var text  = full.Text;
+        Check("полный текст Riot на месте",
+              text.Contains("isn't endorsed by Riot Games") &&
+              text.Contains("trademarks or registered trademarks of Riot Games, Inc."),
+              $"«{text[..Math.Min(40, text.Length)]}…»");
+        if (sidebar)
+        {
+            var tip = (brief.ToolTip as System.Windows.Controls.TextBlock)?.Text ?? "";
+            Check("сайдбар: короткая строка вместо полного текста",
+                  brief.IsVisible && !full.IsVisible,
+                  $"короткая {(brief.IsVisible ? "видна" : "нет")}, полная {(full.IsVisible ? "видна" : "нет")}");
+            Check("сайдбар: в подсказке полный текст", tip == text,
+                  tip.Length == 0 ? "подсказки нет" : $"{tip.Length} знаков из {text.Length}");
+        }
+        else
+            Check("драфт: полный текст виден", full.IsVisible && !brief.IsVisible,
+                  $"полная {(full.IsVisible ? "видна" : "нет")}, короткая {(brief.IsVisible ? "видна" : "нет")}");
     }
 
     private static double VisualTreeHelperDpi(Window w) =>

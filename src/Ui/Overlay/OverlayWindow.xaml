@@ -1664,13 +1664,50 @@
         <!-- ══ РУНЫ И БИЛД ═══════════════════════════════════════════════
              Появляется, когда чемпион выбран и данные по нему есть. Слева —
              варианты страниц рун (кнопки), справа — экспорт билда в клиент. -->
-        <!-- ── Дисклеймер (полный обязательный текст Riot) + версия ──── -->
+        <!-- ── Дисклеймер (обязательный текст Riot) + версия ──────────
+             Riot требует текст «in a location that is readily visible to
+             players», а не на каждом экране. Полностью — в драфте, на главном
+             экране программы. В сайдбаре (панель профиля и загрузка) ему тесно:
+             там первая фраза, полный текст в подсказке (просьба владельца,
+             03.12.2026). Из сайдбара строку не убираем, пока заявка Riot на
+             рассмотрении: проверяющий может открыть программу без драфта.
+             Переключает видимость панели IdlePanel; держит tests/DraftEnter. -->
         <StackPanel Grid.Row="3">
           <TextBlock x:Name="Disclaimer"
                    Text="Counterplay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
                    Foreground="#33708090" FontFamily="{StaticResource UiFont}" FontSize="7.5"
                    TextWrapping="Wrap" TextAlignment="Center"
-                   HorizontalAlignment="Stretch" Margin="16,6,16,2"/>
+                   HorizontalAlignment="Stretch" Margin="16,6,16,2">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Visibility, ElementName=IdlePanel}" Value="Visible">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <!-- Видимость только стилем: местное значение перебило бы триггер. -->
+          <TextBlock x:Name="DisclaimerShort" Text="Counterplay isn't endorsed by Riot Games"
+                     Foreground="#33708090" FontFamily="{StaticResource UiFont}" FontSize="7.5"
+                     TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                     HorizontalAlignment="Stretch" Margin="16,6,16,2">
+            <TextBlock.ToolTip>
+              <TextBlock Text="{Binding Text, Source={x:Reference Disclaimer}}"
+                         TextWrapping="Wrap" MaxWidth="300"/>
+            </TextBlock.ToolTip>
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Visibility" Value="Collapsed"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Visibility, ElementName=IdlePanel}" Value="Visible">
+                    <Setter Property="Visibility" Value="Visible"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <!-- Версия программы; при готовом обновлении текст меняется и мигает -->
           <TextBlock x:Name="VersionText" Text="" Foreground="#4A6070"
                      FontFamily="{StaticResource UiFont}" FontSize="10"
