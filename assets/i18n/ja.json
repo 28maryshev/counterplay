@@ -46,7 +46,10 @@
     "donateWhy": "ずっと無料 · $3 で Counterplay の開発を応援",
     "donateTip": "ko-fi.com/counterplay が開きます。カードまたは PayPal、登録不要",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "月額 $3。patreon.com/Counterplay が開きます"
+    "donatePatreonTip": "月額 $3。patreon.com/Counterplay が開きます",
+    "donateRaised": "{0} / {1}",
+    "donateReached": "達成！ありがとう",
+    "donateGoalTip": "Ko-fi と Patreon からの支援。30 分ごとに更新"
   },
   "tip": {
     "pin": "クライアントの右端に固定",
@@ -651,7 +654,7 @@
     "readyPhase": "ステータス行",
     "readyPhaseHint": "準備完了・ロビー・ドラフト — 今の状況",
     "readyDonate": "応援ボタン",
-    "readyDonateHint": "Ko-fi の応援ページへのリンク。すべての機能は無料のままです",
+    "readyDonateHint": "Ko-fi と Patreon のボタン、募金バー。すべての機能は無料のままです",
     "readyBeta": "情報パネル",
     "readyBetaHint": "ニュース、ヒント、アップデート、障害のお知らせ",
     "draftRolePool": "ロールの全チャンピオン",

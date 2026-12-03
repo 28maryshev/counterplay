@@ -46,7 +46,10 @@
     "donateWhy": "永久免费 · $3 助力 Counterplay 成长",
     "donateTip": "将打开 ko-fi.com/counterplay。可用银行卡或 PayPal，无需注册",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "每月 $3。将打开 patreon.com/Counterplay"
+    "donatePatreonTip": "每月 $3。将打开 patreon.com/Counterplay",
+    "donateRaised": "{0} / {1}",
+    "donateReached": "已达成，谢谢！",
+    "donateGoalTip": "来自 Ko-fi 和 Patreon 的打赏。每 30 分钟更新一次"
   },
   "tip": {
     "pin": "贴靠到客户端右边缘",
@@ -651,7 +654,7 @@
     "readyPhase": "状态行",
     "readyPhaseHint": "就绪、房间或选人，当前在做什么",
     "readyDonate": "打赏按钮",
-    "readyDonateHint": "链接到 Ko-fi 打赏页面。所有功能仍然免费",
+    "readyDonateHint": "Ko-fi 和 Patreon 按钮及筹款进度条。所有功能仍然免费",
     "readyBeta": "信息面板",
     "readyBetaHint": "新闻、提示、更新和故障通知",
     "draftRolePool": "本位置全部英雄",

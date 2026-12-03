@@ -25,7 +25,10 @@
     "donateWhy": "언제나 무료 · $3가 Counterplay 발전에 힘이 됩니다",
     "donateTip": "ko-fi.com/counterplay가 열립니다. 카드 또는 PayPal, 가입 불필요",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "월 $3. patreon.com/Counterplay가 열립니다"
+    "donatePatreonTip": "월 $3. patreon.com/Counterplay가 열립니다",
+    "donateRaised": "{0} / {1}",
+    "donateReached": "달성 — 감사합니다!",
+    "donateGoalTip": "Ko-fi와 Patreon 후원. 30분마다 갱신됩니다"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",
@@ -651,7 +654,7 @@
     "readyPhase": "상태 표시줄",
     "readyPhaseHint": "준비됨, 로비, 밴픽 — 지금 상황",
     "readyDonate": "후원 버튼",
-    "readyDonateHint": "Ko-fi 후원 페이지 링크. 모든 기능은 계속 무료입니다",
+    "readyDonateHint": "Ko-fi·Patreon 버튼과 모금 막대. 모든 기능은 계속 무료입니다",
     "readyBeta": "정보 패널",
     "readyBetaHint": "소식, 팁, 업데이트, 장애 알림",
     "draftRolePool": "내 역할 전체 챔피언",

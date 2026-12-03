@@ -25,7 +25,10 @@
     "donateWhy": "Immer kostenlos · $3 für die Weiterentwicklung von Counterplay",
     "donateTip": "Öffnet ko-fi.com/counterplay. Karte oder PayPal, ohne Anmeldung",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "$3 im Monat. Öffnet patreon.com/Counterplay"
+    "donatePatreonTip": "$3 im Monat. Öffnet patreon.com/Counterplay",
+    "donateRaised": "{0} von {1}",
+    "donateReached": "Geschafft — danke!",
+    "donateGoalTip": "Spenden über Ko-fi und Patreon. Wird alle 30 Minuten aktualisiert"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",
@@ -651,7 +654,7 @@
     "readyPhase": "Statuszeile",
     "readyPhaseHint": "Bereit, Lobby oder Draft — was gerade passiert",
     "readyDonate": "Spenden-Button",
-    "readyDonateHint": "Link zur Spendenseite auf Ko-fi. Alle Funktionen bleiben kostenlos",
+    "readyDonateHint": "Ko-fi- und Patreon-Buttons und der Spendenbalken. Alle Funktionen bleiben kostenlos",
     "readyBeta": "Infofeld",
     "readyBetaHint": "Neuigkeiten, Tipps, Updates und Störungsmeldungen",
     "draftRolePool": "Alle Champions deiner Rolle",

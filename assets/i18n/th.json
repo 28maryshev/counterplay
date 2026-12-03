@@ -46,7 +46,10 @@
     "donateWhy": "ใช้ฟรีตลอดไป · $3 ช่วยให้ Counterplay เติบโต",
     "donateTip": "เปิด ko-fi.com/counterplay จ่ายด้วยบัตรหรือ PayPal ไม่ต้องสมัคร",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "เดือนละ $3 เปิด patreon.com/Counterplay"
+    "donatePatreonTip": "เดือนละ $3 เปิด patreon.com/Counterplay",
+    "donateRaised": "{0} จาก {1}",
+    "donateReached": "ครบแล้ว — ขอบคุณ!",
+    "donateGoalTip": "ยอดสนับสนุนจาก Ko-fi และ Patreon อัปเดตทุก 30 นาที"
   },
   "tip": {
     "pin": "ปักไว้ที่ขอบขวาของไคลเอนต์",
@@ -651,7 +654,7 @@
     "readyPhase": "แถบสถานะ",
     "readyPhaseHint": "พร้อม ล็อบบี้ หรือดราฟต์ — ตอนนี้เกิดอะไรขึ้น",
     "readyDonate": "ปุ่มสนับสนุน",
-    "readyDonateHint": "ลิงก์ไปหน้าสนับสนุนบน Ko-fi ทุกฟีเจอร์ยังใช้ฟรี",
+    "readyDonateHint": "ปุ่ม Ko-fi และ Patreon พร้อมแถบระดมทุน ทุกฟีเจอร์ยังใช้ฟรี",
     "readyBeta": "แผงข้อมูล",
     "readyBetaHint": "ข่าว เคล็ดลับ อัปเดต และแจ้งปัญหา",
     "draftRolePool": "แชมเปียนทั้งหมดในตำแหน่งคุณ",

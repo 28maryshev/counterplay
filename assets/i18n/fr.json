@@ -45,7 +45,10 @@
     "donateWhy": "Toujours gratuit · $3 aident Counterplay à grandir",
     "donateTip": "Ouvre ko-fi.com/counterplay. Carte ou PayPal, sans inscription",
     "donatePatreon": "Patreon",
-    "donatePatreonTip": "$3 par mois. Ouvre patreon.com/Counterplay"
+    "donatePatreonTip": "$3 par mois. Ouvre patreon.com/Counterplay",
+    "donateRaised": "{0} sur {1}",
+    "donateReached": "Atteint — merci !",
+    "donateGoalTip": "Dons via Ko-fi et Patreon. Mis à jour toutes les 30 minutes"
   },
   "tip": {
     "pin": "Épingler au bord droit du client",
@@ -651,7 +654,7 @@
     "readyPhase": "Ligne d'état",
     "readyPhaseHint": "Prêt, Salon ou Draft — ce qui se passe en ce moment",
     "readyDonate": "Bouton de soutien",
-    "readyDonateHint": "Lien vers la page de dons Ko-fi. Toutes les fonctions restent gratuites",
+    "readyDonateHint": "Boutons Ko-fi et Patreon et barre de collecte. Toutes les fonctions restent gratuites",
     "readyBeta": "Panneau d'infos",
     "readyBetaHint": "Actus, astuces, mises à jour et alertes de panne",
     "draftRolePool": "Tous les champions de ton rôle",
