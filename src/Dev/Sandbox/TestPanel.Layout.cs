@@ -167,33 +167,37 @@ sealed partial class TestPanel
         var donate = DonateBody();
         donate.Visibility = Visibility.Collapsed;
 
+        // Переключатель — кнопками, как прочие в панели: словами в заголовке
+        // его не замечали (владелец 03.12: «где?»). Кнопки мелкие — высота
+        // карточки та же, разбору рун на наименьшем окне нужно ≥ 60 точек.
         var head = new StackPanel
         {
-            Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8)
+            Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6)
         };
-        TextBlock Tab(string text) => new()
+        Button Tab(string text, string tip)
         {
-            Text = text, FontSize = 10.5, FontWeight = FontWeights.Bold,
-            Cursor = System.Windows.Input.Cursors.Hand,
-        };
-        var tabRunes = Tab("ПОДБОР РУН (COUNTERPLAY AI)");
-        var tabDonate = Tab("СБОР ДОНАТОВ");
-        tabDonate.ToolTip = "Своя цель для полосы над кнопками донатов на экране ожидания — посмотреть до выпуска";
-        var sep = Tab("  ·  ");
-        sep.Cursor = null;
-        sep.Foreground = DimFg;
+            var b = StyleButton(new Button(), text, tip, BtnKind.Plain);
+            b.Padding = new Thickness(9, 1, 9, 2);
+            b.FontSize = 11;
+            b.Margin = new Thickness(0, 0, 5, 0);
+            return b;
+        }
+        var tabRunes = Tab("Подбор рун (Counterplay AI)",
+            "Разбор подбора рун: что подбор увидел в драфте и почему выбрал такую страницу");
+        var tabDonate = Tab("Сбор донатов",
+            "Своя цель для полосы над кнопками донатов на экране ожидания — посмотреть до выпуска");
         void Show(bool donating)
         {
             runes.Visibility = donating ? Visibility.Collapsed : Visibility.Visible;
             donate.Visibility = donating ? Visibility.Visible : Visibility.Collapsed;
-            tabRunes.Foreground = donating ? DimFg : PlainFg;
-            tabDonate.Foreground = donating ? PlainFg : DimFg;
+            Mark(tabRunes, !donating, BtnKind.Plain);
+            Mark(tabDonate, donating, BtnKind.Plain);
+            if (donating) DonateTabOpened();
         }
-        tabRunes.MouseLeftButtonUp += (_, _) => Show(false);
-        tabDonate.MouseLeftButtonUp += (_, _) => Show(true);
+        tabRunes.Click += (_, _) => Show(false);
+        tabDonate.Click += (_, _) => Show(true);
         Show(false);
         head.Children.Add(tabRunes);
-        head.Children.Add(sep);
         head.Children.Add(tabDonate);
 
         var dock = new DockPanel();
@@ -206,7 +210,7 @@ sealed partial class TestPanel
         return new Border
         {
             Background = CardBg, BorderBrush = CardBorder, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 9, 12, 11),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 11),
             Margin = new Thickness(0, 0, 0, 10), Child = dock,
         };
     }

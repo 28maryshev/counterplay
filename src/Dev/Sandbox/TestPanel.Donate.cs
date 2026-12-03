@@ -118,6 +118,18 @@ sealed partial class TestPanel
         };
     }
 
+    private bool _donateTabSeen;
+
+    /// Вкладку открыли. В первый раз «Своя цель» включается сама: человек
+    /// пришёл посмотреть полосу, и пустое окно (цели на сайте ещё нет) выглядит
+    /// так, будто ничего не сделано (владелец 03.12).
+    private void DonateTabOpened()
+    {
+        if (_donateTabSeen) return;
+        _donateTabSeen = true;
+        if (_donateOwn.IsChecked != true) _donateOwn.IsChecked = true;
+    }
+
     /// Цель из полей — в окно; галочка снята — вернуть цель с сайта.
     private void ApplyDonate()
     {

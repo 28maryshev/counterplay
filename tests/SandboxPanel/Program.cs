@@ -783,14 +783,13 @@ internal static class Program
     /// не дожила до настоящей работы); обратно — снова разбор рун.
     private static void Donate(Window panel, OverlayWindow overlay, string? snap)
     {
-        var tab = Descendants(panel).OfType<TextBlock>().FirstOrDefault(t => t.Text == "СБОР ДОНАТОВ");
-        Check("вкладка «Сбор донатов» в нижней карточке", tab is not null, tab is null ? "нет" : "есть");
+        // Переключатель — кнопки (словами в заголовке его не замечали, 03.12).
+        var tab = Descendants(panel).OfType<Button>().FirstOrDefault(b => b.Content as string == "Сбор донатов");
+        Check("кнопка «Сбор донатов» в нижней карточке", tab is { IsVisible: true },
+              tab is null ? "нет" : tab.IsVisible ? "есть" : "не видна");
         if (tab is null) return;
-        void Tap(TextBlock t) => t.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
-            System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
-            { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
 
-        Tap(tab);
+        Click(tab);
         Pump();
         var own = Get<CheckBox>(panel, "_donateOwn")!;
         var raised = Get<System.Windows.Controls.TextBox>(panel, "_donateRaised")!;
@@ -798,6 +797,10 @@ internal static class Program
         var runes = Get<TextBlock>(panel, "_runeAiText")!;
         Check("вкладка открыта: поля видны, разбор рун спрятан", own.IsVisible && !runes.IsVisible,
               $"галочка {(own.IsVisible ? "видна" : "не видна")}, разбор рун {(runes.IsVisible ? "виден" : "спрятан")}");
+        var boxFirst = (FrameworkElement)overlay.FindName("DonateGoalBox");
+        Check("первое открытие — «Своя цель» включена сама, полоса в окне",
+              own.IsChecked == true && boxFirst.Visibility == Visibility.Visible,
+              $"галочка {own.IsChecked}, полоса {boxFirst.Visibility}");
         double Edge() => Descendants(panel)
             .Where(e => e.IsVisible && (e is Button || e is System.Windows.Controls.TextBox || e is CheckBox))
             .Max(e => e.TranslatePoint(new System.Windows.Point(e.ActualWidth, 0), panel).X);
@@ -835,8 +838,13 @@ internal static class Program
         Pump();
         Check("галочка снята — цель снова с сайта", !DonateGoal.Frozen, $"Frozen {DonateGoal.Frozen}");
 
-        var back = Descendants(panel).OfType<TextBlock>().First(t => t.Text.StartsWith("ПОДБОР РУН"));
-        Tap(back);
+        var back = Descendants(panel).OfType<Button>().First(b => b.Content as string == "Подбор рун (Counterplay AI)");
+        Click(back);
+        Pump();
+        Click(tab);
+        Pump();
+        Check("второе открытие — галочку не трогает", own.IsChecked != true, $"галочка {own.IsChecked}");
+        Click(back);
         Pump();
         Check("обратно на разбор рун", runes.IsVisible && !own.IsVisible,
               $"разбор рун {(runes.IsVisible ? "виден" : "спрятан")}");
