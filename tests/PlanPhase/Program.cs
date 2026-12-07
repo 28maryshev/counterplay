@@ -455,7 +455,18 @@ internal static class Program
               Vis(w, "PlanPanel") && !Vis(w, "BanScroll") && !Vis(w, "BansDonePanel"), "");
         Check("тир-лист под ними", Vis(w, "TierListBar"), "");
         var rows = Rows();
-        Check("в лесу — только Амуму, саппортов нет", rows.Select(r => r.ChampionId).SequenceEqual([Amumu]),
+        // Роли игр без записанной роли решаются долями живой базы: куда уйдёт
+        // флекс-игра Трандла (только состав), зависит от неё. С 07.12.2026 доля
+        // Трандла-саппорта 2,6%, и состав отдаёт лес в 2,4 раза вероятнее, —
+        // одна его игра на саппорте (вдвое) уже не перевешивает. Само правило
+        // держит Lanes() на подставных долях; здесь — что окно показывает ровно
+        // журнал (LaneChamps с долями движка), Амуму первым и без саппортов.
+        List<int> Live(string role) =>
+            [.. SessionTracker.LaneChamps(role, engine.RoleShare).Take(6).Select(c => c.ChampionId)];
+        var liveJungle = Live("jungle");
+        Check("в лесу — лесные игры по журналу, Амуму первым, саппортов нет",
+              rows.Select(r => r.ChampionId).SequenceEqual(liveJungle) && liveJungle.FirstOrDefault() == Amumu
+              && !rows.Any(r => r.ChampionId is Sona or Ashe or Xerath or Hwei or Lux or Shen),
               string.Join(", ", rows.Select(r => r.Name)));
 
         // Своя роль — саппорт.
@@ -464,8 +475,9 @@ internal static class Program
         Pump();
         rows = Rows();
         // Доли ролей — из живой базы: Зерат по составу игры — саппорт.
-        Check("саппорт: Сона, Эш, Зерат, Трандл первыми, Амуму и Кассадина нет",
-              rows.Take(4).Select(r => r.ChampionId).SequenceEqual([Sona, Ashe, Xerath, Trundle])
+        Check("саппорт: Сона, Эш, Зерат первыми, дальше — как в журнале; Амуму и Кассадина нет",
+              rows.Take(3).Select(r => r.ChampionId).SequenceEqual([Sona, Ashe, Xerath])
+              && rows.Select(r => r.ChampionId).SequenceEqual(Live("support"))
               && !rows.Any(r => r.ChampionId is Amumu or Kassadin),
               string.Join(", ", rows.Select(r => r.Name)));
         // Игранных на саппорте семеро — строк шесть (было пять, владелец 13.11).

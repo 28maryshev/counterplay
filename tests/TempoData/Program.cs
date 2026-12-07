@@ -105,8 +105,13 @@ internal static class Program
         File.Copy(db, bare);
         Exec(bare, "DROP TABLE IF EXISTS duration_wr");
         ChampionTraits.EarlyPowerData = null;
+        string bucket;
         using (var plain = RecommendationEngine.Create(bare, "emerald"))
         {
+            // Бакет, который движок взял на самом деле: нет в базе изумруда —
+            // откат на соседний (07.12.2026 в живой базе осталось одно
+            // «золото», и таблица, подложенная в «изумруд», молчала).
+            bucket = plain.TierBucket;
             Check("база без duration_wr — силы по времени нет", plain.Tempo(222) is null && ChampionTraits.EarlyPowerData is null,
                   plain.Tempo(222) is null ? "нет" : "есть");
         }
@@ -115,10 +120,10 @@ internal static class Program
         // Копия базы с подложенной таблицей: Джинкс поздняя, Дрейвен ранний.
         var copy = Path.Combine(root, "data.db");
         File.Copy(bare, copy);
-        Exec(copy, @"
+        Exec(copy, $@"
             CREATE TABLE duration_wr (champion_id INTEGER, role TEXT, tier_bucket TEXT, patch TEXT, bucket INTEGER,
                                       games INTEGER, wins INTEGER, PRIMARY KEY (champion_id, role, tier_bucket, patch, bucket));
-            INSERT INTO duration_wr SELECT c, 'adc', 'emerald', p.patch, b, 2000,
+            INSERT INTO duration_wr SELECT c, 'adc', '{bucket}', p.patch, b, 2000,
                 CASE WHEN c = 222 THEN (CASE b WHEN 0 THEN 800 WHEN 1 THEN 1000 ELSE 1200 END)
                      ELSE              (CASE b WHEN 0 THEN 1200 WHEN 1 THEN 1000 ELSE 800 END) END
             FROM (SELECT 222 AS c UNION SELECT 119) JOIN (SELECT DISTINCT patch FROM base_wr) p

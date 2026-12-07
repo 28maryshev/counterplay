@@ -411,14 +411,23 @@ internal static partial class Program
               allyBans.Count > 0 && allyBans.Any(b => Has(b, also)),
               string.Join("; ", allyBans.Select(b => $"{DataDragon.Name(b.ChampionId)}: {string.Join(" | ", b.Reasons.Take(2))}")));
 
-        // Тот же драфт без пула: у союзных банов, которые мешают пулу, очков
-        // меньше — значит, пул в их счёте правда участвует.
+        // Тот же драфт без пула: у союзных банов, которые мешают пулу, очки
+        // другие — значит, пул в их счёте правда участвует; и хотя бы у одного
+        // больше. Не «у каждого больше»: пул в счёте бана — сумма угроз всем
+        // моим чемпионам, и у чемпиона, который мешает одной Поппи, а против
+        // остального пула слаб, она бывает в минусе (07.12.2026: Дариус
+        // 50,7 → 48,9 — такой бан мне правда выгоден меньше).
         SessionTracker.HistoryOverride = Hist(new Dictionary<int, int>());
         var bare = engine.RecommendBans(state, hist, top: 40).ToDictionary(b => b.ChampionId, b => b.Score);
-        foreach (var b in allyBans.Where(b => Has(b, also)))
-            Check($"   {DataDragon.Name(b.ChampionId)}: с моим пулом очков больше, чем без него",
-                  bare.TryGetValue(b.ChampionId, out var without) && b.Score > without,
-                  $"{(bare.TryGetValue(b.ChampionId, out var w0) ? w0.ToString("F1") : "—")} → {b.Score:F1}");
+        var withPool = allyBans.Where(b => Has(b, also)).ToList();
+        string Pair(BanRec b) => $"{DataDragon.Name(b.ChampionId)} "
+            + $"{(bare.TryGetValue(b.ChampionId, out var w0) ? w0.ToString("F1") : "—")} → {b.Score:F1}";
+        Check("   у банов, которые мешают пулу, без пула очки другие",
+              withPool.All(b => bare.TryGetValue(b.ChampionId, out var without) && Math.Abs(b.Score - without) > 0.1),
+              string.Join("; ", withPool.Select(Pair)));
+        Check("   и хотя бы у одного с пулом очков больше",
+              withPool.Any(b => bare.TryGetValue(b.ChampionId, out var without) && b.Score > without),
+              string.Join("; ", withPool.Select(Pair)));
         SessionTracker.HistoryOverride = null;
     }
 
