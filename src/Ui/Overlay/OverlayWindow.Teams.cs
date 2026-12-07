@@ -170,11 +170,13 @@ public partial class OverlayWindow
         for (int i = 0; i < their.Length; i++)
             if (_enemyRoleOverrides.TryGetValue(their[i].CellId, out var pos) && pos.Length > 0)
             {
-                their[i] = their[i] with { Position = pos };
+                their[i] = their[i] with { Position = pos, RoleGuessed = false };
                 usedRoles.Add(pos);
             }
 
-        // 2. Остальные с чемпионами — жадное назначение по доле роли.
+        // 2. Остальные с чемпионами — жадное назначение по доле роли. Это
+        //    раскладка для показа: роль помечена угаданной, и подбор считает
+        //    соперника по линии по шансам ролей, а не по ней (EnemyRoleOdds).
         if (_engine != null)
         {
             var freeIdx = Enumerable.Range(0, their.Length)
@@ -194,7 +196,7 @@ public partial class OverlayWindow
             foreach (var (idx, role, share) in pairs.OrderByDescending(x => x.Share))
             {
                 if (share <= 0 || assigned.Contains(idx) || usedRoles.Contains(role)) continue;
-                their[idx] = their[idx] with { Position = role };
+                their[idx] = their[idx] with { Position = role, RoleGuessed = true };
                 assigned.Add(idx);
                 usedRoles.Add(role);
             }

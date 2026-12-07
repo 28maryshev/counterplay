@@ -60,13 +60,9 @@ public sealed partial class RecommendationEngine
         var wDirect = DirectWeight(myRole); // вес контры на линии — по доле правды роли (Weights)
         var taken = TakenBy(state);
 
-        // Учитываем ховеры (EffectiveChampionId): рекомендации обновляются ещё
-        // на этапе наведения чемпиона союзником/врагом, не дожидаясь лока.
-        var directOppId = state.DirectOpponent?.EffectiveChampionId ?? 0;
-        // Роли врагов скрыты (Blind/Solo-Duo) → прямого оппонента по позиции нет.
-        // Определяем его эвристикой: враг, у которого частая роль = моей.
-        if (directOppId == 0)
-            directOppId = InferDirectOpponent(state, myRole);
+        // Соперник по линии — ниже, сценариями по шансам ролей врагов (lane).
+        // Враги — с ховерами (EffectiveChampionId): подбор обновляется ещё на
+        // наведении, не дожидаясь лока.
 
         // Напарник по активному дуо-пулу — ЧЕЛОВЕК из моей пати (см. Party).
         // По чемпиону его больше не ищем: у друга с широким пулом случайный
@@ -96,16 +92,17 @@ public sealed partial class RecommendationEngine
         // базе). В скоре на каждого сперва пробуем кросс-ролевой матчап (реальная
         // пара «моя роль против его роли», сигнал ~1.8 пп), а если такой пары в
         // базе ещё нет — фолбэк на same-role таблицу с меньшим весом.
-        var otherEnemies = new List<(int Id, string Role)>();
-        foreach (var p in state.TheirTeam)
-        {
-            var id = p.EffectiveChampionId;
-            if (id == 0 || id == directOppId) continue;
-            if (duoRole != null && id == enemyDuoId) continue;   // покрыт botlane-фактором
-            var r = LcuToDbRole(p.Position);
-            if (string.IsNullOrEmpty(r)) r = InferPrimaryRole(id);
-            otherEnemies.Add((id, r));
-        }
+        //
+        // Роли — по шансам (LaneOdds.cs): известная (клиент или метка игрока) —
+        // она; скрытая или угаданная окном — самая вероятная, кроме моей: если
+        // враг не против меня, то там. Соперник по линии в этом списке тоже
+        // есть: в своём сценарии (lane) он из прочих выпадает.
+        var odds = EnemyRoleOdds(state);
+        string RoleOf(FoeRoles f) => f.Certain ? f.Odds.Keys.First() : f.BestBut(myRole);
+        var otherEnemies = odds
+            .Where(f => duoRole == null || f.Id != enemyDuoId)   // дуо покрыт botlane-фактором
+            .Select(f => (f.Id, Role: RoleOf(f)))
+            .ToList();
 
         // Динамический вес синергии: без информации о врагах синергия с союзниками
         // важнее, но потолок умеренный (1.5): по замерам сигнал синергии (~1.5 пп)
@@ -130,19 +127,36 @@ public sealed partial class RecommendationEngine
         // этого в фазе банов у последнего пика вслепую сдвигало и вес пула в
         // банах (PoolOdds).
         var anyUnknown = knownEnemies < 5 && state.ExposedToCounter;
-        var laneBlind  = anyUnknown && directOppId == 0;
-        var duoBlind   = anyUnknown && duoRole != null && enemyDuoId == 0
-                         && !otherEnemies.Any(e => e.Role == duoRole);
+
+        // Кто мой соперник по линии — сценарии с шансами в сумме 1 (LaneOdds.cs):
+        // известный враг на моей роли — он один; скрытая роль — каждый враг со
+        // своим шансом быть на моей роли и «ещё не выбран», если кто-то из
+        // врагов выбирает после меня. До 07.12.2026 соперником целиком
+        // назначался враг с наибольшей долей моей роли (InferDirectOpponent), а
+        // окно отдавало свою раскладку ролей как настоящую: флекс-Люкс шла
+        // соперником мидера, хотя в половине игр она на саппорте (письмо
+        // игрока; владелец — «смешивать по вероятности роли, без двух веток в
+        // окне»). Дуо врага на боте — свой фактор, в соперники не идёт.
+        var lane = LaneScenarios([.. odds.Where(f => duoRole == null || f.Id != enemyDuoId)], myRole, anyUnknown);
+        var top  = lane.Count > 0 ? lane.MaxBy(x => x.P) : (Foe: 0, P: 0.0);
+        // На карточке — самый вероятный соперник; «вслепую» — если вероятнее
+        // всего, что он ещё не выбран. Доводы «против Люкс» и мои игры против
+        // неё — только когда она скорее на моей линии, чем нет.
+        var directOppId = lane.Where(x => x.Foe != 0).OrderByDescending(x => x.P).Select(x => x.Foe).FirstOrDefault();
+        var laneBlind   = top.Foe == 0 && top.P >= 0.5;
+        var sureOppId   = top.Foe != 0 && top.P >= 0.5 ? top.Foe : 0;
+        var duoBlind    = anyUnknown && duoRole != null && enemyDuoId == 0
+                          && !otherEnemies.Any(e => e.Role == duoRole);
         // Поле соперника вслепую — с поправкой на уже взятых врагов (их саппорт
-        // под их АДК и т. п., см. FieldWeights).
-        var known = KnownEnemies(state);
+        // под их АДК и т. п., см. FieldWeights). Роли — как у прочих: в сценарии
+        // «соперник ещё не выбран» никто из взятых не на моей роли.
+        List<(int Id, string Role)> known = [.. odds.Select(f => (f.Id, RoleOf(f)))];
         // Вслепую ожидаемое уже в настоящих пунктах (пары усажены) — свой вес.
-        var wLane = laneBlind ? W_BLIND : wDirect;
         var wDuo  = duoBlind  ? W_BLIND : W_BOTLANE;
 
         // Мои игры против соперника на линии по моим чемпионам — строка карточки.
         // Личное мастерство выключено (PersonalOn) — строки нет.
-        var vsOpp = directOppId != 0 && PersonalOn ? PersonalByChamp(directOppId, myRole) : null;
+        var vsOpp = sureOppId != 0 && PersonalOn ? PersonalByChamp(sureOppId, myRole) : null;
 
         // ── Драфт-фичи (архетип) ────────────────────────────────────────────
         var allEnemyIds = state.TheirTeam
@@ -187,10 +201,6 @@ public sealed partial class RecommendationEngine
                     g > 0 ? (Delta(g, w, K_PAIR) - expect) * (g / (g + PAIR_CONF)) : 0.0;
                 double Expect(int opp, string oppRole) => ExpectedVs(rawBase, opp, oppRole);
 
-                // Прямой оппонент — отдельный матчап
-                var (dg, dw)    = directOppId != 0 ? RawMatchup(champId, myRole, directOppId) : (0, 0);
-                var directDelta = directOppId != 0 ? PureVs(dg, dw, Expect(directOppId, myRole)) : 0.0;
-
                 // Прочие враги: по каждому сперва кросс-ролевой матчап (реальный
                 // контекст пары, сигнал ~1.8 пп), если его в базе нет — same-role
                 // фолбэк. Каждый пул складывает игры/победы и сглаживается один
@@ -199,10 +209,11 @@ public sealed partial class RecommendationEngine
                 // своей пары ролей (CrossWeight) и складываются; пул — только
                 // для показа «против их команды». У пула ожидание — среднее
                 // ожиданий его пар по играм.
-                double oxg = 0, oxw = 0, oxe = 0;             // пул кросс-матчапов
-                double omg = 0, omw = 0, ome = 0;             // пул same-role фолбэка
-                double crossScore = 0;
-                var otherByEnemy = new List<(int Id, double Delta)>();
+                //
+                // Пары считаются один раз на кандидата; сценарии соперника по
+                // линии (lane) их только раскладывают: кто против меня, кто среди
+                // прочих.
+                var pairs = new List<(int Id, bool Cross, double G, double W, double E, double D, double Cw)>(otherEnemies.Count);
                 foreach (var (eid, erole) in otherEnemies)
                 {
                     var (cg, cw) = erole.Length > 0
@@ -210,26 +221,69 @@ public sealed partial class RecommendationEngine
                     if (cg > 0)
                     {
                         var e = Expect(eid, erole);
-                        oxg += cg; oxw += cw; oxe += cg * e;
-                        var d = PureVs(cg, cw, e);
-                        crossScore += CrossWeight(myRole, erole) * d;
-                        otherByEnemy.Add((eid, d));
+                        pairs.Add((eid, true, cg, cw, e, PureVs(cg, cw, e), CrossWeight(myRole, erole)));
                     }
                     else
                     {
                         // Таблица своей роли: пара «на моей роли против него на моей».
                         var (mg, mw) = RawMatchup(champId, myRole, eid);
                         var e = Expect(eid, myRole);
-                        omg += mg; omw += mw; ome += mg * e;
-                        otherByEnemy.Add((eid, PureVs(mg, mw, e)));
+                        pairs.Add((eid, false, mg, mw, e, PureVs(mg, mw, e), 0.0));
                     }
                 }
-                var otherDelta = PureVs(omg, omw, omg > 0 ? ome / omg : 0.0);
-                // «Против их команды» на карточке — все прочие враги одним пулом
-                // (кросс-ролевые пары, где их нет — пары той же роли). В счёт идут
-                // оба канала по отдельности со своими весами, а показать надо
-                // одно число в п.п.: раньше на карточку не попадало ни то, ни другое.
-                var teamDelta  = PureVs(oxg + omg, oxw + omw, oxg + omg > 0 ? (oxe + ome) / (oxg + omg) : 0.0);
+                // Прочие враги, кроме соперника по линии skip.
+                // «Против их команды» на карточке (Team) — все прочие враги одним
+                // пулом (кросс-ролевые пары, где их нет — пары той же роли). В
+                // счёт идут оба канала по отдельности со своими весами, а показать
+                // надо одно число в п.п.: раньше на карточку не попадало ни то, ни другое.
+                (double Cross, double Other, double Team, List<(int Id, double Delta)> By) Others(int skip)
+                {
+                    double oxg = 0, oxw = 0, oxe = 0;             // пул кросс-матчапов
+                    double omg = 0, omw = 0, ome = 0;             // пул same-role фолбэка
+                    double cross = 0;
+                    var by = new List<(int Id, double Delta)>();
+                    foreach (var x in pairs)
+                    {
+                        if (x.Id == skip) continue;
+                        if (x.Cross) { oxg += x.G; oxw += x.W; oxe += x.G * x.E; cross += x.Cw * x.D; }
+                        else         { omg += x.G; omw += x.W; ome += x.G * x.E; }
+                        by.Add((x.Id, x.D));
+                    }
+                    return (cross, PureVs(omg, omw, omg > 0 ? ome / omg : 0.0),
+                            PureVs(oxg + omg, oxw + omw, oxg + omg > 0 ? (oxe + ome) / (oxg + omg) : 0.0), by);
+                }
+
+                // Соперник по линии — по сценариям, всё взвешено шансом сценария:
+                // известный — целиком; скрытая роль — каждый со своим шансом;
+                // «ещё не выбран» — ожидание вслепую (BlindRisk) со своим весом
+                // W_BLIND: пары там уже усажены. Никого и отвечать некому — ноль.
+                double directDelta = 0, lanePts = 0, crossScore = 0, otherDelta = 0, teamDelta = 0, sureDirect = 0;
+                var otherByEnemy = new List<(int Id, double Delta)>();
+                var laneRisk = BlindRisk.None;
+                List<(int Foe, double P)> scen = lane.Count > 0 ? lane : [(0, 1.0)];
+                foreach (var (foe, pr) in scen)
+                {
+                    double d = 0;
+                    if (foe != 0)
+                    {
+                        var (dg, dw) = RawMatchup(champId, myRole, foe);
+                        d = PureVs(dg, dw, Expect(foe, myRole));
+                        lanePts += pr * wDirect * d;
+                        if (foe == sureOppId) sureDirect = d;
+                    }
+                    else if (lane.Count > 0)
+                    {
+                        laneRisk = Blind(champId, myRole, myRole, taken, known, hovered);
+                        d = laneRisk.Value;
+                        lanePts += pr * W_BLIND * d;
+                    }
+                    var o = Others(foe);
+                    directDelta += pr * d;
+                    crossScore  += pr * o.Cross;
+                    otherDelta  += pr * o.Other;
+                    teamDelta   += pr * o.Team;
+                    if (foe == top.Foe) otherByEnemy = o.By;   // доводы — по самому вероятному
+                }
 
                 // Всё от союзников: синергия, уязвимости, баланс урона, связки,
                 // дыры. Наведённые — с весом HOVER_TRUST (Shown.cs). Советы банов
@@ -259,10 +313,9 @@ public sealed partial class RecommendationEngine
                     ? RawBotlane(champId, myRole, enemyDuoId, duoRole) : (0.0, 0.0);
                 var botlaneDelta = btg > 0 ? PureVs(btg, btw, Expect(enemyDuoId, duoRole!)) : 0.0;
 
-                // Вслепую — ожидаемое вместо настоящего (вес — W_BLIND, см. wLane).
-                var laneRisk = laneBlind ? Blind(champId, myRole, myRole, taken, known, hovered) : BlindRisk.None;
+                // Вслепую — ожидаемое вместо настоящего (вес — W_BLIND, см. wDuo).
+                // У линии ожидание — сценарий «соперник ещё не выбран» выше.
                 var duoRisk  = duoBlind  ? Blind(champId, myRole, duoRole!, taken, known, hovered) : BlindRisk.None;
-                if (laneBlind) directDelta  = laneRisk.Value;
                 if (duoBlind)  botlaneDelta = duoRisk.Value;
                 if (laneBlind && BlindReason(laneRisk) is { } blindLine) draftReasons.Add(blindLine);
 
@@ -296,7 +349,7 @@ public sealed partial class RecommendationEngine
                 (string Key, double Points)[] parts =
                 [
                     ("base",     W_BASE * baseDelta),         // сила в патче
-                    ("lane",     wLane * directDelta),        // соперник на линии (вслепую — ожидание)
+                    ("lane",     lanePts),                    // соперник на линии по сценариям (вслепую — ожидание)
                     ("duo",      wDuo * botlaneDelta),        // их второй на боте (вслепую — ожидание)
                     ("cross",    crossScore),                 // прочие враги, пары разных ролей
                     ("other",    W_OTHER * otherDelta),       // прочие враги, запасная таблица
@@ -311,7 +364,7 @@ public sealed partial class RecommendationEngine
                     ("exploit",  W_EXPLOIT * exploit),        // наказывает вынужденный предмет врага
                 ];
                 var score = parts.Sum(p => p.Points);
-                var reasonList = BuildReasons(champId, directDelta, directOppId, synDelta, synByAlly,
+                var reasonList = BuildReasons(champId, sureDirect, sureOppId, synDelta, synByAlly,
                                               otherDelta, otherByEnemy, baseDelta,
                                               PickGrade(champId, myRole), comfortDelta)
                                    .Concat(draftReasons).ToList();
@@ -327,7 +380,7 @@ public sealed partial class RecommendationEngine
                 // очки — своих игр в одной паре горстка. От PERSONAL_CARD_GAMES.
                 if (vsOpp?.GetValueOrDefault(champId) is { Games: >= PERSONAL_CARD_GAMES } vs)
                 {
-                    var line = Loc.T("reason.personalMatchup", DataDragon.Name(directOppId), vs.Wins, vs.Games - vs.Wins);
+                    var line = Loc.T("reason.personalMatchup", DataDragon.Name(sureOppId), vs.Wins, vs.Games - vs.Wins);
                     reasonList.Add(vs.Wins * 2 >= vs.Games ? Good(line) : Bad(line));
                 }
                 var reasons = reasonList.ToArray();
@@ -526,27 +579,5 @@ public sealed partial class RecommendationEngine
         }
 
         return (b, reasons);
-    }
-
-    // Прямой оппонент, когда роли врагов скрыты: враг с НАИБОЛЬШЕЙ долей игр на
-    // моей роли (порог 15% — роль явно играбельна для него). Раньше требовалось
-    // строгое совпадение с самой частой ролью — у флекс-пиков (Вел'Коз мид/сапп,
-    // Пантеон топ/сапп) она другая, и «Vs opponent» молчал нулём.
-    private int InferDirectOpponent(DraftState state, string myRole)
-    {
-        int best = 0;
-        double bestShare = 0.15;
-        foreach (var p in state.TheirTeam)
-        {
-            var id = p.EffectiveChampionId;
-            if (id == 0) continue;
-            // Роль слота известна (позиция из LCU или ручная метка игрока) и это
-            // не моя роль — такой враг точно не мой оппонент по линии.
-            var known = LcuToDbRole(p.Position);
-            if (!string.IsNullOrEmpty(known) && known != myRole) continue;
-            var share = RoleShare(id, myRole);
-            if (share > bestShare) { bestShare = share; best = id; }
-        }
-        return best;
     }
 }
