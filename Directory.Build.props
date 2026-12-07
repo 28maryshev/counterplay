@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- Расширение C# Dev Kit (с 11.12.6) кладёт в каждый терминал VS Code
+       CustomAfterMicrosoftCommonTargets и EnableProjectDataOnBuild=true: его
+       задача пишет кэш проекта после каждой компиляции. Задача собрана под
+       .NET 10, а MSBuild нашего SDK 8 её не грузит (MSB4062,
+       System.Runtime 10.0), и dotnet run / build / release.ps1 из терминала
+       VS Code падали. Обычной сборке этот кэш не нужен; свою разметку
+       проекта расширение строит отдельной сборкой и без этого флага.
+       Без расширения свойство и так пустое — здесь ничего не меняется. -->
+  <PropertyGroup>
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
+  </PropertyGroup>
+
+</Project>

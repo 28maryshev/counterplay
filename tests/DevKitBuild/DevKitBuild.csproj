@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Проверка: сборка из терминала VS Code не зовёт задачу C# Dev Kit,
+       которую MSBuild нашего SDK не грузит. Программу не собирает, только
+       вычисляет проекты с переменными расширения. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Counterplay.Tests</RootNamespace>
+  </PropertyGroup>
+
+</Project>

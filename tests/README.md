@@ -813,6 +813,32 @@ dotnet run --project tests/SandboxRunes/SandboxRunes.csproj -c Release
 наведён 122»); наведение врага видно окну — первый пункт 6г («враг: взят
 54»).
 
+## DevKitBuild — сборка из терминала VS Code
+
+```
+dotnet run --project tests/DevKitBuild/DevKitBuild.csproj -c Release
+```
+
+7 декабря песочница перестала запускаться: `dotnet run -- test` в терминале
+VS Code падал на сборке с `MSB4062` («не удалось загрузить задачу
+WriteProjectDataSliceTask… System.Runtime, Version=10.0.0.0»). Расширение
+C# Dev Kit 11.12.6 кладёт в каждый терминал VS Code
+`CustomAfterMicrosoftCommonTargets` со своими целями и
+`EnableProjectDataOnBuild=true`. После каждой компиляции запускается его
+задача, собранная под .NET 10, а MSBuild нашего SDK 8 загрузить её не может.
+Из такого терминала падали бы и `dotnet build`, и любая проверка, и
+`release.ps1`.
+
+Корневой `Directory.Build.props` ставит `EnableProjectDataOnBuild=false` для
+всех проектов. Проверка программу не собирает. Она вычисляет проекты
+(`dotnet msbuild -getProperty`) с той же переменной в окружении, что ставит
+расширение, и ждёт `false` у главного проекта и у одной проверки: свойство
+приходит по папке, а не из файла проекта. Работает за секунды и не зависит
+от того, установлено ли расширение.
+
+Что ловится при откате: без `Directory.Build.props` (или если он не ставит
+`false`) оба пункта падают с «EnableProjectDataOnBuild = «true»».
+
 ## AiBuildRow — строка подбора сборки: знак, шкала, предметы
 
 ```
