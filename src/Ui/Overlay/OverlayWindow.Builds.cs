@@ -216,7 +216,7 @@ public partial class OverlayWindow
                 slots.Add(new SlotVm(
                     ItemIcons.GetOrLoad(id),
                     ItemIcons.NameOf(id)
-                        + (swapped ? $" · {Loc.T("runes.aiUnder")}" : isCore ? $" · {Loc.T("runes.core")}" : ""),
+                        + (swapped ? $" · {Loc.T("runes.aiForDraft")}" : isCore ? $" · {Loc.T("runes.core")}" : ""),
                     swapped ? AiBrush : isCore ? CoreStroke : AltStroke,
                     new Thickness(swapped ? 2 : isCore ? 1.5 : 1),
                     swapped || isCore ? 1.0 : 0.85)
@@ -246,7 +246,9 @@ public partial class OverlayWindow
                 ExportText: Loc.T("runes.export"),
                 WrText: isAi ? Loc.T("runes.aiBuild") : b.Winrate.ToString("0.0") + "%",
                 WrBrush: isAi ? AiBrush : WinrateBrush(b.Winrate),
-                GamesText: isAi ? Loc.T("runes.aiUnder") : FormatGames(b.Games),
+                // «Под драфт», а не «под состав» (с 07.12.2026, письмо игрока): сборка
+                // подобрана до игры и не видит ни золота, ни того, кто раскормлен.
+                GamesText: isAi ? Loc.T("runes.aiForDraft") : FormatGames(b.Games),
                 RowBg: selected ? RowOn : RowOff,
                 RowStroke: selected ? RowOnEdge : RowOffEdge,
                 Reason: reason,

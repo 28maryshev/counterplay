@@ -22,6 +22,7 @@
     "appliedSpells": "Runes & summoner spells applied",
     "aiBuild": "AI",
     "aiUnder": "for this comp",
+    "aiForDraft": "for this draft",
     "aiCovered": "the popular build already answers this comp",
     "aiSoon": "Items for this comp appear once everyone has locked in",
     "aiTipHead": "Picked for this enemy team",
