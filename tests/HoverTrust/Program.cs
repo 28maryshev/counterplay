@@ -19,8 +19,10 @@ namespace Counterplay.Tests;
 /// 2. Всё, что оценка берёт от союзника, у наведённого напарника по паре
 ///    линий — ровно HOVER_TRUST_PAIR (0,6) от взятого, у прочих — HOVER_TRUST
 ///    (0,4): сдвиг оценки каждого кандидата против пустого слота и полоска
-///    синергии. Пустой слот — с этим чемпионом в банах: наведённый и взятый
-///    оба убраны из поля соперника вслепую, и это не часть веса.
+///    синергии. Пустой слот — с этим чемпионом в банах. Ожидание вслепую
+///    (слагаемые lane и duo) из сравнения вычтено: из поля соперника
+///    наведённый уходит своей долей, взятый и забаненный — целиком, это
+///    отдельное правило, его держит tests/HoverField.
 /// 3. Два наведённых — напарник и прочий: каждый со своим весом (смесь
 ///    наборов в Shown.cs).
 /// 4. Наведённый в свой ход (чемпион в слоте, ход не кончился) — наведённый.
@@ -338,10 +340,10 @@ internal static class Program
         var h    = Scores(engine, Draft(myPos, hovered));
         var l    = Scores(engine, Draft(myPos, locked));
         var ids = h.Keys.Intersect(l.Keys).Intersect(none.Keys).ToList();
-        var worst = ids.Max(id => Math.Abs((h[id].Score - none[id].Score) - trust * (l[id].Score - none[id].Score)));
+        var worst = ids.Max(id => Math.Abs((NoField(h[id]) - NoField(none[id])) - trust * (NoField(l[id]) - NoField(none[id]))));
         var worstSyn = ids.Max(id => Math.Abs((h[id].SynergyDelta - none[id].SynergyDelta)
                                               - trust * (l[id].SynergyDelta - none[id].SynergyDelta)));
-        var moved = ids.Count(id => Math.Abs(l[id].Score - none[id].Score) > 0.01);
+        var moved = ids.Count(id => Math.Abs(NoField(l[id]) - NoField(none[id])) > 0.01);
         Check($"{what}: сдвиг и синергия — {trust:F1} от взятого",
               ids.Count > 20 && moved > 10 && worst < 1e-9 && worstSyn < 1e-9,
               $"кандидатов {ids.Count}, сдвинутых {moved}, расхождение {worst:E1} / {worstSyn:E1}");
@@ -362,8 +364,8 @@ internal static class Program
         var none    = Scores(engine, Draft("utility") with { MyTeamBans = [Yunara, Ahri] });
         // Вложенная смесь: оба — 0,4; только стрелок — 0,6 − 0,4; никого — 0,4.
         var ids = both.Keys.Intersect(all.Keys).Intersect(adcOnly.Keys).Intersect(none.Keys).ToList();
-        var worst = ids.Max(id => Math.Abs(both[id].Score
-            - (Trust * all[id].Score + (TrustPair - Trust) * adcOnly[id].Score + (1 - TrustPair) * none[id].Score)));
+        var worst = ids.Max(id => Math.Abs(NoField(both[id])
+            - (Trust * NoField(all[id]) + (TrustPair - Trust) * NoField(adcOnly[id]) + (1 - TrustPair) * NoField(none[id]))));
         Check("стрелок — 0,6, мид — 0,4, оба сразу", ids.Count > 20 && worst < 1e-9,
               $"кандидатов {ids.Count}, расхождение {worst:E1}");
     }
@@ -405,12 +407,12 @@ internal static class Program
         var mixed = Scores(engine, Draft("utility", jg, Ally(1, Yunara, "bottom", false)));
         var both  = Scores(engine, Draft("utility", jg, Ally(1, Yunara, "bottom", true)));
         var ids = mixed.Keys.Intersect(both.Keys).Intersect(only.Keys).ToList();
-        var worst = ids.Max(id => Math.Abs((mixed[id].Score - only[id].Score)
-                                           - TrustPair * (both[id].Score - only[id].Score)));
+        var worst = ids.Max(id => Math.Abs((NoField(mixed[id]) - NoField(only[id]))
+                                           - TrustPair * (NoField(both[id]) - NoField(only[id]))));
         Check("от лесника — целиком, от наведённого стрелка — 0,6", worst < 1e-9,
               $"кандидатов {ids.Count}, расхождение {worst:E1}");
         var none = Scores(engine, Draft("utility") with { MyTeamBans = [Yunara] });
-        var moved = ids.Count(id => none.ContainsKey(id) && Math.Abs(only[id].Score - none[id].Score) > 0.01);
+        var moved = ids.Count(id => none.ContainsKey(id) && Math.Abs(NoField(only[id]) - NoField(none[id])) > 0.01);
         Check("взявший лесник двигает оценку (иначе пункт выше ничего не проверял)", moved > 20,
               $"сдвинутых {moved}");
     }
@@ -557,6 +559,12 @@ internal static class Program
 
     private static Dictionary<int, Recommendation> Scores(RecommendationEngine e, DraftState s) =>
         e.Recommend(s, 300).ToDictionary(r => r.ChampionId);
+
+    /// Оценка без ожидания вслепую (слагаемые lane и duo): врагов в этих
+    /// драфтах нет, и оба слагаемых — поле соперника, где наведённый весит
+    /// по своему правилу (BlindField, tests/HoverField).
+    private static double NoField(Recommendation r) =>
+        r.Score - (r.Facts?.Parts?.Where(p => p.Key is "lane" or "duo").Sum(p => p.Points) ?? double.NaN);
 
     private static bool Same(Dictionary<int, Recommendation> a, Dictionary<int, Recommendation> b) =>
         a.Count == b.Count && a.Keys.All(id => b.TryGetValue(id, out var r) && Math.Abs(r.Score - a[id].Score) < 1e-9);

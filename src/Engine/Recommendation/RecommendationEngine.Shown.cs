@@ -66,8 +66,7 @@ public sealed partial class RecommendationEngine
     private AllyMix AllySets(DraftState state, string myRole, IReadOnlyList<int> enemyIds, int mateId)
     {
         var shown = state.MyTeam.Where(p => !p.IsLocalPlayer && p.EffectiveChampionId != 0).ToList();
-        var sure = shown.Where(p => AllyWaver.Locked(state, p) || p.CellId == _sureCell
-                                    || (mateId != 0 && p.EffectiveChampionId == mateId)).ToList();
+        var sure = shown.Where(p => IsSureAlly(state, p, mateId)).ToList();
         var partners = shown.Except(sure).Where(p => IsLanePair(myRole, LcuToDbRole(p.Position))).ToList();
         AllySet Of(List<DraftPlayer> ps)
         {
@@ -94,6 +93,22 @@ public sealed partial class RecommendationEngine
         parts.Add((Of(sure), rest));
         return new AllyMix(all, parts, [.. partners.Select(p => p.EffectiveChampionId)]);
     }
+
+    /// Надёжный союзник — его чемпион уже выбор: взял (<see cref="AllyWaver.Locked"/>),
+    /// напарник по пати (договариваетесь голосом) или мой слот в подсказке
+    /// напарнику. Одно правило на смесь союзников и на поле соперника вслепую.
+    private bool IsSureAlly(DraftState state, DraftPlayer p, int mateId) =>
+        AllyWaver.Locked(state, p) || p.CellId == _sureCell
+        || (mateId != 0 && p.EffectiveChampionId == mateId);
+
+    /// <summary>
+    /// Чемпионы, которых союзники навели, но не взяли (не надёжные,
+    /// <see cref="IsSureAlly"/>). Соперник их взять ещё может: в поле соперника
+    /// вслепую они остаются с долей <c>1 − HOVER_TRUST</c> (BlindField).
+    /// </summary>
+    private HashSet<int> HoveredBy(DraftState state, int mateId) =>
+        [.. state.MyTeam.Where(p => !p.IsLocalPlayer && p.EffectiveChampionId != 0 && !IsSureAlly(state, p, mateId))
+                        .Select(p => p.EffectiveChampionId)];
 
     /// <summary>
     /// Слагаемые от союзников для кандидата: каждое число — по каждому набору

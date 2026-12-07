@@ -78,6 +78,11 @@ public sealed partial class RecommendationEngine
         // чемпиона: журнал один и тот же, а кандидатов четыре сотни.
         var mateConf = mateId == 0 ? 0.0 : MateConfidence();
 
+        // Наведённые союзниками, но не взятые: из поля соперника вслепую они
+        // уходят долей, а не целиком (BlindField). Из моего подбора — целиком
+        // (taken): чемпиона, которого показал союзник, мне не советуем.
+        var hovered = HoveredBy(state, mateId);
+
         // Бот — это 2v2: при адк/саппорте контрим и вражеского дуо-партнёра.
         // Пример: вражеский Эзреаль (адк) контрит Блицкранга (саппорт) — он сблинкуется
         // с хука, поэтому Блиц получит штраф против такого бота.
@@ -244,8 +249,8 @@ public sealed partial class RecommendationEngine
                 var botlaneDelta = PureVs(btg, btw);
 
                 // Вслепую — ожидаемое вместо настоящего (вес — W_BLIND, см. wLane).
-                var laneRisk = laneBlind ? Blind(champId, myRole, myRole, taken, known) : BlindRisk.None;
-                var duoRisk  = duoBlind  ? Blind(champId, myRole, duoRole!, taken, known) : BlindRisk.None;
+                var laneRisk = laneBlind ? Blind(champId, myRole, myRole, taken, known, hovered) : BlindRisk.None;
+                var duoRisk  = duoBlind  ? Blind(champId, myRole, duoRole!, taken, known, hovered) : BlindRisk.None;
                 if (laneBlind) directDelta  = laneRisk.Value;
                 if (duoBlind)  botlaneDelta = duoRisk.Value;
                 if (laneBlind && BlindReason(laneRisk) is { } blindLine) draftReasons.Add(blindLine);

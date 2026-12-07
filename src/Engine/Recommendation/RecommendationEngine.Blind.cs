@@ -160,14 +160,21 @@ public sealed partial class RecommendationEngine
     }
 
     // Соперники, которых ещё можно взять против меня: поле роли без меня самого
-    // и без тех, кто уже взят, наведён чужими или забанен, с долями по уже
-    // взятым врагам. Пара без игр — центр чемпиона со всем истинным разбросом:
-    // про неё ничего не известно.
+    // и без тех, кто уже взят или забанен, с долями по уже взятым врагам.
+    // Наведённых союзником (hovered) соперник взять ещё может: их доля — с
+    // множителем 1 − HOVER_TRUST (союзник, по той же мерке, что в синергии,
+    // доводит наведение до выбора в такой доле). До 07.12.2026 наведённый
+    // убирался целиком: письмо игрока — мид навёл Люкс, и риск Сенны упал с
+    // 34% до 21%, как от бана. Держит tests/HoverField.
+    // Пара без игр — центр чемпиона со всем истинным разбросом: про неё ничего
+    // не известно.
     private List<(int Id, double Share, BlindMath.Est Pair)> BlindField(
-        BlindMath.Profile prof, int champId, string vsRole, IReadOnlySet<int> taken, Dictionary<int, double> weights) =>
+        BlindMath.Profile prof, int champId, string vsRole, IReadOnlySet<int> taken, IReadOnlySet<int> hovered,
+        Dictionary<int, double> weights) =>
         [.. RoleField(vsRole)
-            .Where(x => x.Id != champId && !taken.Contains(x.Id))
-            .Select(x => (x.Id, weights.GetValueOrDefault(x.Id, x.Share), prof.Of(x.Id)))];
+            .Where(x => x.Id != champId && (!taken.Contains(x.Id) || hovered.Contains(x.Id)))
+            .Select(x => (x.Id, weights.GetValueOrDefault(x.Id, x.Share) * (hovered.Contains(x.Id) ? 1 - HOVER_TRUST : 1),
+                          prof.Of(x.Id)))];
 
     // Результат на драфт: подбор в одном событии зовётся несколько раз (общий
     // список, пул, наведение, вес пула в банах, напарник), а интеграл худшего
@@ -175,7 +182,8 @@ public sealed partial class RecommendationEngine
     private readonly Dictionary<string, (double Raw, double Chance, List<(int Id, double Share, BlindMath.Est Pair)> Field)>
         _blindRaw = new();
 
-    private static string TakenKey(IReadOnlySet<int> taken) => string.Join(",", taken.Order());
+    private static string TakenKey(IReadOnlySet<int> taken, IReadOnlySet<int> hovered) =>
+        string.Join(",", taken.Order()) + "|" + string.Join(",", hovered.Order());
 
     /// <summary>
     /// Ожидаемый матчап вслепую до центровки, пп. Соперник с долей
@@ -185,7 +193,7 @@ public sealed partial class RecommendationEngine
     /// Ясуо, которого и так постоянно контрят, второй раз за это не платит.
     /// </summary>
     private (double Raw, double Chance, List<(int Id, double Share, BlindMath.Est Pair)> Field) BlindRaw(
-        int champId, string myRole, string vsRole, IReadOnlySet<int> taken, string takenKey,
+        int champId, string myRole, string vsRole, IReadOnlySet<int> taken, IReadOnlySet<int> hovered, string takenKey,
         Dictionary<int, double> weights, string knownKey)
     {
         var key = $"{champId}|{myRole}|{vsRole}|{takenKey}|{knownKey}";
@@ -193,7 +201,7 @@ public sealed partial class RecommendationEngine
         if (_blindRaw.Count > 4000) _blindRaw.Clear();   // драфтов за жизнь движка много
 
         var prof  = BlindProfile(champId, myRole, vsRole);
-        var field = BlindField(prof, champId, vsRole, taken, weights);
+        var field = BlindField(prof, champId, vsRole, taken, hovered, weights);
         var pairs = field.Select(f => (f.Share, f.Pair)).ToList();
         var raw   = BLIND_COUNTER_RATE * BlindMath.ExpectedMin(pairs, BLIND_POOL)
                   + (1 - BLIND_COUNTER_RATE) * BlindMath.ExpectedAny(pairs)
@@ -209,7 +217,8 @@ public sealed partial class RecommendationEngine
     // «надёжен» и «рискован» относительно него.
     private readonly Dictionary<string, (double Raw, double Chance)> _blindCenter = new();
 
-    private (double Raw, double Chance) BlindCenter(string myRole, string vsRole, IReadOnlySet<int> taken, string takenKey,
+    private (double Raw, double Chance) BlindCenter(string myRole, string vsRole, IReadOnlySet<int> taken,
+                                                    IReadOnlySet<int> hovered, string takenKey,
                                                     Dictionary<int, double> weights, string knownKey)
     {
         var key = $"{myRole}|{vsRole}|{takenKey}|{knownKey}";
@@ -221,7 +230,7 @@ public sealed partial class RecommendationEngine
         double raw = 0, chance = 0;
         foreach (var x in mine)
         {
-            var r = BlindRaw(x.Id, myRole, vsRole, taken, takenKey, weights, knownKey);
+            var r = BlindRaw(x.Id, myRole, vsRole, taken, hovered, takenKey, weights, knownKey);
             raw    += x.Share * r.Raw / w;
             chance += x.Share * r.Chance / w;
         }
@@ -231,24 +240,27 @@ public sealed partial class RecommendationEngine
     /// <summary>
     /// Чем грозит взять чемпиона вслепую против ещё не выбранного соперника
     /// роли vsRole (своей линии или, у бота, вражеского дуо). taken — кого
-    /// соперник уже не возьмёт: взятые, наведённые чужими, баны. Один расчёт
+    /// соперник уже не возьмёт: взятые, наведённые чужими, баны; hovered — из
+    /// них наведённые союзниками, но не взятые: их соперник взять ещё может, в
+    /// поле они остаются долей (см. BlindField). Один расчёт
     /// на общий подбор и на пул игрока: карточки пула, подсказка напарнику и
     /// вес пула в банах идут через тот же Recommend. known — уже взятые враги
     /// с ролями: по ним поле соперника сдвигается (их саппорт — под их АДК).
     /// </summary>
     public BlindRisk Blind(int champId, string myRole, string vsRole, IReadOnlySet<int> taken,
-                           IReadOnlyList<(int Id, string Role)>? known = null)
+                           IReadOnlyList<(int Id, string Role)>? known = null, IReadOnlySet<int>? hovered = null)
     {
         if (champId == 0 || RoleField(vsRole).Count == 0) return BlindRisk.None;
         known ??= [];
-        var tk = TakenKey(taken);
+        hovered ??= NoHover;
+        var tk = TakenKey(taken, hovered);
         var kk = KnownKey(known, vsRole);
         var weights = FieldWeights(vsRole, known, kk);
-        var (raw, chance, field) = BlindRaw(champId, myRole, vsRole, taken, tk, weights, kk);
+        var (raw, chance, field) = BlindRaw(champId, myRole, vsRole, taken, hovered, tk, weights, kk);
         // Назвать можно только уверенные контры: пара в среднем хуже порога.
         var counters = field.Where(f => f.Pair.Mean <= -BlindMath.COUNTER_PP)
                             .OrderByDescending(f => f.Share).Select(f => f.Id).Take(2).ToList();
-        var center = BlindCenter(myRole, vsRole, taken, tk, weights, kk);
+        var center = BlindCenter(myRole, vsRole, taken, hovered, tk, weights, kk);
         var value  = raw - center.Raw;
         return new BlindRisk(value, chance, center.Chance, BlindProfile(champId, myRole, vsRole).True,
                              counters, Verdict(value, chance, center.Chance));
@@ -257,7 +269,10 @@ public sealed partial class RecommendationEngine
     /// Вслепую против своей линии в этом драфте — для строк пула вне подбора
     /// (фаза объявления): кто уже недоступен, считается как в подборе.
     public BlindRisk BlindFor(DraftState state, int champId, string role) =>
-        Blind(champId, role, role, TakenBy(state), KnownEnemies(state));
+        Blind(champId, role, role, TakenBy(state), KnownEnemies(state),
+              HoveredBy(state, Party.MateChampion(state, PoolStore.ActiveDuo())));
+
+    private static readonly IReadOnlySet<int> NoHover = new HashSet<int>();
 
     /// Кто играет роль и какую долю её пиков забирает — поле, из которого
     /// соперник «тянет» пул. С known — доли с поправкой на уже взятых врагов
