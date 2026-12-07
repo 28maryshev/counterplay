@@ -504,6 +504,25 @@ internal static class Program
               && !declared.Contains(me) && !declared.Overlaps(groups[0]) && !declared.Contains(manual),
               $"показывали клетки {string.Join(",", declared.OrderBy(c => c))}; я {me}, первый ход {string.Join(",", groups[0])}, руками {manual}");
         restart();
+
+        // Объявление в фазе банов (владелец, 08.12, по снимку, где показали все
+        // четверо): один союзник — чаще всего, четверо — реже всего. 1000
+        // объявлений подряд; ждём 400/300/200/100, порядок держится с запасом.
+        var plan = (System.Collections.IList)panel.GetType()
+            .GetField("_hoverPlan", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+        var byCount = new int[6];
+        for (int i = 0; i < 1000; i++)
+        {
+            plan.Clear();
+            Call(panel, "PlanHovers", DateTime.UtcNow);
+            var cells = plan.Cast<object>().Select(x => (int)x.GetType().GetField("Item1")!.GetValue(x)!).Distinct().Count();
+            byCount[Math.Min(cells, 5)]++;
+        }
+        plan.Clear();
+        Check("6д: объявление — показывают от одного до четырёх, один чаще всего, четверо реже всего",
+              byCount[0] == 0 && byCount[5] == 0
+              && byCount[1] > byCount[2] && byCount[2] > byCount[3] && byCount[3] > byCount[4] && byCount[4] > 0,
+              $"0: {byCount[0]}, 1: {byCount[1]}, 2: {byCount[2]}, 3: {byCount[3]}, 4: {byCount[4]} из 1000");
     }
 
     /// Строка подбора — всегда последняя: после ходовой сборки и второй, если есть.

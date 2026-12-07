@@ -1303,13 +1303,13 @@ internal static partial class Program
               && Vis(overlay, "BanScroll"), "");
         Check("фаза банов, мой ход", d is { InBanPhase: true, MyBanInProgress: true, MyBanDone: false }, "");
         var hovered = d?.MyTeam.Where(p => !p.IsLocalPlayer && p.PickIntentId != 0).ToList() ?? [];
-        // Сколько союзников показывают пик — случайно, от двух до четырёх.
+        // Сколько союзников показывают пик — случайно, от одного до четырёх.
         var plan = panelType.GetField("_hoverPlan", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(panel) as System.Collections.IEnumerable;
         var planCells = plan?.Cast<object>().Select(x => (int)x.GetType().GetField("Item1")!.GetValue(x)!)
                              .Distinct().Count() ?? 0;
-        Check("союзники навели пики — от двух до четырёх, все, кто собирался",
-              hovered.Count is >= 2 and <= 4 && hovered.Count == planCells,
+        Check("союзники навели пики — от одного до четырёх, все, кто собирался",
+              hovered.Count is >= 1 and <= 4 && hovered.Count == planCells,
               $"{hovered.Count} из {planCells}: " + string.Join(", ", hovered.Select(p => DataDragon.Name(p.PickIntentId))));
         // Пики союзников учтены в рейтинге: их контры набирают очки. В пятёрку
         // такая контра проходит, только если бьёт сильнее, чем контры моему
