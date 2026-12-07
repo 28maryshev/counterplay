@@ -266,7 +266,11 @@ public sealed partial class RecommendationEngine
                 // то, чего в оценке уже нет.
                 var guard = CounterGuard(directDelta + botlaneDelta);
                 comfortDelta  *= guard;
-                personalDelta *= guard;
+                // Ужимается только ПРИБАВКА: «у меня на нём идёт» против контры
+                // переносится хуже. Минус — нет: до 07.12.2026 0 побед из 30
+                // против контры весили 0,3 от себя (письмо игрока «почему плохой
+                // счёт значит меньше на тяжёлых линиях»). Держит tests/Comfort 4d.
+                if (personalDelta > 0) personalDelta *= guard;
 
                 var needBonus = ally.Need;   // закрывает дыры состава
 

@@ -334,6 +334,34 @@ internal static class Program
               pairs.Zip(pairs.Skip(1)).All(p => p.Second.Comfort >= p.First.Comfort - 1e-9),
               $"точек {pairs.Count}");
 
+        // ── 4d. Плохой личный винрейт против контры — в полную силу ────────
+        // Игрок из Discord (07.12.2026): «почему плохой счёт значит меньше на
+        // тяжёлых линиях?». Ужимание задумано для ПРИБАВКИ («я хорошо играю на
+        // нём» против контры помогает меньше), а множилось и на минус: 0 побед
+        // из 30 против жёсткой контры весили 0,3 от себя. Плохой счёт — не
+        // умение, которое контра отнимает; он остаётся плохим счётом.
+        Console.WriteLine("\n── личный винрейт против прямой контры ──");
+        // Ужимание идёт с −1 пп (GUARD_START); на свежей базе жёстче −2 бывает не всегда.
+        if (hard.Opp != 0 && hard.Delta <= -1.5)
+        {
+            double ScoreAt(int wins, List<int> enemies)
+            {
+                SessionTracker.HistoryOverride = Hist(champ, recent: 30, daysSince: 1, span: 400, wins: wins);
+                return Scored(engine, Draft("utility", [], enemies), null)[champ].Score;
+            }
+            var badFree = ScoreAt(15, []) - ScoreAt(0, []);
+            var badHard = ScoreAt(15, [hard.Opp]) - ScoreAt(0, [hard.Opp]);
+            var goodFree = ScoreAt(30, []) - ScoreAt(15, []);
+            var goodHard = ScoreAt(30, [hard.Opp]) - ScoreAt(15, [hard.Opp]);
+            Console.WriteLine($"  0 из 30 стоит: без оппонента {badFree:F2}, против {Name(hard.Opp)} ({hard.Delta:+0.0;-0.0} пп) {badHard:F2}");
+            Console.WriteLine($"  30 из 30 даёт: без оппонента {goodFree:F2}, против него {goodHard:F2}");
+            Check("плохой личный винрейт против контры не ужимается",
+                  badFree > 1.0 && Math.Abs(badHard - badFree) < 0.01, $"{badFree:F2} и {badHard:F2}");
+            Check("   а прибавка за хороший — ужимается, как раньше",
+                  goodFree > 1.0 && goodHard < goodFree - 0.1, $"{goodFree:F2} → {goodHard:F2}");
+        }
+        else Console.WriteLine("  жёстких матчапов в срезе нет — пропускаю вердикт");
+
         // ── 5. Новичка затухание не наказывает ──────────────────────────────
         // Журнал копится только вперёд от установки. У того, кто поставил
         // программу неделю назад, НЕ сыграно ничего — но это не значит
