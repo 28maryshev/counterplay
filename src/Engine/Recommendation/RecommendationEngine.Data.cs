@@ -344,23 +344,22 @@ public sealed partial class RecommendationEngine
         return WithPool(own, pool);
     }
 
+    // Пара в таблице записана ДВАЖДЫ — каждый участник пишет своих союзников,
+    // и строки зеркальные: (A, роль A, B, роль B) и (B, роль B, A, роль A) с
+    // одними играми и победами. Берём одну сторону. До 07.12.2026 запросы
+    // складывали обе (UNION ALL), и пара выглядела вдвое надёжнее — сглаживание
+    // и доверие по объёму считались по удвоенным играм (письмо игрока: Браум
+    // с Люцианом 2776 игр показывались как 5552). Держит tests/SynergyCount.
     // Игры пары в СВОЁМ бакете, без сводки по дивизионам.
     private (double g, double w) SynergyOwn(int champId, string role, int allyId, string? allyRole)
     {
         var byAlly = allyRole is not null;
         var cmd = _db.CreateCommand();
         cmd.CommandText = $@"
-            SELECT COALESCE(SUM(games),0), COALESCE(SUM(wins),0) FROM (
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@c AND role=@r AND ally_id=@a
-                    {(byAlly ? "AND ally_role=@ar" : "")}
-                    AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-                UNION ALL
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@a AND ally_id=@c AND ally_role=@r
-                    {(byAlly ? "AND role=@ar" : "")}
-                    AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-            )";
+            SELECT COALESCE(SUM(games*{PW}),0), COALESCE(SUM(wins*{PW}),0) FROM synergy
+              WHERE champion_id=@c AND role=@r AND ally_id=@a
+                {(byAlly ? "AND ally_role=@ar" : "")}
+                AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)";
         cmd.Parameters.AddWithValue("@c",  champId);
         cmd.Parameters.AddWithValue("@r",  role);
         cmd.Parameters.AddWithValue("@a",  allyId);
@@ -372,38 +371,24 @@ public sealed partial class RecommendationEngine
         return RawAgg(cmd);
     }
 
-    // Сводка по дивизионам для пары — обе стороны записи, как и сам запрос выше.
-    private (double g, double w) PoolPair(int champId, string role, int allyId, string? allyRole)
-    {
-        var byAlly = allyRole is not null;
-        var a = byAlly
+    // Сводка по дивизионам для пары — одна сторона записи, как и сам запрос выше.
+    private (double g, double w) PoolPair(int champId, string role, int allyId, string? allyRole) =>
+        allyRole is not null
             ? PoolRow("synergy", "champion_id=@c AND role=@r AND ally_id=@a AND ally_role=@ar",
-                      ("@c", champId), ("@r", role), ("@a", allyId), ("@ar", allyRole!))
+                      ("@c", champId), ("@r", role), ("@a", allyId), ("@ar", allyRole))
             : PoolRow("synergy", "champion_id=@c AND role=@r AND ally_id=@a",
                       ("@c", champId), ("@r", role), ("@a", allyId));
-        var b = byAlly
-            ? PoolRow("synergy", "champion_id=@a AND ally_id=@c AND ally_role=@r AND role=@ar",
-                      ("@a", allyId), ("@c", champId), ("@r", role), ("@ar", allyRole!))
-            : PoolRow("synergy", "champion_id=@a AND ally_id=@c AND ally_role=@r",
-                      ("@a", allyId), ("@c", champId), ("@r", role));
-        return (a.g + b.g, a.w + b.w);
-    }
 
-    // Синергия пары с ОБЕИМИ известными ролями (обе стороны записи). Точнее, чем
+    // Синергия пары с ОБЕИМИ известными ролями (одна сторона записи). Точнее, чем
     // RawSynergyAny, но выборка меньше — вызывающий делает откат при нуле игр.
     private (double g, double w) RawSynergyRoles(int m, string mRole, int f, string fRole)
     {
         var cmd = _db.CreateCommand();
+        // Одна сторона записи — см. SynergyOwn.
         cmd.CommandText = $@"
-            SELECT COALESCE(SUM(games),0), COALESCE(SUM(wins),0) FROM (
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@m AND role=@mr AND ally_id=@f AND ally_role=@fr
-                    AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-                UNION ALL
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@f AND role=@fr AND ally_id=@m AND ally_role=@mr
-                    AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-            )";
+            SELECT COALESCE(SUM(games*{PW}),0), COALESCE(SUM(wins*{PW}),0) FROM synergy
+              WHERE champion_id=@m AND role=@mr AND ally_id=@f AND ally_role=@fr
+                AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)";
         cmd.Parameters.AddWithValue("@m",  m);
         cmd.Parameters.AddWithValue("@mr", mRole);
         cmd.Parameters.AddWithValue("@f",  f);

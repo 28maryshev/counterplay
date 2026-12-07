@@ -101,16 +101,15 @@ public sealed partial class RecommendationEngine
         var co = new Dictionary<int, double>();
         try
         {
-            // Пара записана одной строкой в любую сторону — берём обе.
+            // Пара записана дважды, зеркально (см. SynergyOwn) — одна сторона.
+            // До 07.12.2026 здесь брались обе, совместные игры и итог удваивались,
+            // и FIELD_PRIOR работал как 250; замер дал 50…1000 одинаково (журнал
+            // 2026-11-05), так что 500 остаётся.
             var cmd = _db.CreateCommand();
             cmd.CommandText = $@"
                 SELECT champion_id, SUM(games*{PW}) FROM synergy
                 WHERE ally_id=@k AND ally_role=@kr AND role=@r AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-                GROUP BY champion_id
-                UNION ALL
-                SELECT ally_id, SUM(games*{PW}) FROM synergy
-                WHERE champion_id=@k AND role=@kr AND ally_role=@r AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-                GROUP BY ally_id";
+                GROUP BY champion_id";
             cmd.Parameters.AddWithValue("@k",  k);
             cmd.Parameters.AddWithValue("@kr", kRole);
             cmd.Parameters.AddWithValue("@r",  role);

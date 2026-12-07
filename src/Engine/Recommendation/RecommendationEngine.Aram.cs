@@ -95,14 +95,10 @@ public sealed partial class RecommendationEngine
     private (double g, double w) RawSynergyAny(int champId, int allyId)
     {
         var cmd = _db.CreateCommand();
+        // Пара записана дважды, зеркально (см. SynergyOwn) — одна сторона.
         cmd.CommandText = $@"
-            SELECT COALESCE(SUM(games),0), COALESCE(SUM(wins),0) FROM (
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@c AND ally_id=@a AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-                UNION ALL
-                SELECT games*{PW} AS games, wins*{PW} AS wins FROM synergy
-                  WHERE champion_id=@a AND ally_id=@c AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)
-            )";
+            SELECT COALESCE(SUM(games*{PW}),0), COALESCE(SUM(wins*{PW}),0) FROM synergy
+              WHERE champion_id=@c AND ally_id=@a AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)";
         cmd.Parameters.AddWithValue("@c",  champId);
         cmd.Parameters.AddWithValue("@a",  allyId);
         cmd.Parameters.AddWithValue("@t",  TierBucket);
