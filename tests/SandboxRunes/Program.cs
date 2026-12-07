@@ -390,6 +390,11 @@ internal static class Program
         var pickAt  = Get<Dictionary<int, DateTime>>(panel, "_pickAt")!;
         var thinkAt = Get<Dictionary<int, List<DateTime>>>(panel, "_thinkAt")!;
         string Slot(DraftPlayer? p) => $"взят {p?.ChampionId}, наведён {p?.PickIntentId}";
+        // Строка панели: наведённый — полупрозрачный и курсивом (владелец, 08.12:
+        // «враги не показывают своих чемпионов, они их сразу пикают» — в панели
+        // наведение выглядело как пик).
+        bool Ghost(ComboBox cb) => cb.Opacity < 1 && cb.FontStyle == FontStyles.Italic;
+        string Look(ComboBox cb) => $"в панели {(Ghost(cb) ? "наводит" : "как взятый")} ({cb.Opacity:0.##})";
         // Свой ход клетки: всем в группе пик через минуту, раздумья — только по команде.
         void Hold(int t)
         {
@@ -408,9 +413,9 @@ internal static class Program
         tick();
         var d = last();
         var first = d?.MyTeam[bot].PickIntentId ?? 0;
-        Check("6д: союзник-бот в свой ход навёл — в окне наведён, не взят, ход тот же",
-              turn() == allyTurn && d?.MyTeam[bot] is { ChampionId: 0, PickIntentId: > 0 },
-              $"ход {turn()} (ждали {allyTurn}); {Slot(d?.MyTeam[bot])}");
+        Check("6д: союзник-бот в свой ход навёл — в окне наведён, не взят, ход тот же; в панели полупрозрачный",
+              turn() == allyTurn && d?.MyTeam[bot] is { ChampionId: 0, PickIntentId: > 0 } && Ghost(ally[bot]),
+              $"ход {turn()} (ждали {allyTurn}); {Slot(d?.MyTeam[bot])}; {Look(ally[bot])}");
         ThinkNow(bot);
         tick();
         d = last();
@@ -421,9 +426,9 @@ internal static class Program
         pickAt[bot] = DateTime.UtcNow.AddSeconds(-1);
         tick();
         d = last();
-        Check("6д: момент пика — взял последнего наведённого",
-              d?.MyTeam[bot] is { PickIntentId: 0 } p && p.ChampionId == second && second > 0,
-              $"ждали {second}; {Slot(d?.MyTeam[bot])}");
+        Check("6д: момент пика — взял последнего наведённого; в панели как взятый",
+              d?.MyTeam[bot] is { PickIntentId: 0 } p && p.ChampionId == second && second > 0 && !Ghost(ally[bot]),
+              $"ждали {second}; {Slot(d?.MyTeam[bot])}; {Look(ally[bot])}");
 
         // Выбранное руками: бот, который уже наводил, его не перебивает, и в
         // его ход оно взято сразу.
@@ -453,15 +458,16 @@ internal static class Program
         tick();
         d = last();
         var hovered = enemy[foe - 5].SelectedItem as string ?? "";
-        Check("6д: враг-бот навёл — в панели чемпион, в окне пусто",
-              hovered.Length > 0 && hovered != "—" && d?.TheirTeam[foe - 5].ChampionId == 0,
-              $"в панели «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}");
+        Check("6д: враг-бот навёл — в панели чемпион, полупрозрачный; в окне пусто",
+              hovered.Length > 0 && hovered != "—" && d?.TheirTeam[foe - 5].ChampionId == 0 && Ghost(enemy[foe - 5]),
+              $"в панели «{hovered}», {Look(enemy[foe - 5])}; окно: {Slot(d?.TheirTeam[foe - 5])}");
         pickAt[foe] = DateTime.UtcNow.AddSeconds(-1);
         tick();
         d = last();
-        Check("6д: момент пика врага — взят наведённый",
-              d?.TheirTeam[foe - 5] is { ChampionId: > 0 } q && DataDragon.Name(q.ChampionId) == hovered,
-              $"навёл «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}");
+        Check("6д: момент пика врага — взят наведённый; в панели как взятый",
+              d?.TheirTeam[foe - 5] is { ChampionId: > 0 } q && DataDragon.Name(q.ChampionId) == hovered
+              && !Ghost(enemy[foe - 5]),
+              $"навёл «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}; {Look(enemy[foe - 5])}");
 
         // Расписание раздумий на пустом слоте: 300 ходов подряд.
         restart();

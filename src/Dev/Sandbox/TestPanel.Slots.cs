@@ -39,6 +39,37 @@ sealed partial class TestPanel
         Recompute();
     }
 
+    /// <summary>
+    /// Наведённый чемпион в строке панели — полупрозрачный и курсивом, взятый —
+    /// как обычно. Владелец, 08.12: «враги не показывают своих чемпионов, они
+    /// их сразу пикают». Враги наводили, но в панели наведение выглядело как пик
+    /// (просто имя в строке), а окно, как клиент, врага до лока не видит. Кто
+    /// наводит — то же, что отдаёт окну <see cref="Recompute"/>: союзник и враг —
+    /// по <c>_hoverCells</c>, союзник в драфте руками — <see cref="ManualHover"/>,
+    /// я — пока пик не подтверждён; в банах никто ещё не взят. Без драфта
+    /// (лобби) — все как обычно.
+    /// </summary>
+    private void PaintHovers()
+    {
+        int me = MeCell();
+        bool draft = _stage != TestStage.Ready;
+        for (int cell = 0; cell < 10; cell++)
+        {
+            var cb = cell < 5 ? _ally[cell] : _enemy[cell - 5];
+            if (cb is null) continue;
+            bool hovered = draft && CellChamp(cell) != 0 && (
+                _stage == TestStage.Bans
+                || (cell == me ? !_myLocked : _hoverCells.Contains(cell) || ManualHover(cell, me)));
+            if (hovered == (cb.FontStyle == FontStyles.Italic)) continue;
+            cb.FontStyle = hovered ? FontStyles.Italic : FontStyles.Normal;
+            cb.Opacity   = hovered ? HoverOpacity : 1;
+            cb.ToolTip   = hovered ? "наводит — ещё не взял" : null;
+        }
+    }
+
+    // Насколько прозрачен наведённый чемпион в строке панели.
+    private const double HoverOpacity = 0.55;
+
     // Выпадающий список роли строки. Роли уникальны: выбрал занятую другой строкой
     // роль — строки меняются местами (перестановка ролей, как реальная смена линий).
     private ComboBox MakeRoleCombo(string[] roles, ComboBox[] combos, int i, string color)
