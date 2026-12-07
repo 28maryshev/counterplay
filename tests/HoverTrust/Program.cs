@@ -95,6 +95,7 @@ internal static class Program
         MateHint(engine);
         Tag(engine);
         Measure(engine);
+        FoeShown(engine);
         Visible(engine, full: Environment.GetEnvironmentVariable("CP_VISIBLE_FULL") == "1");
         return Done();
     }
@@ -388,6 +389,40 @@ internal static class Program
         var done   = Scores(engine, ownTurn with { ActiveCells = [] });
         var locked = Scores(engine, Draft("utility", Ally(1, Yunara, "bottom", true)));
         Check("ход кончился — взятый", Same(done, locked), Diff(done, locked));
+    }
+
+    // ── 4а. Показанный враг ─────────────────────────────────────────────────
+
+    /// <summary>
+    /// Враг показал чемпиона, но не взял (владелец, 08.12.2026: в песочнице
+    /// враги наводят «как живые люди», и «алгоритм срабатывает на 0,4, как это
+    /// в проде сейчас» у союзников). Вся оценка — смесь: HOVER_TRUST от
+    /// расчёта, где враг взял, остальное — где его нет. Правило «взял» — то
+    /// же, что у союзников: в свой ход до лока (чемпион в championId, ячейка в
+    /// ActiveCells) — показанный, без хода — взятый. Раскладка по
+    /// слагаемым смешана вместе со счётом и сходится с ним.
+    /// </summary>
+    private static void FoeShown(RecommendationEngine engine)
+    {
+        Console.WriteLine("── враг показал Зои (мид), я саппорт ──");
+        const int Zoe = 142;
+        DraftState With(DraftPlayer foe) => Draft("utility") with { TheirTeam = [foe] };
+        var none   = Scores(engine, With(new DraftPlayer(5, 0, 0, "", false)));
+        var locked = Scores(engine, With(new DraftPlayer(5, Zoe, 0, "", false)));
+        var hover  = Scores(engine, With(new DraftPlayer(5, 0, Zoe, "", false)));
+        var ids = hover.Keys.Intersect(locked.Keys).Intersect(none.Keys).ToList();
+        var worst = ids.Max(id => Math.Abs(hover[id].Score - (Trust * locked[id].Score + (1 - Trust) * none[id].Score)));
+        var moved = ids.Count(id => Math.Abs(locked[id].Score - none[id].Score) > 0.01);
+        Check($"показанный враг — {Trust:F1} от взятого, остальное — как без него",
+              ids.Count > 20 && moved > 10 && worst < 1e-9,
+              $"кандидатов {ids.Count}, сдвинутых {moved}, расхождение {worst:E1}");
+        Check("Зои, которую показал враг, мне не советуют", !hover.ContainsKey(Zoe), "");
+
+        var turn = Scores(engine, With(new DraftPlayer(5, Zoe, 0, "", false)) with { ActiveCells = [5] });
+        Check("враг в свой ход до лока — как показанный", Same(turn, hover), Diff(turn, hover));
+
+        var gap = hover.Values.Max(r => Math.Abs((r.Facts?.Parts?.Sum(p => p.Points) ?? double.NaN) - r.Score));
+        Check("с показанным врагом раскладка по слагаемым сходится со счётом", gap < 1e-9, $"расхождение {gap:E1}");
     }
 
     // ── 5. Быстро перебирает ────────────────────────────────────────────────

@@ -52,10 +52,12 @@ public sealed partial class RecommendationEngine
     }
 
     /// <summary>
-    /// Оценка всех кандидатов на этом драфте, лучшие сверху — без «не
+    /// Оценка всех кандидатов на этом составе, лучшие сверху — без «не
     /// советовать» и без тегов (их ставит <see cref="Recommend"/> показанным).
+    /// Враги — все, кто в слоте, показанные тоже; смесь с показанными
+    /// врагами — <see cref="ScoreAll"/> (Shown.cs).
     /// </summary>
-    private List<Recommendation> ScoreAll(DraftState state, string myRole, IReadOnlyList<int> candidates)
+    private List<Recommendation> ScoreCore(DraftState state, string myRole, IReadOnlyList<int> candidates)
     {
         var wDirect = DirectWeight(myRole); // вес контры на линии — по доле правды роли (Weights)
         var taken = TakenBy(state);

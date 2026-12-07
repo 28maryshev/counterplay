@@ -1,9 +1,10 @@
 namespace Counterplay;
 
-// Движок подбора — союзник показал чемпиона, но ещё не взял. Всё, что оценка
+// Движок подбора — показал чемпиона, но ещё не взял. Союзник: всё, что оценка
 // кандидата берёт от союзников (синергия, связки, дыры состава, уязвимости,
 // баланс урона), считается с его наведённым и без него и смешивается:
-// напарник по паре линий весит HOVER_TRUST_PAIR, прочие — HOVER_TRUST.
+// напарник по паре линий весит HOVER_TRUST_PAIR, прочие — HOVER_TRUST. Враг:
+// вся оценка — с показанными врагами и без них, HOVER_TRUST и остальное.
 public sealed partial class RecommendationEngine
 {
     /// Союзники для слагаемых оценки: чемпионы с ролями, лесник и стрелок
@@ -143,5 +144,69 @@ public sealed partial class RecommendationEngine
             need     += w * NeedBonus(champId, set.Gaps, set.Ids.Count);
         }
         return new AllyTerms(syn, byAlly, vuln, vulnPen, dmg, dmgDelta, st, stReasons, need, synPts);
+    }
+
+    /// <summary>
+    /// Оценка всех кандидатов, лучшие сверху. Враг показал чемпиона, но не
+    /// взял (<see cref="AllyWaver.Locked"/> — то же правило, что у союзников),
+    /// — оценка считается дважды: со всеми показанными врагами
+    /// (<see cref="ScoreCore"/> как есть) и только со взятыми, и смешивается:
+    /// <c>HOVER_TRUST</c> от первой, остальное от второй. Так показанный враг
+    /// весит в оценке столько же, сколько показанный союзник.
+    ///
+    /// Владелец, 08.12.2026: враги показывают чемпионов и передумывают, «как
+    /// будто живые люди пикают», и «алгоритм срабатывает на 0,4, как это в
+    /// проде сейчас» (у союзников). Клиент показывает наведение врага только в
+    /// его ход: чемпион в <c>championId</c>, ход не завершён. До 08.12 такой
+    /// враг считался взятым, с полным весом; до своего хода враг пуст, и
+    /// показанных врагов нет — тогда расчёт один.
+    ///
+    /// Числа карточки (счёт и полоски) — смешанные, строки, теги и «вслепую» —
+    /// из расчёта с показанными: говорят о тех, кто стоит в слотах, как и у
+    /// союзников. Чемпиона, которого показал враг, мне не советуем (в расчёте
+    /// с ним он занят).
+    /// </summary>
+    private List<Recommendation> ScoreAll(DraftState state, string myRole, IReadOnlyList<int> candidates)
+    {
+        var shown = state.TheirTeam
+            .Where(p => p.EffectiveChampionId != 0 && !AllyWaver.Locked(state, p))
+            .Select(p => p.CellId).ToHashSet();
+        var all = ScoreCore(state, myRole, candidates);
+        if (shown.Count == 0) return all;
+
+        var bare = state with
+        {
+            TheirTeam = [.. state.TheirTeam.Select(p => shown.Contains(p.CellId)
+                ? p with { ChampionId = 0, PickIntentId = 0 } : p)],
+        };
+        var locked = ScoreCore(bare, myRole, candidates).ToDictionary(r => r.ChampionId);
+        const double w = HOVER_TRUST;
+        double Mix(double a, double b) => w * a + (1 - w) * b;
+        return all
+            .Select(r => locked.TryGetValue(r.ChampionId, out var o)
+                ? r with
+                {
+                    Score        = Mix(r.Score, o.Score),
+                    BaseDelta    = Mix(r.BaseDelta, o.BaseDelta),
+                    DirectDelta  = Mix(r.DirectDelta, o.DirectDelta),
+                    OtherDelta   = Mix(r.OtherDelta, o.OtherDelta),
+                    SynergyDelta = Mix(r.SynergyDelta, o.SynergyDelta),
+                    ComfortDelta = Mix(r.ComfortDelta, o.ComfortDelta),
+                    StyleDelta   = Mix(r.StyleDelta, o.StyleDelta),
+                    Facts        = r.Facts is { } f ? f with { Parts = MixParts(f.Parts, o.Facts?.Parts, w) } : null,
+                }
+                : r)
+            .OrderByDescending(r => r.Score)
+            .ToList();
+    }
+
+    /// Раскладка счёта по слагаемым — смесью, как и счёт: сумма та же.
+    private static IReadOnlyList<(string Key, double Points)>? MixParts(
+        IReadOnlyList<(string Key, double Points)>? a, IReadOnlyList<(string Key, double Points)>? b, double w)
+    {
+        if (a is null || b is null) return a;
+        var keys = a.Select(x => x.Key).Concat(b.Select(x => x.Key)).Distinct();
+        double Of(IReadOnlyList<(string Key, double Points)> l, string k) => l.Where(x => x.Key == k).Sum(x => x.Points);
+        return [.. keys.Select(k => (k, w * Of(a, k) + (1 - w) * Of(b, k)))];
     }
 }
