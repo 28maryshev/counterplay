@@ -143,7 +143,8 @@ public sealed partial class RecommendationEngine
     /// (скриншот владельца 14.10); с делением поровну («вместе как двое»)
     /// команда не росла с числом показанных, и пик против всех нас не
     /// поднимался (следующий скриншот). Линия союзника — его позиция, нет
-    /// позиции (блайнд, соло без ролей) — основная роль чемпиона.
+    /// позиции (блайнд, соло без ролей) или чемпиона на ней почти не берут —
+    /// основная роль чемпиона.
     /// </summary>
     private List<BanVictim> BanVictims(DraftState state, IReadOnlyDictionary<int, HashSet<int>>? hoverHistory,
                                        string myRole, Dictionary<int, (double Games, double Wins)> stats)
@@ -176,10 +177,16 @@ public sealed partial class RecommendationEngine
         foreach (var (id, weight) in PoolOdds(state, myRole, mains))
             list.Add(new BanVictim(id, myRole, W_BAN_POOL * weight, BanVictimKind.Pool));
 
+        // Чемпион, которого на позиции союзника почти не берут (реже
+        // MIN_ROLE_SHARE пиков линии — тот же порог, что у кандидатов в бан),
+        // — на его обычной роли: мид, наведший Браума, показывает саппорта или
+        // думает о размене. До 07.12.2026 баны защищали «Браума-мидера», а
+        // такого соперники не контрят (письмо игрока). Держит tests/HoverRole.
         string RoleOf(DraftPlayer p, int champ)
         {
             var r = LcuToDbRole(p.Position);
-            return DbRoles.Contains(r) ? r : InferPrimaryRole(champ);
+            return DbRoles.Contains(r) && LanePick(r).GetValueOrDefault(champ) >= MIN_ROLE_SHARE * 100
+                ? r : InferPrimaryRole(champ);
         }
         var shown = new HashSet<int>();
         foreach (var p in state.MyTeam.Where(p => p.EffectiveChampionId != 0))
