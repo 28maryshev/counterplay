@@ -18,7 +18,8 @@ namespace Counterplay.Tests;
 ///
 /// Что держит:
 ///   * три копии формулы сходятся — движок, бот Discord (bot/lib/scoring.js) и
-///     калибровка (её сглаживание и доверие пары повторяют движок);
+///     калибровка (её сглаживание и доверие пары повторяют движок); все три
+///     вычитают из матчапа ожидание пары по шансам (с 07.12.2026);
 ///   * раскладка держит замер: топ и мид больше всех, цена настоящего пункта
 ///     3,7, нет надбавки «виден весь их бот» и единого веса прочих врагов;
 ///   * подбор на живой базе (только чтение) кладёт каждое слагаемое с тем
@@ -140,6 +141,14 @@ internal static class Program
                    && ((string)E.GetField("PW", Any)!.GetValue(null)!).Contains($"THEN {cp.Groups[1].Value} ");
         Check("калибровка сглаживает как движок (K, K_PAIR, доверие пары PAIR_CONF, усадка силы, вес прошлого патча)", same,
               same ? "" : "сверь константы pipeline/calibrate.py с RecommendationEngine");
+        // Контра — матчап минус ожидание пары по шансам: калибровка мерит долю
+        // правды этого числа, бот и движок его показывают (письмо игрока 07.12:
+        // движок вычитал только свою базу, калибровка — и базу соперника).
+        var odds = engine.Contains("ExpectedVs(rawBase, enemyId") && engine.Contains("BlindMath.ExpectedWr(0.5 + myBase / 100")
+                   && bot.Contains("pureVs(m.g, m.w, expect(directId, role))") && bot.Contains("const expectedPp")
+                   && calib.Contains("- expected_pp(raw_base(c, r, won), raw_base(o, vr, 1 - won))");
+        Check("движок, бот и калибровка вычитают из матчапа ожидание пары по шансам", odds,
+              odds ? "" : "сверь ExpectedVs, expectedPp и expected_pp");
 
         // Раскладка
         Console.WriteLine();
@@ -210,15 +219,17 @@ internal static class Program
         double Dl(double g, double w, double k) => (double)E.GetMethod("Delta", Any)!.Invoke(null, [g, w, k])!;
         var (bg, bw) = Gw(E.GetMethod("RawBase", Any)!.Invoke(engine, [id, role]));
         var rawBase = Dl(bg, bw, C("K"));
-        double Pure(double g, double w) => g > 0 ? (Dl(g, w, C("K_PAIR")) - rawBase) * (g / (g + C("PAIR_CONF"))) : 0.0;
-        double sum = 0, omg = 0, omw = 0;
+        // Ожидание пары по шансам — то же, что у движка (OppStrength держит саму формулу).
+        double Ex(int e, string er) => (double)E.GetMethod("ExpectedVs", Any)!.Invoke(engine, [rawBase, e, er])!;
+        double Pure(double g, double w, double ex) => g > 0 ? (Dl(g, w, C("K_PAIR")) - ex) * (g / (g + C("PAIR_CONF"))) : 0.0;
+        double sum = 0, omg = 0, omw = 0, ome = 0;
         foreach (var (e, er) in others)
         {
             var (cg, cw) = Gw(E.GetMethod("RawBotlane", Any)!.Invoke(engine, [id, role, e, er]));
-            if (cg > 0) sum += C("W_COUNTER_PP") * CrossTrust(role, er) * Pure(cg, cw);
-            else { var (mg, mw) = Gw(E.GetMethod("RawMatchup", Any)!.Invoke(engine, [id, role, e])); omg += mg; omw += mw; }
+            if (cg > 0) sum += C("W_COUNTER_PP") * CrossTrust(role, er) * Pure(cg, cw, Ex(e, er));
+            else { var (mg, mw) = Gw(E.GetMethod("RawMatchup", Any)!.Invoke(engine, [id, role, e])); omg += mg; omw += mw; ome += mg * Ex(e, role); }
         }
-        return sum + C("W_OTHER") * Pure(omg, omw);
+        return sum + C("W_OTHER") * Pure(omg, omw, omg > 0 ? ome / omg : 0.0);
     }
 
     private static DraftState Draft(string pos, List<DraftPlayer> enemies)

@@ -544,8 +544,11 @@ public sealed partial class RecommendationEngine
     /// <summary>
     /// Насколько кандидат в бан мешает нашему чемпиону — кольцо и число у
     /// портрета союзника при наведении на бан. Число — как наш играет против
-    /// него, той же формулой, что у колец на пиках (VersusDelta): минус —
-    /// мешает, плюс — наш его сам бьёт.
+    /// него: матчап минус своя база, с тем же доверием, что у колец на пиках,
+    /// но сила кандидата остаётся внутри (Versus с keepStrength, как у доводов
+    /// бана): минус — мешает, плюс — наш его сам бьёт. С 07.12.2026 на пиках
+    /// сила врага вычитается (ExpectedVs), а здесь — нет, иначе подпись «контрит
+    /// Джинкс» и кольцо у Джинкс расходились бы у сильных кандидатов.
     ///
     /// С какой линии враг его возьмёт, заранее не знать, поэтому число — худшее
     /// для нашего по всем линиям, где кандидата берут не реже MIN_ROLE_SHARE
@@ -568,7 +571,7 @@ public sealed partial class RecommendationEngine
 
         var lanes = DbRoles.Where(r => LanePick(r).GetValueOrDefault(threatId) >= MIN_ROLE_SHARE * 100).ToList();
         if (lanes.Count == 0 && InferPrimaryRole(threatId) is { Length: > 0 } main) lanes.Add(main);
-        return _banThreat[key] = lanes.Select(r => VersusDelta(allyId, allyRole, threatId, r))
+        return _banThreat[key] = lanes.Select(r => Versus(allyId, allyRole, threatId, r, keepStrength: true))
                                       .DefaultIfEmpty(0.0).Min();
     }
 

@@ -54,6 +54,20 @@ const delta = (g, w, k = K) => (g > 0 ? ((w + k / 2) / (g + k) - 0.5) * 100 : 0)
 const adjPct = (g, w, k = K) => ((w + k / 2) / (g + k)) * 100;
 
 /**
+ * Ожидаемый винрейт пары по шансам из баз обоих (дельты к 50%, пп) — как
+ * BlindMath.ExpectedWr программы; ответ — дельта к 50%, пп. Соперник средний —
+ * ровно своя база.
+ */
+const expectedPp = (myPp, oppPp) => {
+  const odds = (p) => {
+    const q = Math.min(Math.max(p, 1e-6), 1 - 1e-6);
+    return q / (1 - q);
+  };
+  const o = odds(0.5 + myPp / 100) / odds(0.5 + oppPp / 100);
+  return (o / (1 + o) - 0.5) * 100;
+};
+
+/**
  * Оценка кандидата.
  * @param candId champion_id кандидата
  * @param role роль кандидата ('top'|...)
@@ -68,9 +82,21 @@ function score(candId, role, enemies, allies) {
   const rawBase = delta(baseRow.g, baseRow.w); // сила без поправки на объём
   const base = rawBase * (baseRow.g / (baseRow.g + BASE_CONF));
 
-  // ЧИСТАЯ контра: винрейт пары минус собственная сила кандидата, с поправкой на
-  // объём пары — иначе сильные чемпионы патча выглядели бы «контрпиками всех».
-  const pureVs = (g, w) => (g > 0 ? (delta(g, w, K_PAIR) - rawBase) * (g / (g + PAIR_CONF)) : 0);
+  // ЧИСТАЯ контра: винрейт пары минус ОЖИДАНИЕ пары по шансам из силы
+  // кандидата и силы соперника, с поправкой на объём пары — иначе сильные
+  // чемпионы патча выглядели бы «контрпиками всех», а сила соперника
+  // усаживалась бы к нулю вместе с контрой (редкая пара против сильного —
+  // «безопаснее» частой). Как в программе с 07.12.2026.
+  const oppBase = new Map();
+  const expect = (oppId, oppRole) => {
+    const key = `${oppId}|${oppRole}`;
+    if (!oppBase.has(key)) {
+      const r = dl.wChampionStat(oppId, oppRole);
+      oppBase.set(key, r ? delta(r.g, r.w) : 0);
+    }
+    return expectedPp(rawBase, oppBase.get(key));
+  };
+  const pureVs = (g, w, e) => (g > 0 ? (delta(g, w, K_PAIR) - e) * (g / (g + PAIR_CONF)) : 0);
   const synVs = (g, w) => (g > 0 ? (delta(g, w, K_PAIR) - rawBase) * (g / (g + MATCHUP_CONF)) : 0);
 
   // Оппонент по линии.
@@ -80,7 +106,7 @@ function score(candId, role, enemies, allies) {
   if (directId) {
     const m = dl.wMatchup(candId, directId, role);
     if (m) {
-      direct = pureVs(m.g, m.w);
+      direct = pureVs(m.g, m.w, expect(directId, role));
       directDetail = { vsId: directId, adjWr: adjPct(m.g, m.w), games: Math.round(m.rawG) };
     }
   }
@@ -91,25 +117,29 @@ function score(candId, role, enemies, allies) {
 
   // Прочие враги (кроме оппонента и дуо-партнёра): сперва кросс-ролевой матчап
   // «моя роль против его роли», нет такой пары — таблица своей роли. Каждый путь
-  // копит игры и победы отдельно и сглаживается один раз.
-  let xg = 0, xw = 0, og = 0, ow = 0, crossScore = 0;
+  // копит игры и победы отдельно и сглаживается один раз; ожидание пула —
+  // среднее ожиданий его пар по играм.
+  let xg = 0, xw = 0, xe = 0, og = 0, ow = 0, oe = 0, crossScore = 0;
   for (const [eRole, eId] of Object.entries(enemies)) {
     if (!eId || eId === directId || (duoRole && eId === duoId)) continue;
     const x = dl.wCross(candId, role, eId, eRole);
     if (x) {
+      const e = expect(eId, eRole);
       xg += x.g;
       xw += x.w;
-      crossScore += crossWeight(role, eRole) * pureVs(x.g, x.w);
+      xe += x.g * e;
+      crossScore += crossWeight(role, eRole) * pureVs(x.g, x.w, e);
     } else {
       const m = dl.wMatchup(candId, eId, role);
       if (m) {
         og += m.g;
         ow += m.w;
+        oe += m.g * expect(eId, role);
       }
     }
   }
-  const cross = pureVs(xg, xw);
-  const others = pureVs(og, ow);
+  const cross = pureVs(xg, xw, xg > 0 ? xe / xg : 0);
+  const others = pureVs(og, ow, og > 0 ? oe / og : 0);
 
   // Синергия: пары со всеми союзниками складываются и сглаживаются вместе.
   let sg = 0, sw = 0;
@@ -135,7 +165,7 @@ function score(candId, role, enemies, allies) {
   let botlane = 0;
   if (duoRole && duoId && dl.crossGames() >= BOTLANE_MIN_GAMES) {
     const b = dl.wCross(candId, role, duoId, duoRole);
-    if (b) botlane = pureVs(b.g, b.w);
+    if (b) botlane = pureVs(b.g, b.w, expect(duoId, duoRole));
   }
 
   const total =

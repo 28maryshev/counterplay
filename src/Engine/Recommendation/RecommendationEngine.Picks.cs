@@ -173,16 +173,23 @@ public sealed partial class RecommendationEngine
                 var rawBase   = Delta(bg, bw, K);
                 var baseDelta = TierPower(champId, myRole) - 50.0;
 
-                // ЧИСТАЯ контра: матчап-WR минус собственный базовый WR — иначе сила
-                // чемпиона считалась бы дважды (в базе ×1.0 и внутри контры ×W_DIRECT),
-                // и мета-чемпионы возглавляли бы список «как контрпики». Плюс темпер
-                // по объёму пары: 4 игры 4 победы больше не дают фантомных +8пп.
-                double PureVs(double g, double w) =>
-                    g > 0 ? (Delta(g, w, K_PAIR) - rawBase) * (g / (g + PAIR_CONF)) : 0.0;
+                // ЧИСТАЯ контра: матчап-WR минус ОЖИДАНИЕ пары по шансам из
+                // базы кандидата и базы соперника (ExpectedVs, как вслепую).
+                // Своя сила иначе считалась бы дважды (в базе ×1.0 и внутри
+                // контры), и мета-чемпионы возглавляли бы список «как
+                // контрпики». Сила соперника до 07.12.2026 сидела внутри
+                // разности и усаживалась к нулю вместе с контрой: против
+                // сильного Блица редкая пара выглядела безопаснее частой
+                // (письмо игрока), а калибровка мерила веса уже без неё. Плюс
+                // темпер по объёму пары: 4 игры 4 победы больше не дают
+                // фантомных +8пп. expect — ожидание пары, пп к 50%.
+                double PureVs(double g, double w, double expect) =>
+                    g > 0 ? (Delta(g, w, K_PAIR) - expect) * (g / (g + PAIR_CONF)) : 0.0;
+                double Expect(int opp, string oppRole) => ExpectedVs(rawBase, opp, oppRole);
 
                 // Прямой оппонент — отдельный матчап
                 var (dg, dw)    = directOppId != 0 ? RawMatchup(champId, myRole, directOppId) : (0, 0);
-                var directDelta = PureVs(dg, dw);
+                var directDelta = directOppId != 0 ? PureVs(dg, dw, Expect(directOppId, myRole)) : 0.0;
 
                 // Прочие враги: по каждому сперва кросс-ролевой матчап (реальный
                 // контекст пары, сигнал ~1.8 пп), если его в базе нет — same-role
@@ -190,9 +197,10 @@ public sealed partial class RecommendationEngine
                 // раз — редкие пары не обнуляются делением на количество врагов.
                 // Кросс-ролевые пары идут в счёт каждая своим слагаемым с весом
                 // своей пары ролей (CrossWeight) и складываются; пул — только
-                // для показа «против их команды».
-                double oxg = 0, oxw = 0;                      // пул кросс-матчапов
-                double omg = 0, omw = 0;                      // пул same-role фолбэка
+                // для показа «против их команды». У пула ожидание — среднее
+                // ожиданий его пар по играм.
+                double oxg = 0, oxw = 0, oxe = 0;             // пул кросс-матчапов
+                double omg = 0, omw = 0, ome = 0;             // пул same-role фолбэка
                 double crossScore = 0;
                 var otherByEnemy = new List<(int Id, double Delta)>();
                 foreach (var (eid, erole) in otherEnemies)
@@ -201,24 +209,27 @@ public sealed partial class RecommendationEngine
                         ? RawBotlane(champId, myRole, eid, erole) : (0.0, 0.0);
                     if (cg > 0)
                     {
-                        oxg += cg; oxw += cw;
-                        var d = PureVs(cg, cw);
+                        var e = Expect(eid, erole);
+                        oxg += cg; oxw += cw; oxe += cg * e;
+                        var d = PureVs(cg, cw, e);
                         crossScore += CrossWeight(myRole, erole) * d;
                         otherByEnemy.Add((eid, d));
                     }
                     else
                     {
+                        // Таблица своей роли: пара «на моей роли против него на моей».
                         var (mg, mw) = RawMatchup(champId, myRole, eid);
-                        omg += mg; omw += mw;
-                        otherByEnemy.Add((eid, PureVs(mg, mw)));
+                        var e = Expect(eid, myRole);
+                        omg += mg; omw += mw; ome += mg * e;
+                        otherByEnemy.Add((eid, PureVs(mg, mw, e)));
                     }
                 }
-                var otherDelta = PureVs(omg, omw);
+                var otherDelta = PureVs(omg, omw, omg > 0 ? ome / omg : 0.0);
                 // «Против их команды» на карточке — все прочие враги одним пулом
                 // (кросс-ролевые пары, где их нет — пары той же роли). В счёт идут
                 // оба канала по отдельности со своими весами, а показать надо
                 // одно число в п.п.: раньше на карточку не попадало ни то, ни другое.
-                var teamDelta  = PureVs(oxg + omg, oxw + omw);
+                var teamDelta  = PureVs(oxg + omg, oxw + omw, oxg + omg > 0 ? (oxe + ome) / (oxg + omg) : 0.0);
 
                 // Всё от союзников: синергия, уязвимости, баланс урона, связки,
                 // дыры. Наведённые — с весом HOVER_TRUST (Shown.cs). Советы банов
@@ -246,7 +257,7 @@ public sealed partial class RecommendationEngine
                 // Бот 2v2: матчап против вражеского дуо-партнёра (кросс-роль).
                 var (btg, btw)   = _botlaneReady && enemyDuoId != 0 && duoRole != null
                     ? RawBotlane(champId, myRole, enemyDuoId, duoRole) : (0.0, 0.0);
-                var botlaneDelta = PureVs(btg, btw);
+                var botlaneDelta = btg > 0 ? PureVs(btg, btw, Expect(enemyDuoId, duoRole!)) : 0.0;
 
                 // Вслепую — ожидаемое вместо настоящего (вес — W_BLIND, см. wLane).
                 var laneRisk = laneBlind ? Blind(champId, myRole, myRole, taken, known, hovered) : BlindRisk.None;
@@ -378,18 +389,55 @@ public sealed partial class RecommendationEngine
     }
 
     /// Чистая контра кандидата ПРОТИВ КОНКРЕТНОГО врага (%пп) — та же формула, что
-    /// внутри скоринга: матчап минус собственная база, темпер по объёму пары.
-    /// Для подсветки врагов при наведении на карточку.
-    public double VersusDelta(int champId, string myRole, int enemyId, string enemyRole)
+    /// внутри скоринга: матчап минус ожидание пары по шансам (ExpectedVs), темпер
+    /// по объёму пары. Для подсветки врагов при наведении на карточку.
+    public double VersusDelta(int champId, string myRole, int enemyId, string enemyRole) =>
+        Versus(champId, myRole, enemyId, enemyRole, keepStrength: false);
+
+    /// <summary>
+    /// Пара «наш против врага», пп, с доверием по объёму: матчап по паре ролей,
+    /// нет её — таблица своей роли. <paramref name="keepStrength"/> — сила врага
+    /// остаётся внутри числа (матчап минус своя база): так считают баны
+    /// (<see cref="BanThreat"/>), где «мешает нашему» — наш против кандидата хуже
+    /// своего среднего, по какой бы причине, как у доводов бана (BanHit), и сила
+    /// кандидата в патче — часть угрозы. Подсказка бана и кольцо обязаны
+    /// говорить одно (tests/DraftHover). Живая линия — без силы врага (ExpectedVs).
+    /// </summary>
+    private double Versus(int champId, string myRole, int enemyId, string enemyRole, bool keepStrength)
     {
         if (champId == 0 || enemyId == 0) return 0.0;
         var (bg, bw) = RawBase(champId, myRole);
         var rawBase  = Delta(bg, bw, K);
 
         var (g, w) = enemyRole.Length > 0 ? RawBotlane(champId, myRole, enemyId, enemyRole) : (0.0, 0.0);
-        if (g <= 0) (g, w) = RawMatchup(champId, myRole, enemyId);
-        return g > 0 ? (Delta(g, w, K_PAIR) - rawBase) * (g / (g + PAIR_CONF)) : 0.0;
+        var vsRole = enemyRole;
+        if (g <= 0) { (g, w) = RawMatchup(champId, myRole, enemyId); vsRole = myRole; }
+        if (g <= 0) return 0.0;
+        var expect = keepStrength ? rawBase : ExpectedVs(rawBase, enemyId, vsRole);
+        return (Delta(g, w, K_PAIR) - expect) * (g / (g + PAIR_CONF));
     }
+
+    /// <summary>
+    /// Ожидаемый винрейт пары, пп к 50%: кандидат с базой <paramref name="myBase"/>
+    /// (пп к 50%) против соперника на роли <paramref name="oppRole"/> — по шансам
+    /// (<see cref="BlindMath.ExpectedWr"/>), как вслепую и как в калибровке
+    /// (pipeline/calibrate.py, expected_pp). Соперник средний — ровно своя база.
+    /// База соперника — то же окно и то же сглаживание K, что у кандидата.
+    /// </summary>
+    private double ExpectedVs(double myBase, int oppId, string oppRole)
+    {
+        if (oppId == 0 || oppRole.Length == 0) return myBase;
+        if (!_oppBase.TryGetValue((oppId, oppRole), out var ob))
+        {
+            var (og, ow) = RawBase(oppId, oppRole);
+            _oppBase[(oppId, oppRole)] = ob = og > 0 ? Delta(og, ow, K) : 0.0;
+        }
+        return (BlindMath.ExpectedWr(0.5 + myBase / 100, 0.5 + ob / 100) - 0.5) * 100;
+    }
+
+    // База соперника на роли, пп к 50% — кэш на жизнь движка (патч и бакет
+    // у движка одни): соперников пятеро, кандидатов сотни.
+    private readonly Dictionary<(int, string), double> _oppBase = new();
 
     /// Вклад «против стиля» в расчёте на ОДНОГО врага: та же трифекта и тот же
     /// анти-стиль, что в DraftFit, но по архетипу конкретного чемпиона.
@@ -412,125 +460,6 @@ public sealed partial class RecommendationEngine
                 (ChampionTraits.LongRange(champId) ? 2 : 0) + ChampionTraits.Burst(champId),
         };
         return W_TRIFECTA * want + W_STYLE * style;
-    }
-
-    /// <summary>
-    /// Синергия чемпиона моей роли с показанными союзниками — полоска «синергия»
-    /// в карточке пика. Совместные игры со всеми союзниками складываются, и от их
-    /// винрейта отнимается собственная база чемпиона (rawBase): «пара играет
-    /// лучше, чем этот чемпион в среднем», а не «сильный чемпион хорош с кем
-    /// угодно». Доверие — по объёму (CONF_GAMES): мало совместных игр — меньше
-    /// доверия, чтобы «чемпионы на 8 играх» не доминировали при высоком весе без
-    /// врагов. По каждому союзнику — его чистая дельта (для доводов).
-    ///
-    /// Надбавка за напарника: его связка со мной весит больше, чем связка со
-    /// случайным союзником, и ложится в ТУ ЖЕ полосу, а не в скор отдельным
-    /// слагаемым — иначе оценка росла бы, а объяснение в карточке осталось
-    /// прежним. Дельта напарника уже сглажена по объёму, второй раз не
-    /// темперим; умножаем на доверие к связке (mateConf): пока вы вдвоём не
-    /// наиграли, надбавка почти не слышна — ответ на «случайный сопартиец гнёт
-    /// совет не хуже настоящего напарника».
-    ///
-    /// Зовёт подбор пика; советы банов берут вес моего пула из самого подбора
-    /// (PoolOdds), так что синергия там та же.
-    /// </summary>
-    private (double Delta, List<(int Id, string Role, double Delta)> ByAlly) AllySynergy(
-        int champId, string myRole, double rawBase,
-        IReadOnlyList<(int Id, string Role)> allies, int mateId, double mateConf)
-    {
-        var raw = SynergyRaw(champId, myRole, allies);
-        return (SynergyPool(raw, rawBase, mateId, mateConf),
-                [.. raw.Select(x => (x.Id, x.Role, Delta: PairSynergyDelta(x.G, x.W, rawBase)))]);
-    }
-
-    /// Совместные игры и победы кандидата с каждым союзником — запросом в базу
-    /// на каждую пару. Отдельно от сложения: подбор складывает одни и те же
-    /// строки и по всем показанным союзникам, и по одним взявшим (Shown.cs).
-    private List<(int Id, string Role, double G, double W)> SynergyRaw(
-        int champId, string myRole, IReadOnlyList<(int Id, string Role)> allies) =>
-        [.. allies.Select(a => { var (g, w) = RawSynergy(champId, myRole, a.Id, a.Role); return (a.Id, a.Role, G: g, W: w); })];
-
-    /// Синергия с набором союзников: их игры складываются и сглаживаются
-    /// вместе, плюс надбавка за напарника, если он в наборе (см. AllySynergy).
-    private static double SynergyPool(IReadOnlyList<(int Id, string Role, double G, double W)> raw,
-                                      double rawBase, int mateId, double mateConf)
-    {
-        var games = raw.Sum(x => x.G);
-        var delta = raw.Count > 0 && games > 0
-            ? (Delta(games, raw.Sum(x => x.W), K_PAIR) - rawBase) * (games / (games + CONF_GAMES)) : 0.0;
-        if (mateId != 0)
-        {
-            var mate = raw.FirstOrDefault(x => x.Id == mateId);
-            if (mate.Id != 0) delta += (DUO_MATE_MULT - 1.0) * PairSynergyDelta(mate.G, mate.W, rawBase) * mateConf;
-        }
-        return delta;
-    }
-
-    /// Чистая дельта одной пары, сглаженная по её объёму.
-    private static double PairSynergyDelta(double g, double w, double rawBase) =>
-        g > 0 ? (Delta(g, w, K_PAIR) - rawBase) * (g / (g + MATCHUP_CONF)) : 0.0;
-
-    /// <summary>
-    /// Синергия моего чемпиона с показанными союзниками, когда линий не выдают
-    /// (вслепую, своя игра): тот же расчёт, что у подбора (<see cref="AllySynergy"/>),
-    /// — одна сглаженная дельта на всех союзников и вклад каждого. Мою роль
-    /// передаёт вызывающий (та, на которой я играю чемпиона); роль союзника —
-    /// позиция, если клиент её дал, иначе его главная роль в базе.
-    /// </summary>
-    public (double Delta, List<(int Id, double Delta)> ByAlly) BlindSynergy(
-        int champId, string myRole, IReadOnlyList<(int Id, string Role)> allies)
-    {
-        var (bg, bw) = RawBase(champId, myRole);
-        var roled = allies.Select(a => (a.Id, Role: a.Role.Length > 0 ? a.Role : InferPrimaryRole(a.Id))).ToList();
-        var (delta, byAlly) = AllySynergy(champId, myRole, Delta(bg, bw, K), roled, 0, 0);
-        return (delta, [.. byAlly.Select(x => (x.Id, x.Delta))]);
-    }
-
-    /// Чистая синергия ПАРЫ (m ↔ f), как дельта: WR пары минус база m, темпер по
-    /// объёму. Роли маржинализуем (пара может быть любых линий).
-    public double PairSynergy(int m, string mRole, int f, string? fRole = null)
-    {
-        // ПО РОЛИ, а не по всем сразу. Связка живёт на конкретной линии:
-        // Мальфит с Ясуо на топе — 8034 игры и чистые +1,26, а если досыпать
-        // его же лес и саппорт, где пара проигрывает, выходит −0,22. Кружок у
-        // союзника зажигается от +0,3 — и настоящая связка до него не
-        // доезжала, хотя в карточке та же пара стояла с плюсом.
-        // Линия союзника учитывается там же (RawSynergy): «Ясуо на миде» и
-        // «Ясуо в боте» — разные пары.
-        var (g, w) = RawSynergy(m, mRole, f, fRole);
-        // Нет данных по роли (редкий чемпион, свежий патч) — берём что есть:
-        // приблизительно, но лучше, чем промолчать.
-        if (g <= 0) (g, w) = RawSynergyAny(m, f);
-        if (g <= 0) return 0.0;
-
-        var (bg, bw) = RawBase(m, mRole);
-        if (bg <= 0) return 0.0;
-        var rawBase = Delta(bg, bw, K);
-        // Темпер тот же, что у строки в карточке (PureVs): кружок и подпись
-        // обязаны показывать одно и то же число, иначе они спорят друг с другом.
-        return (Delta(g, w, K_PAIR) - rawBase) * (g / (g + MATCHUP_CONF));
-    }
-
-    /// Статистика фиксированной связки для показа в настройках:
-    ///   Games — сколько совместных игр в данных (сила выборки),
-    ///   Wr    — сырой винрейт связки (wins/games),
-    ///   Delta — насколько связка сильнее, чем эти двое по отдельности
-    ///           (темпер. WR пары минус средний базовый WR обоих чемпионов).
-    /// Роли заданы → берём роль-специфичные данные; при нуле игр откат на маржинал.
-    public (int Games, double Wr, double Delta) PairStats(int m, string? mRole, int f, string? fRole)
-    {
-        (double g, double w) syn = (0, 0);
-        if (!string.IsNullOrEmpty(mRole) && !string.IsNullOrEmpty(fRole))
-            syn = RawSynergyRoles(m, mRole!, f, fRole!);
-        if (syn.g <= 0) syn = RawSynergyAny(m, f);   // откат: пары по ролям редки
-        if (syn.g <= 0) return (0, 0, 0);
-
-        var (mg, mw) = !string.IsNullOrEmpty(mRole) ? RawBase(m, mRole!) : RawBaseAny(m);
-        var (fg, fw) = !string.IsNullOrEmpty(fRole) ? RawBase(f, fRole!) : RawBaseAny(f);
-        var baseM = mg > 0 ? Delta(mg, mw, K) : 0.0;
-        var baseF = fg > 0 ? Delta(fg, fw, K) : 0.0;
-        var synDelta = Delta(syn.g, syn.w, K_PAIR) - (baseM + baseF) / 2.0;
-        return ((int)Math.Round(syn.g), 100.0 * syn.w / syn.g, synDelta);
     }
 
     // Структурные правила синергии джангл↔саппорт (п.4): не из статистики, а из

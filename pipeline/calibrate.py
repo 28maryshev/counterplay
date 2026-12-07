@@ -10,8 +10,12 @@
 Как считается. По каждому драфту патча — разность команд по факторам:
   * сила — сумма TierPower пятёрки (текущий патч, усадка на 2000 игр);
   * чистая контра по каждой паре ролей (5 линий + 10 пар разных ролей):
-    то, что движок видит у кандидатов против одного и того же соперника,
-    k = d + t·база соперника, где d — дельта движка, t = g/(g+PAIR_CONF).
+    матчап минус ожидание пары по шансам из баз обоих (как у движка с
+    07.12.2026 и как вслепую), с доверием t = g/(g+PAIR_CONF). До 07.12
+    признак вычитал базу соперника линейно (k = d + t·база соперника), а
+    движок не вычитал её вовсе — веса мерились не на том числе, что он
+    показывал (письмо игрока: редкая пара против сильного Блица выглядела
+    безопаснее частой).
 Доверие пары PAIR_CONF = 1000 игр подобрано по исходам перебором (50, 300,
 1000, 3000, 8000 — отдельно для своей линии и для пар разных ролей): у 1000
 правдоподобие исходов выше на 377 единиц логарифма, чем у прежних 50.
@@ -54,6 +58,9 @@
 регрессия идёт только по драфтам, у которых есть исход линии (собраны после
 14.11), — по старым признак не посчитать.
 
+Доверие пары перемеряется флагом --pair-conf: печатается логарифм
+правдоподобия исходов, у какого доверия он выше — то и брать.
+
 Запуск:
   bash ops/pull-calib.sh                    # → calib-slice.db
   Counterplay.exe --style-features calib-slice.db   # необязательно: стиль
@@ -83,6 +90,16 @@ LANE_MIN_GAMES = 20000                # меньше игр с исходом л
 
 def delta(g, w, k):
     return ((w + k / 2.0) / (g + k) - 0.5) * 100 if g > 0 else 0.0
+
+
+def expected_pp(da, db):
+    """Ожидаемый винрейт A против B по их базам (дельты к 50%, пп) — через
+    шансы, как BlindMath.ExpectedWr движка; ответ — дельта к 50%, пп."""
+    def odds(p):
+        p = min(max(p, 1e-6), 1 - 1e-6)
+        return p / (1 - p)
+    o = odds(0.5 + da / 100) / odds(0.5 + db / 100)
+    return (o / (1 + o) - 0.5) * 100
 
 
 def patches(con, tier):
@@ -177,7 +194,7 @@ def features(A, B, wa, base, power, pair):
             return 0.0
         g -= 1; w -= won
         t = g / (g + PAIR_CONF)
-        return (delta(g, w, K_PAIR) - raw_base(c, r, won) + raw_base(o, vr, 1 - won)) * t
+        return (delta(g, w, K_PAIR) - expected_pp(raw_base(c, r, won), raw_base(o, vr, 1 - won))) * t
 
     f = [sum(tier_power(A[r], r, wa) for r in ROLES) - sum(tier_power(B[r], r, 1 - wa) for r in ROLES)]
     for a, b in PAIRS:
@@ -239,7 +256,19 @@ def logistic(X, y, d, iters=4):
     return b, se
 
 
+def loglik(X, y, d, b):
+    """Логарифм правдоподобия исходов при коэффициентах b — для сравнения
+    доверия пары: выше — лучше."""
+    s = 0.0
+    for i in range(len(y)):
+        z = sum(bj * xj for bj, xj in zip(b, X[i * d:(i + 1) * d]))
+        p = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+        s += math.log(p if y[i] else 1 - p)
+    return s
+
+
 def main():
+    global PAIR_CONF
     sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser(description="Доля правды в цифре контры по ролям — по исходам матчей")
     ap.add_argument('--db', default='calib-slice.db', help='выжимка ops/pull-calib.sh')
@@ -249,9 +278,12 @@ def main():
     ap.add_argument('--points', type=float, default=3.7,
                     help='очков оценки за настоящий пункт контры (W_COUNTER_PP) — его калибровка сохраняет')
     ap.add_argument('--min-drafts', type=int, default=50000)
+    ap.add_argument('--pair-conf', type=float, default=PAIR_CONF,
+                    help='доверие пары g/(g+N) — для перемера (у движка PAIR_CONF)')
     ap.add_argument('--lane', action='store_true',
                     help='слабая сторона: только драфты с исходом линии (собраны с 14.11.2026)')
     args = ap.parse_args()
+    PAIR_CONF = args.pair_conf
 
     con = sqlite3.connect(args.db)
     try:
@@ -320,6 +352,7 @@ def main():
         return
     print(f"матчей: {len(y)}; регрессия…")
     b, se = logistic(X, y, d)
+    print(f"доверие пары {PAIR_CONF:g}: логарифм правдоподобия {loglik(X, y, d, b):.1f}")
 
     print(f"\nсила (TierPower): {b[1] / 0.04:.2f} пп победы на пункт (теория — около 1)")
     print("\nдоля правды в пункте контры (настоящих пп на показанный пп):")
