@@ -43,6 +43,8 @@
     "dataSkip": "Skipped: vs such opponents it wins {0}% less often than without it ({1} games)",
     "whyHas": "Already on the page: {0}",
     "aiKsEdge": "vs {0} it wins {1}% more often than other keystones",
+    "aiKsEdgeGames": "vs {0} it wins {1}% more often than other keystones ({2} games)",
+    "aiKsEdgeDuoGames": "vs {0} it wins {1}% more often than other keystones ({2} games vs {3})",
     "aiKsWr": "wins more often than {0}: {1}% vs {2}%",
     "vsSquishy": "they have no tanky targets",
     "shardHealth": "Health shard"

@@ -160,9 +160,12 @@ public partial class OverlayWindow
             tip.AppendLine(Loc.T("runes.tipBase", c.Winrate.ToString("0.0"), c.Games.ToString("N0")));
             // Словами, а не «−2,3 п.п.» (владелец, 20.11: «на человеческом
             // языке, чтоб всем было понятно»).
-            if (c.VsGames > 0 && Math.Abs(c.VsDelta) >= 0.1)
+            // Игры — этого кейстоуна против оппонента (с 07.12.2026; было — все
+            // игры против оппонента). Своих игр нет — поправка лишь средняя по
+            // прочим кейстоунам, и про «с ней» говорить нечего.
+            if (c.VsKsGames > 0 && Math.Abs(c.VsDelta) >= 0.1)
                 tip.AppendLine(Loc.T(c.VsDelta >= 0 ? "runes.tipVsUp" : "runes.tipVsDown",
-                                     Math.Abs(c.VsDelta).ToString("0.0"), c.VsGames.ToString("N0")));
+                                     Math.Abs(c.VsDelta).ToString("0.0"), c.VsKsGames.ToString("N0")));
             tip.Append(Loc.T("runes.tipPick", c.PickRate.ToString("0")));
 
             vms.Add(RuneCard(c, i, tip.ToString(), NoRunes) with

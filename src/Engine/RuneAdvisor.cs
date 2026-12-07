@@ -129,10 +129,19 @@ public static partial class RuneAdvisor
         // как совет взять руну в минусе (владелец, 20.11), хотя в минусе там
         // все. Лучше прочих против оппонента — так и пишем; иначе он взят за
         // винрейт — пишем, чем лучше ходового; он и есть ходовой — молчим.
+        // С 07.12.2026 — с числом игр этой руны (письмо игрока). Игры — против
+        // оппонента по линии: «один раз на игру по паре бот-лейнеров» данные не
+        // дают, а сложить игры против каждого значило бы считать игру дважды.
         if (opp is { } x && choice.VsEdge >= MinKeystoneEdge)
-            ksWhy = Loc.T("runes.aiKsEdge",
-                          duoKnown ? Both(x, duo!.Value) : DataDragon.Name(x),
-                          choice.VsEdge.ToString("0.0"));
+            ksWhy = choice.VsKsGames <= 0
+                ? Loc.T("runes.aiKsEdge",
+                        duoKnown ? Both(x, duo!.Value) : DataDragon.Name(x),
+                        choice.VsEdge.ToString("0.0"))
+                : duoKnown
+                    ? Loc.T("runes.aiKsEdgeDuoGames", Both(x, duo!.Value), choice.VsEdge.ToString("0.0"),
+                            choice.VsKsGames.ToString("N0"), DataDragon.Name(x))
+                    : Loc.T("runes.aiKsEdgeGames", DataDragon.Name(x), choice.VsEdge.ToString("0.0"),
+                            choice.VsKsGames.ToString("N0"));
         else if (choice.Keystone != meta.Keystone)
             ksWhy = Loc.T("runes.aiKsWr", Rune(meta.Keystone),
                           (choice.Winrate + choice.VsDelta).ToString("0.0"),

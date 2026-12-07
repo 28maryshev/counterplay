@@ -191,6 +191,31 @@ internal static class Program
               first.Keystone == 8214 && sAdv?.Choice.Keystone == 8214,
               $"первая {RuneIcons.NameOf(first.Keystone)}, подбор {(sAdv is null ? "—" : RuneIcons.NameOf(sAdv.Choice.Keystone))} | {Line(sAdv, "кейстоуны:")}");
 
+        // Игрок из Discord (07.12.2026): «хочу число игр для этой руны, по
+        // разу на игру с обоими бот-лейнерами». Игры у варианта — его
+        // собственные против оппонента (Пушинка 298, Комета 28 в файле), а
+        // общие игры против оппонента — без игр против второго бот-лейнера:
+        // их встречаешь в той же игре.
+        {
+            var all2 = RunesClient.Choices(sona, Amumu, int.MaxValue, Sivir);
+            int Ks(int id) => all2.FirstOrDefault(k => k.Keystone == id)?.VsKsGames ?? -1;
+            Check("игры кейстоуна против оппонента — его собственные (Пушинка 298, Комета 28)",
+                  Ks(8214) == 298 && Ks(8229) == 28, $"Пушинка {Ks(8214)}, Комета {Ks(8229)}");
+            Check("   игры против оппонента не складываются с играми против второго бот-лейнера",
+                  all2[0].VsGames == sona.Vs[Amumu].Games, $"{all2[0].VsGames} при {sona.Vs[Amumu].Games} против Амуму");
+
+            // Комета, которая против Амуму правда лучше, — причина с числом её игр.
+            var edited = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "37-support.json")))!.AsObject();
+            foreach (var k in edited["vs"]![Amumu.ToString()]!["keystones"]!.AsArray())
+                if ((int)k!["id"]! == 8229) { k["games"] = 400; k["delta"] = 8.0; }
+            var comet = RunesClient.Parse(edited.ToJsonString());
+            var cAdv = Run(comet, Amumu, [Amumu, Sivir], [Amumu, Sivir, 238, 64, 122]);
+            var why = cAdv?.KeystoneWhy ?? "";
+            Check("   причина кейстоуна называет число его игр против оппонента",
+                  cAdv?.Choice.Keystone == 8229 && why.Contains("400") && why.Contains(DataDragon.Name(Amumu)),
+                  why.Length > 0 ? why : "причины нет");
+        }
+
         // Файл без новых полей — таким он на сайте до первой выкладки.
         var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "145-adc.json")))!.AsObject();
         node.Remove("vsDuo");

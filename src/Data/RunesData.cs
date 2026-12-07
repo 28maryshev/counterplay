@@ -38,6 +38,12 @@ public sealed record RuneChoice(
     /// говорит ничего. VsEdge — его поправка минус средняя поправка прочих;
     /// 0 — своей поправки нет или сравнить не с чем.
     public double VsEdge { get; init; }
+
+    /// Игры ЭТОГО кейстоуна против оппонента по линии (с 07.12.2026). VsGames —
+    /// игры против оппонента со всеми кейстоунами, и «(N игр)» в подсказке
+    /// кейстоуна по нему говорило не о нём (письмо игрока: «хочу число для
+    /// этой руны»). 0 — своих игр против оппонента нет или файл старый.
+    public int VsKsGames { get; init; }
 }
 
 /// <summary>
@@ -71,6 +77,12 @@ public sealed record ChampStats(
     /// по линии (выгрузка с 20.11, сбор — с 19.11): по ним подбор рун сверяет
     /// правила «против наскока — Костяная броня» с цифрами. Пусто — данных нет.
     public IReadOnlyDictionary<int, PerkVsFoe> PerkVs { get; init; } = new Dictionary<int, PerkVsFoe>();
+
+    /// Игры каждого кейстоуна против каждого оппонента по линии: оппонент →
+    /// кейстоун → игры (из того же «vs», с 07.12.2026). Поправки в Vs уже
+    /// ужаты к линии, и по ним игр кейстоуна не восстановить.
+    public IReadOnlyDictionary<int, IReadOnlyDictionary<int, int>> VsKeystoneGames { get; init; } =
+        new Dictionary<int, IReadOnlyDictionary<int, int>>();
 }
 
 /// Игры против одного соперника по линии: всего и с каждой ходовой мелкой
@@ -460,6 +472,18 @@ public static class RunesClient
         }
         var vs = Deltas("vs");
 
+        // Игры кейстоунов против каждого оппонента — для подписей «(N игр)».
+        Dictionary<int, IReadOnlyDictionary<int, int>> KsGames(string name)
+        {
+            var map = new Dictionary<int, IReadOnlyDictionary<int, int>>();
+            if (r.TryGetProperty(name, out var el))
+                foreach (var pair in el.EnumerateObject())
+                    map[int.Parse(pair.Name)] = pair.Value.GetProperty("keystones").EnumerateArray()
+                        .Where(d => d.TryGetProperty("games", out _))
+                        .ToDictionary(d => d.GetProperty("id").GetInt32(), d => d.GetProperty("games").GetInt32());
+            return map;
+        }
+
         var spellsEl = r.GetProperty("spells");
         var spells = spellsEl.GetArrayLength() > 0
             ? spellsEl[0].GetProperty("spells").EnumerateArray().Select(x => x.GetInt32()).ToList()
@@ -495,7 +519,7 @@ public static class RunesClient
             r.GetProperty("role").GetString()!,
             r.GetProperty("patches")[0].GetString()!,
             r.GetProperty("games").GetInt32(),
-            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r) };
+            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r), VsKeystoneGames = KsGames("vs") };
     }
 
     /// "perkVs": {"<соперник>": {"g": игры, "w": победы, "p": {"<руна>": [игры, победы]}}}.
@@ -602,7 +626,12 @@ public static class RunesClient
             .Select(k => k with
             {
                 VsDelta = Delta(k.Keystone),
-                VsGames = vsGames + duoGames,
+                // Игры против оппонента по линии. До 07.12.2026 сюда прибавлялись
+                // игры против второго бот-лейнера, и одна игра шла дважды: в ней
+                // встречаешь обоих.
+                VsGames = vsGames,
+                VsKsGames = opponentId is { } o && s.VsKeystoneGames.TryGetValue(o, out var kg)
+                    ? kg.GetValueOrDefault(k.Keystone) : 0,
                 VsEdge = Edge(k.Keystone),
             })
             .OrderByDescending(k => k.Winrate + k.VsDelta)
