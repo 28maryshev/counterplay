@@ -52,7 +52,7 @@ public sealed partial class RecommendationEngine
         if (f.LaneBlind)
         {
             if (f.Risk.Verdict == 0) return;
-            var pct = $"{100 * f.Risk.Chance:F0}";
+            var pct = $"{100 * f.Risk.Face:F0}";   // шанс нарваться; вывод — по шансу в пуле
             tags.Add(new PickTag("blind", f.Risk.Verdict,
                 Loc.T(f.Risk.Verdict > 0 ? "pickTag.blindSafe" : "pickTag.blindRisky", pct),
                 Plain(BlindReason(f.Risk) ?? ""),

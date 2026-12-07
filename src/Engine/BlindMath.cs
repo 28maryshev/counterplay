@@ -193,6 +193,16 @@ public static class BlindMath
     /// Шанс, что в пуле из N чемпионов у соперника найдётся контра: 1 − (1 − q)^N.
     public static double CounterChance(double q, int n) => 1 - Math.Pow(1 - Math.Clamp(q, 0, 1), n);
 
+    /// <summary>
+    /// Шанс нарваться на контру: доля <paramref name="rate"/> соперников берёт
+    /// контру, если она есть в пуле из N (<see cref="CounterChance"/>),
+    /// остальные — что угодно по пикрейту и попадают в контру с долей q. Это
+    /// число видит игрок. «Есть в пуле» читалось как «нарвусь»: письмо игрока
+    /// 07.12.2026 — «76% у Юми», а нарваться по той же модели — около 47%.
+    /// </summary>
+    public static double FaceChance(double q, int n, double rate) =>
+        rate * CounterChance(q, n) + (1 - rate) * Math.Clamp(q, 0, 1);
+
     // Доля поля (по пикам), у которой пара не выше t.
     private static double Below(IReadOnlyList<(double Share, Est Pair)> field, double t, double w)
     {

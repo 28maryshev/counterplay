@@ -141,7 +141,7 @@ public partial class OverlayWindow
     private static (string? Note, string Brush) BlindNote(BlindRisk? blind, List<string> tip)
     {
         if (blind is not { Typical: > 0 } b) return (null, "");
-        tip.Add(Loc.T("plan.tipBlind", $"{100 * b.Chance:F0}", $"{100 * b.Typical:F0}"));
+        tip.Add(Loc.T("plan.tipBlind", $"{100 * b.Face:F0}", $"{100 * b.TypicalFace:F0}"));
         if (b.Counters.Count > 0)
             tip.Add(Loc.T("plan.tipCounters", string.Join(", ", b.Counters.Select(DataDragon.Name))));
         return b.Verdict switch

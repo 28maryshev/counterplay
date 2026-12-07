@@ -179,7 +179,7 @@ public sealed partial class RecommendationEngine
     // Результат на драфт: подбор в одном событии зовётся несколько раз (общий
     // список, пул, наведение, вес пула в банах, напарник), а интеграл худшего
     // из пула не бесплатный. Ключ — чемпион, роли и кто уже недоступен.
-    private readonly Dictionary<string, (double Raw, double Chance, List<(int Id, double Share, BlindMath.Est Pair)> Field)>
+    private readonly Dictionary<string, (double Raw, double Chance, double Face, List<(int Id, double Share, BlindMath.Est Pair)> Field)>
         _blindRaw = new();
 
     private static string TakenKey(IReadOnlySet<int> taken, IReadOnlySet<int> hovered) =>
@@ -192,7 +192,7 @@ public sealed partial class RecommendationEngine
     /// достаётся на деле (Drawn): это уже сидит в его базовом винрейте, и
     /// Ясуо, которого и так постоянно контрят, второй раз за это не платит.
     /// </summary>
-    private (double Raw, double Chance, List<(int Id, double Share, BlindMath.Est Pair)> Field) BlindRaw(
+    private (double Raw, double Chance, double Face, List<(int Id, double Share, BlindMath.Est Pair)> Field) BlindRaw(
         int champId, string myRole, string vsRole, IReadOnlySet<int> taken, IReadOnlySet<int> hovered, string takenKey,
         Dictionary<int, double> weights, string knownKey)
     {
@@ -206,18 +206,23 @@ public sealed partial class RecommendationEngine
         var raw   = BLIND_COUNTER_RATE * BlindMath.ExpectedMin(pairs, BLIND_POOL)
                   + (1 - BLIND_COUNTER_RATE) * BlindMath.ExpectedAny(pairs)
                   - prof.Drawn;
-        return _blindRaw[key] = (raw, BlindMath.CounterChance(BlindMath.CounterShare(pairs), BLIND_POOL), field);
+        // Шанс в пуле — для вывода «надёжен / рискован» (пороги мерились по
+        // нему); шанс нарваться — на экран.
+        var q = BlindMath.CounterShare(pairs);
+        return _blindRaw[key] = (raw, BlindMath.CounterChance(q, BLIND_POOL),
+                                 BlindMath.FaceChance(q, BLIND_POOL, BLIND_COUNTER_RATE), field);
     }
 
     // Центр — типичный чемпион роли в том же драфте (по пикрейту). Без центровки
     // вслепую минус стоял бы у всех (лучшая контра всегда хуже среднего), и
     // карточки пула («выгодные — с оценкой выше нуля») пустели бы на первом
     // пике.
-    // Заодно — типичный шанс нарваться на контру: строка в карточке говорит
-    // «надёжен» и «рискован» относительно него.
-    private readonly Dictionary<string, (double Raw, double Chance)> _blindCenter = new();
+    // Заодно — типичный шанс контры в пуле: строка в карточке говорит
+    // «надёжен» и «рискован» относительно него; и типичный шанс нарваться —
+    // для подсказки «обычно на линии».
+    private readonly Dictionary<string, (double Raw, double Chance, double Face)> _blindCenter = new();
 
-    private (double Raw, double Chance) BlindCenter(string myRole, string vsRole, IReadOnlySet<int> taken,
+    private (double Raw, double Chance, double Face) BlindCenter(string myRole, string vsRole, IReadOnlySet<int> taken,
                                                     IReadOnlySet<int> hovered, string takenKey,
                                                     Dictionary<int, double> weights, string knownKey)
     {
@@ -226,15 +231,16 @@ public sealed partial class RecommendationEngine
         if (_blindCenter.Count > 64) _blindCenter.Clear();
         var mine = RoleField(myRole);
         var w    = mine.Sum(x => x.Share);
-        if (w <= 0) return _blindCenter[key] = (0, 0);
-        double raw = 0, chance = 0;
+        if (w <= 0) return _blindCenter[key] = (0, 0, 0);
+        double raw = 0, chance = 0, face = 0;
         foreach (var x in mine)
         {
             var r = BlindRaw(x.Id, myRole, vsRole, taken, hovered, takenKey, weights, knownKey);
             raw    += x.Share * r.Raw / w;
             chance += x.Share * r.Chance / w;
+            face   += x.Share * r.Face / w;
         }
-        return _blindCenter[key] = (raw, chance);
+        return _blindCenter[key] = (raw, chance, face);
     }
 
     /// <summary>
@@ -256,14 +262,14 @@ public sealed partial class RecommendationEngine
         var tk = TakenKey(taken, hovered);
         var kk = KnownKey(known, vsRole);
         var weights = FieldWeights(vsRole, known, kk);
-        var (raw, chance, field) = BlindRaw(champId, myRole, vsRole, taken, hovered, tk, weights, kk);
+        var (raw, chance, face, field) = BlindRaw(champId, myRole, vsRole, taken, hovered, tk, weights, kk);
         // Назвать можно только уверенные контры: пара в среднем хуже порога.
         var counters = field.Where(f => f.Pair.Mean <= -BlindMath.COUNTER_PP)
                             .OrderByDescending(f => f.Share).Select(f => f.Id).Take(2).ToList();
         var center = BlindCenter(myRole, vsRole, taken, hovered, tk, weights, kk);
         var value  = raw - center.Raw;
         return new BlindRisk(value, chance, center.Chance, BlindProfile(champId, myRole, vsRole).True,
-                             counters, Verdict(value, chance, center.Chance));
+                             counters, Verdict(value, chance, center.Chance), face, center.Face);
     }
 
     /// Вслепую против своей линии в этом драфте — для строк пула вне подбора
@@ -318,7 +324,7 @@ public sealed partial class RecommendationEngine
     /// Строка в карточке подбора — с шансом и, если они есть, самыми частыми контрами.
     private static string? BlindReason(BlindRisk r)
     {
-        var pct = $"{100 * r.Chance:F0}";
+        var pct = $"{100 * r.Face:F0}";   // шанс нарваться, а не «есть в пуле»
         if (r.Verdict > 0)
             return Good(Loc.T("reason.blindSafe", pct));
         if (r.Verdict < 0)
