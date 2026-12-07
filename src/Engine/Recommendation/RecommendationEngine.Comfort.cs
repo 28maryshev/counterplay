@@ -325,10 +325,10 @@ public sealed partial class RecommendationEngine
     /// с доверием по числу игр — вес процента растёт с играми до тридцати, и
     /// 57% на тридцати весят больше, чем 66% на девяти.
     ///
-    /// Источник тот же, что у наигранности (<see cref="MyHistory"/>): это один и
-    /// тот же журнал за одно и то же окно, и читать его двумя путями значило бы
-    /// однажды разъехаться на ровном месте.
-    public double PersonalDelta(int champId)
+    /// Источник тот же, что у наигранности: один журнал за одно окно. Но счёт
+    /// — по играм на роли <paramref name="role"/> (<see cref="RecentOnRole"/>);
+    /// null — по всем ролям (проверки на подменной истории без ролей).
+    public double PersonalDelta(int champId, string? role = null)
     {
         if (!PersonalOn) return 0.0;
 
@@ -338,7 +338,40 @@ public sealed partial class RecommendationEngine
                 ? Personal(m.Games, m.Wins)
                 : 0.0;
 
-        var (g, w) = MyHistory().Recent(champId);
+        var (g, w) = RecentOnRole(champId, role);
         return Personal(g, w);
     }
+
+    /// <summary>
+    /// Мои игры и победы на чемпионе за окно свежести — на этой роли. Личный
+    /// винрейт считается по роли: на другой линии это другая игра (письмо
+    /// игрока 07.12.2026 — Маокай-саппорт получал «у тебя на нём идёт» за
+    /// победы в лесу). Наигранность — по всем ролям (<see cref="MyHistory"/>):
+    /// владение чемпионом общее, решение владельца.
+    ///
+    /// Роли игр — тем же путём, что у окна пулов и строк плана
+    /// (<see cref="SessionTracker.RoleGames"/>: записанная, по составу игры,
+    /// обычная). Игра, чья роль не нашлась, не идёт ни в одну. Подменная
+    /// история проверок (<see cref="SessionTracker.HistoryOverride"/>) ролей не
+    /// знает — по ней, как и при <paramref name="role"/> = null, по всем ролям.
+    /// Держит tests/PersonalRole.
+    /// </summary>
+    private (int Games, int Wins) RecentOnRole(int champId, string? role)
+    {
+        if (Bare) return default;
+        if (role is null || SessionTracker.HistoryOverride is not null) return MyHistory().Recent(champId);
+        var src = SessionTracker.PreviewGames;
+        // Журнал читается и раскладывается по ролям раз в 20 секунд, как
+        // MyHistory: кандидатов на драфт сотни, а журнал за это время не меняется.
+        if (_onRole is not { } c || !ReferenceEquals(c.Src, src) || (DateTime.UtcNow - c.At).TotalSeconds >= 20)
+        {
+            var map = SessionTracker.RoleGames(RoleShare, FreshDays)
+                .GroupBy(g => (g.ChampionId, g.Role))
+                .ToDictionary(x => x.Key, x => (Games: x.Count(), Wins: x.Count(g => g.Win)));
+            _onRole = c = (DateTime.UtcNow, src, map);
+        }
+        return c.Map.GetValueOrDefault((champId, role));
+    }
+
+    private (DateTime At, object? Src, Dictionary<(int, string), (int Games, int Wins)> Map)? _onRole;
 }

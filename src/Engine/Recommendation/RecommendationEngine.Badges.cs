@@ -182,7 +182,7 @@ public sealed partial class RecommendationEngine
         else if (f.Comfort >= 1.9) plus.Add(Icon("familiar", 1, Loc.T("reason.comfortMid")));
 
         if (Math.Abs(f.Personal) < ICON_PERSONAL || _forMate) return;
-        var (g, w) = MyHistory().Recent(f.ChampId);
+        var (g, w) = RecentOnRole(f.ChampId, f.Role);   // те же игры, что в счёте: на этой роли
         if (g <= 0) return;
         var pct = $"{100.0 * w / g:F0}";
         if (f.Personal > 0) plus.Add(Icon("personalUp", 1, Loc.T("reason.personalUp", pct, g)));

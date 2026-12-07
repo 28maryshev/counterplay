@@ -261,7 +261,7 @@ public sealed partial class RecommendationEngine
                 else if (!duoBlind && botlaneDelta <= -1.2)
                     draftReasons.Add(Bad(Loc.T("reason.botlaneBad", DataDragon.Name(enemyDuoId))));
 
-                var personalDelta = PersonalDelta(champId);   // «у меня на нём идёт»
+                var personalDelta = PersonalDelta(champId, myRole);   // «у меня на нём идёт» — на этой роли
 
                 // Против того, кто тебя контрит, личная прибавка ужимается.
                 // Берём ту же величину, что показана в карточке строкой «против
@@ -308,7 +308,7 @@ public sealed partial class RecommendationEngine
                 // «твой винрейт» висела бы у каждого второго кандидата.
                 if (personalDelta >= 1.5)
                 {
-                    var (pg, pw) = MyHistory().Recent(champId);
+                    var (pg, pw) = RecentOnRole(champId, myRole);   // те же игры, что в счёте
                     if (pg > 0)
                         reasonList.Add(Good(Loc.T("reason.personalWr", $"{100.0 * pw / pg:F0}", pg)));
                 }
