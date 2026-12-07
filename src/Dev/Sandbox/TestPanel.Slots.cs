@@ -23,9 +23,15 @@ sealed partial class TestPanel
         if (!_autoSetting)
         {
             _autoPicked.Remove(cell);
+            _thinkAt.Remove(cell);   // выбрал я — бот за клетку больше не думает
             // Посреди авто-драфта, до хода клетки, — это наведение: возьмёт
-            // в свой ход (владелец, 22.11). Мой слот считает _myLocked.
-            if (cell != MeCell() && CellChamp(cell) != 0 && TurnAhead(cell)) _hoverCells.Add(cell);
+            // в свой ход (владелец, 22.11). В её ход — пик сразу, даже если бот
+            // в ней уже наводил. Мой слот считает _myLocked.
+            if (cell != MeCell() && CellChamp(cell) != 0)
+            {
+                if (TurnAhead(cell)) _hoverCells.Add(cell);
+                else if (InTurn(cell)) _hoverCells.Remove(cell);
+            }
         }
         if (CellChamp(cell) == 0) _hoverCells.Remove(cell);
         // Мой слот сменили руками или наведением — пик снова не подтверждён.

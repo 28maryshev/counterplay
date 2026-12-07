@@ -31,7 +31,7 @@ sealed partial class TestPanel
         ClearBans();   // драфт с нуля — без банов прошлой фазы
         CapturePlanned();
         _ready = true;
-        StartPickSim();
+        StartPickSim(declare: true);
     }
 
     /// Захватываем РУЧНЫЕ пики (заполнены пользователем, не ботом) как «план»:
@@ -51,8 +51,10 @@ sealed partial class TestPanel
             (cell < 5 ? _ally[cell] : _enemy[cell - 5]).SelectedIndex = 0;   // прячем до хода
     }
 
-    /// Пики по очереди LoL — с нуля или сразу после фазы банов.
-    private void StartPickSim()
+    /// Пики по очереди LoL — с нуля или сразу после фазы банов. С нуля
+    /// (<paramref name="declare"/>) часть ботов показывает, кого возьмёт, ещё
+    /// до своего хода; после банов это уже сделало объявление.
+    private void StartPickSim(bool declare = false)
     {
         StopSearch();
         _stage = TestStage.Draft; UpdateStageButtons();
@@ -78,6 +80,8 @@ sealed partial class TestPanel
         _myLocked = false;   // пики только начались — никто ничего не взял
 
         _simTurn = 0;
+        _thinkAt.Clear();
+        if (declare) PlanDeclares(DateTime.UtcNow, meCell);
         StartTurn();
         _simBtn.Content = "■ Стоп";
         if (_simTimer is null)
@@ -95,6 +99,7 @@ sealed partial class TestPanel
     {
         _simTimer?.Stop();
         _hoverCells.Clear();
+        _thinkAt.Clear();
         if (_simTurn < 0) return;
         _simTurn = -1;
         _simBtn.Content = "▶ Авто-драфт";
@@ -102,7 +107,8 @@ sealed partial class TestPanel
     }
 
     // Раздаёт клеткам текущей группы персональные моменты пика (3..25 с): кто
-    // наводил — берёт наведённого, пустой слот заполняет бот. Ход — 30 секунд
+    // наводил — берёт наведённого, пустой слот заполняет бот. Перед пиком бот
+    // может навести и передумать (PlanTurnThinking). Ход — 30 секунд
     // у всех, как в ранкеде (PickTurnSeconds); кончается раньше, когда взяли
     // все. Мой ход кончается сроком: наведённого к тому времени клиент берёт
     // сам, пустой слот ждёт ручного пика (в клиенте был бы додж).
@@ -116,8 +122,9 @@ sealed partial class TestPanel
         int meCell = MeCell();
         foreach (var cell in _simGroups[_simTurn])
         {
-            if (cell == meCell) _myTurnEnd = _turnEnd;
-            else _pickAt[cell] = now.AddSeconds(_rng.Next(3, BotPickMaxSeconds + 1));
+            if (cell == meCell) { _myTurnEnd = _turnEnd; continue; }
+            _pickAt[cell] = now.AddSeconds(_rng.Next(3, BotPickMaxSeconds + 1));
+            PlanTurnThinking(cell, now);
         }
     }
 
@@ -174,10 +181,14 @@ sealed partial class TestPanel
         foreach (var cell in group)
         {
             if (cell == meCell || !_pickAt.TryGetValue(cell, out var t) || now < t) continue;
+            _thinkAt.Remove(cell);   // пик — раздумьям конец
             if (CellChamp(cell) == 0) AutoPick(cell);
             else took |= _hoverCells.Remove(cell);
         }
         if (took) Recompute();   // слот не менялся — SelectionChanged не придёт
+
+        // Раздумья: кто-то навёл или передумал (слот сменился — пересчёт сам).
+        ThinkTick(group, now);
 
         // Конец моего хода: наведённого клиент берёт сам. Это пик, а не
         // наведение — до 21.11 песочница оставляла его наведением, и руны (они
@@ -244,7 +255,21 @@ sealed partial class TestPanel
     {
         var cb = cell < 5 ? _ally[cell] : _enemy[cell - 5];
         if (ChampOf(cb) != 0) return;   // уже выбран (например, я успел сам)
+        var champ = BotCandidate(cell);
+        if (champ == 0) return;
+        // SelectionChanged → Recompute. Помечаем клетку как авто-занятую, чтобы
+        // следующий запуск авто-драфта её пересобрал (а ручные пики — сохранил).
+        _autoSetting = true;
+        cb.SelectedItem = _nameById[champ];
+        _autoSetting = false;
+        _autoPicked.Add(cell);
+    }
 
+    /// Кого бот возьмёт или наведёт в клетке: свободный чемпион её роли (друг —
+    /// из своей половины), не забаненный, не чей-то план и не тот, кто в клетке
+    /// уже стоит (передумал — значит, другой). 0 — некого.
+    private int BotCandidate(int cell)
+    {
         var taken  = _ally.Concat(_enemy).Select(ChampOf).Where(id => id != 0).ToHashSet();
         taken.UnionWith(_planned.Values);   // все заранее выбранные пики — ботам недоступны
         taken.UnionWith(_ourBans);          // и забаненные в фазе банов
@@ -262,13 +287,7 @@ sealed partial class TestPanel
                 .ToList();
         if (pool.Count == 0)   // нет данных по ролям — фолбэк на любых свободных
             pool = _idByName.Values.Where(id => !taken.Contains(id)).ToList();
-        if (pool.Count == 0) return;
-        // SelectionChanged → Recompute. Помечаем клетку как авто-занятую, чтобы
-        // следующий запуск авто-драфта её пересобрал (а ручные пики — сохранил).
-        _autoSetting = true;
-        cb.SelectedItem = _nameById[pool[_rng.Next(pool.Count)]];
-        _autoSetting = false;
-        _autoPicked.Add(cell);
+        return pool.Count == 0 ? 0 : pool[_rng.Next(pool.Count)];
     }
 
     private int ChampOf(ComboBox cb)

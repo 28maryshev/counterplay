@@ -367,6 +367,143 @@ internal static class Program
         Check("ход союзника, выбранного посреди драфта, — взял наведённого",
               d?.MyTeam[later] is { ChampionId: Caitlyn, PickIntentId: 0 },
               $"ход {Turn()}; союзник: {Slot(d?.MyTeam[later])}");
+
+        BotThinking(panel, me, ally, enemy, groupsMyFirst, last, Restart, Start, ToTurn, Turn, Tick);
+    }
+
+    /// <summary>
+    /// 6д. Раздумья ботов (владелец, 07.12: «пусть иногда показывают чемпионов
+    /// прежде чем пикать, иногда переключают показанных — у врагов и у
+    /// союзников»). Моменты раздумий — записью в _thinkAt, как время пика в
+    /// _pickAt: бот навёл — союзник в окне наведён, враг пуст (как у клиента);
+    /// передумал — наведён другой; момент пика — взят последний наведённый;
+    /// выбранное руками бот не перебивает, и в его ход оно взято сразу. Затем
+    /// расписание: кто-то берёт сразу, кто-то наводит, кто-то передумывает,
+    /// между сменами не меньше трёх секунд, пик не позже 25-й секунды; до
+    /// своего хода показывают и союзники, и враги, а я, первый ход и выбранные
+    /// руками — никогда.
+    /// </summary>
+    private static void BotThinking(Window panel, int me, ComboBox[] ally, ComboBox[] enemy, int[][] groups,
+                                    Func<DraftState?> last, Action restart, Action start, Action<int> toTurn,
+                                    Func<int> turn, Action tick)
+    {
+        var pickAt  = Get<Dictionary<int, DateTime>>(panel, "_pickAt")!;
+        var thinkAt = Get<Dictionary<int, List<DateTime>>>(panel, "_thinkAt")!;
+        string Slot(DraftPlayer? p) => $"взят {p?.ChampionId}, наведён {p?.PickIntentId}";
+        // Свой ход клетки: всем в группе пик через минуту, раздумья — только по команде.
+        void Hold(int t)
+        {
+            toTurn(t);
+            thinkAt.Clear();
+            foreach (var c in groups[t]) pickAt[c] = DateTime.UtcNow.AddSeconds(60);
+        }
+        void ThinkNow(int cell) => thinkAt[cell] = [DateTime.UtcNow.AddSeconds(-1)];
+
+        int allyTurn = Array.FindIndex(groups, g => g.All(c => c < 5) && g.Any(c => c != me));
+        int bot = groups[allyTurn].First(c => c != me);
+        restart();
+        start();
+        Hold(allyTurn);
+        ThinkNow(bot);
+        tick();
+        var d = last();
+        var first = d?.MyTeam[bot].PickIntentId ?? 0;
+        Check("6д: союзник-бот в свой ход навёл — в окне наведён, не взят, ход тот же",
+              turn() == allyTurn && d?.MyTeam[bot] is { ChampionId: 0, PickIntentId: > 0 },
+              $"ход {turn()} (ждали {allyTurn}); {Slot(d?.MyTeam[bot])}");
+        ThinkNow(bot);
+        tick();
+        d = last();
+        var second = d?.MyTeam[bot].PickIntentId ?? 0;
+        Check("6д: передумал — наведён другой, всё ещё не взят",
+              turn() == allyTurn && second > 0 && second != first && d!.MyTeam[bot].ChampionId == 0,
+              $"было {first}; {Slot(d?.MyTeam[bot])}");
+        pickAt[bot] = DateTime.UtcNow.AddSeconds(-1);
+        tick();
+        d = last();
+        Check("6д: момент пика — взял последнего наведённого",
+              d?.MyTeam[bot] is { PickIntentId: 0 } p && p.ChampionId == second && second > 0,
+              $"ждали {second}; {Slot(d?.MyTeam[bot])}");
+
+        // Выбранное руками: бот, который уже наводил, его не перебивает, и в
+        // его ход оно взято сразу.
+        restart();
+        start();
+        Hold(allyTurn);
+        ThinkNow(bot);
+        tick();
+        ThinkNow(bot);                                  // собирался передумать…
+        const int Darius = 122, Garen = 86;
+        // Другой, чем навёл бот: тот же чемпион слот не сменит.
+        int mine = last()?.MyTeam[bot].PickIntentId == Darius ? Garen : Darius;
+        ally[bot].SelectedItem = DataDragon.Name(mine);   // …а я выбрал за него
+        tick();
+        d = last();
+        Check("6д: выбрал руками за наводившего бота — взят сразу, бот не передумал",
+              d?.MyTeam[bot] is { PickIntentId: 0 } m && m.ChampionId == mine && !thinkAt.ContainsKey(bot),
+              $"{Slot(d?.MyTeam[bot])}, раздумья {(thinkAt.ContainsKey(bot) ? "остались" : "сняты")}");
+
+        // Враг: наводит — в панели чемпион, в окне пусто; момент пика — взят он.
+        int foeTurn = Array.FindIndex(groups, g => g.All(c => c >= 5));
+        int foe = groups[foeTurn][0];
+        restart();
+        start();
+        Hold(foeTurn);
+        ThinkNow(foe);
+        tick();
+        d = last();
+        var hovered = enemy[foe - 5].SelectedItem as string ?? "";
+        Check("6д: враг-бот навёл — в панели чемпион, в окне пусто",
+              hovered.Length > 0 && hovered != "—" && d?.TheirTeam[foe - 5].ChampionId == 0,
+              $"в панели «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}");
+        pickAt[foe] = DateTime.UtcNow.AddSeconds(-1);
+        tick();
+        d = last();
+        Check("6д: момент пика врага — взят наведённый",
+              d?.TheirTeam[foe - 5] is { ChampionId: > 0 } q && DataDragon.Name(q.ChampionId) == hovered,
+              $"навёл «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}");
+
+        // Расписание раздумий на пустом слоте: 300 ходов подряд.
+        restart();
+        start();
+        toTurn(allyTurn);
+        int none = 0, once = 0, changed = 0;
+        var bad = new List<string>();
+        for (int i = 0; i < 300; i++)
+        {
+            var now = DateTime.UtcNow;
+            Call(panel, "StartTurn");
+            var pick = (pickAt[bot] - now).TotalSeconds;
+            var times = thinkAt.TryGetValue(bot, out var l) ? l.Select(t => (t - now).TotalSeconds).ToList() : [];
+            if (times.Count == 0) none++; else if (times.Count == 1) once++; else changed++;
+            if (pick is < 2.9 or > 25.2) bad.Add($"пик на {pick:0.0} с");
+            if (times.Any(t => t < 0.9 || t > pick - 0.9)) bad.Add($"наведения {string.Join("/", times.Select(t => $"{t:0.0}"))} при пике {pick:0.0}");
+            for (int k = 1; k < times.Count; k++)
+                if (times[k] - times[k - 1] < 2.9) bad.Add($"передумал через {times[k] - times[k - 1]:0.0} с");
+        }
+        Check("6д: расписание — кто-то берёт сразу, кто-то наводит, кто-то передумывает; паузы ≥ 3 с, пик ≤ 25 с",
+              none > 30 && once > 30 && changed > 20 && bad.Count == 0,
+              $"сразу {none}, навёл {once}, передумал {changed} из 300; {string.Join("; ", bad.Distinct().Take(3))}");
+
+        // До своего хода: показывают и союзники, и враги; я, первый ход и
+        // выбранный руками — никогда.
+        restart();
+        int manual = groups[^1][0] == me ? groups[^2][0] : groups[^1][0];
+        (manual < 5 ? ally[manual] : enemy[manual - 5]).SelectedItem = DataDragon.Name(Darius);
+        start();
+        thinkAt.Clear();
+        var declared = new HashSet<int>();
+        for (int i = 0; i < 50; i++)
+        {
+            Call(panel, "PlanDeclares", DateTime.UtcNow, me);
+            declared.UnionWith(thinkAt.Keys);
+            thinkAt.Clear();
+        }
+        Check("6д: до своего хода показывают союзники и враги, а я, первый ход и выбранный руками — нет",
+              declared.Any(c => c < 5) && declared.Any(c => c >= 5)
+              && !declared.Contains(me) && !declared.Overlaps(groups[0]) && !declared.Contains(manual),
+              $"показывали клетки {string.Join(",", declared.OrderBy(c => c))}; я {me}, первый ход {string.Join(",", groups[0])}, руками {manual}");
+        restart();
     }
 
     /// Строка подбора — всегда последняя: после ходовой сборки и второй, если есть.
