@@ -1366,7 +1366,12 @@ internal static partial class Program
         SessionTracker.HistoryOverride = null;
         Check("баны ушли в драфт", d is not null && d.MyTeamBans.Count == 5 && d.TheirTeamBans.Count == 5, "");
 
-        // Добираем всех разом: боты не берут забаненных, союзники — то, что наводили.
+        // Добираем всех разом: боты не берут забаненных, союзники — то, что
+        // наводили последним. За эти секунды ход уже идёт, и бот в свой ход
+        // может передумать (раздумья, с 08.12) — тогда в счёт его новый.
+        if (d is not null)
+            foreach (var p in d.MyTeam.Where(p => lastIntent.ContainsKey(p.CellId) && p.EffectiveChampionId != 0))
+                lastIntent[p.CellId] = p.EffectiveChampionId;
         Call(panel, "InstantDraft");
         Pump();
         d = Last();
@@ -1375,7 +1380,7 @@ internal static partial class Program
               $"{picked.Count} пиков");
         var kept = lastIntent.Where(kv => !allBans.Contains(kv.Value))
                              .Count(kv => d?.MyTeam.First(p => p.CellId == kv.Key).EffectiveChampionId == kv.Value);
-        Check("союзники взяли то, что наводили", kept == lastIntent.Count(kv => !allBans.Contains(kv.Value)),
+        Check("союзники взяли то, что наводили последним", kept == lastIntent.Count(kv => !allBans.Contains(kv.Value)),
               $"{kept} из {lastIntent.Count}");
 
         // «Сброс»: драфт в окне закрыт, слоты пусты; пока настраиваешь слоты,

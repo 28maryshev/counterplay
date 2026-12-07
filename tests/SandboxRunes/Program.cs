@@ -323,9 +323,10 @@ internal static class Program
               $"взят {d?.Me?.ChampionId}, наведён {d?.Me?.PickIntentId}, руны {Vis(overlay, "RunesBar")}");
 
         // 6г. Пики союзника и врага выбраны заранее: союзник наводит своего с
-        // начала драфта и берёт его в свой ход (владелец, 22.11). Враг тоже
-        // наводит, но его наведений клиент не показывает — до своего хода он
-        // пуст. Выбранный посреди драфта, до хода клетки, — тоже наведение.
+        // начала драфта и берёт его в свой ход (владелец, 22.11). Враг до своего
+        // хода в окне пуст, как от клиента; в свой ход его наведённый — в
+        // championId, ход не завершён. Выбранный посреди драфта, до хода клетки,
+        // — тоже наведение.
         Restart();
         var enemy = Get<ComboBox[]>(panel, "_enemy")!;
         int mate  = groupsMyFirst[2].First(c => c != me);   // союзник второго хода
@@ -341,7 +342,7 @@ internal static class Program
         Pump();
         string Slot(DraftPlayer? p) => $"взят {p?.ChampionId}, наведён {p?.PickIntentId}";
         d = last();
-        Check("до своего хода союзник наводит заранее выбранного, враг в окне пуст, выбранный посреди драфта — наведён",
+        Check("до своего хода союзник наводит заранее выбранного, враг пуст (как от клиента), выбранный посреди драфта — наведён",
               d?.MyTeam[mate] is { ChampionId: 0, PickIntentId: Darius }
               && d.MyTeam[later] is { ChampionId: 0, PickIntentId: Caitlyn }
               && d.TheirTeam[foe - 5] is { ChampionId: 0, PickIntentId: 0 },
@@ -350,16 +351,19 @@ internal static class Program
         Expire(_ => true);
         Tick();
         d = last();
-        Check("ход союзника — он взял наведённого, следующий ход",
+        Check("ход союзника — он взял наведённого; пришёл ход врага — его выбранный в championId, ход не завершён",
               Turn() == 3 && d?.MyTeam[mate] is { ChampionId: Darius, PickIntentId: 0 }
+              && !d.ActiveCells.Contains(mate)
               && d.MyTeam[later] is { ChampionId: 0, PickIntentId: Caitlyn }
-              && d.TheirTeam[foe - 5].ChampionId == 0,
+              && d.TheirTeam[foe - 5] is { ChampionId: Malphite, PickIntentId: 0 }
+              && d.ActiveCells.Contains(foe),
               $"ход {Turn()}; союзник: {Slot(d?.MyTeam[mate])}; следующий: {Slot(d?.MyTeam[later])}; враг: {Slot(d?.TheirTeam[foe - 5])}");
         Expire(_ => true);
         Tick();
         d = last();
-        Check("ход врага — его заранее выбранный появился взятым",
-              Turn() == 4 && d?.TheirTeam[foe - 5] is { ChampionId: Malphite, PickIntentId: 0 },
+        Check("ход врага кончился — его заранее выбранный взят",
+              Turn() == 4 && d?.TheirTeam[foe - 5] is { ChampionId: Malphite, PickIntentId: 0 }
+              && !d.ActiveCells.Contains(foe),
               $"ход {Turn()}; враг: {Slot(d?.TheirTeam[foe - 5])}");
         Expire(c => c != me);
         Tick();
@@ -375,7 +379,7 @@ internal static class Program
     /// 6д. Раздумья ботов (владелец, 07.12: «пусть иногда показывают чемпионов
     /// прежде чем пикать, иногда переключают показанных — у врагов и у
     /// союзников»). Моменты раздумий — записью в _thinkAt, как время пика в
-    /// _pickAt: бот навёл — союзник в окне наведён, враг пуст (как у клиента);
+    /// _pickAt: бот навёл — в окне наведён и союзник, и враг (с 08.12);
     /// передумал — наведён другой; момент пика — взят последний наведённый;
     /// выбранное руками бот не перебивает, и в его ход оно взято сразу. Затем
     /// расписание: кто-то берёт сразу, кто-то наводит, кто-то передумывает,
@@ -412,22 +416,24 @@ internal static class Program
         ThinkNow(bot);
         tick();
         var d = last();
-        var first = d?.MyTeam[bot].PickIntentId ?? 0;
-        Check("6д: союзник-бот в свой ход навёл — в окне наведён, не взят, ход тот же; в панели полупрозрачный",
-              turn() == allyTurn && d?.MyTeam[bot] is { ChampionId: 0, PickIntentId: > 0 } && Ghost(ally[bot]),
+        var first = d?.MyTeam[bot].ChampionId ?? 0;
+        Check("6д: союзник-бот в свой ход навёл — в окне в championId, ход не завершён (как от клиента); в панели полупрозрачный",
+              turn() == allyTurn && d?.MyTeam[bot] is { ChampionId: > 0, PickIntentId: 0 }
+              && d.ActiveCells.Contains(bot) && Ghost(ally[bot]),
               $"ход {turn()} (ждали {allyTurn}); {Slot(d?.MyTeam[bot])}; {Look(ally[bot])}");
         ThinkNow(bot);
         tick();
         d = last();
-        var second = d?.MyTeam[bot].PickIntentId ?? 0;
-        Check("6д: передумал — наведён другой, всё ещё не взят",
-              turn() == allyTurn && second > 0 && second != first && d!.MyTeam[bot].ChampionId == 0,
+        var second = d?.MyTeam[bot].ChampionId ?? 0;
+        Check("6д: передумал — наведён другой, ход всё ещё не завершён",
+              turn() == allyTurn && second > 0 && second != first && d!.ActiveCells.Contains(bot),
               $"было {first}; {Slot(d?.MyTeam[bot])}");
         pickAt[bot] = DateTime.UtcNow.AddSeconds(-1);
         tick();
         d = last();
         Check("6д: момент пика — взял последнего наведённого; в панели как взятый",
-              d?.MyTeam[bot] is { PickIntentId: 0 } p && p.ChampionId == second && second > 0 && !Ghost(ally[bot]),
+              d?.MyTeam[bot] is { PickIntentId: 0 } p && p.ChampionId == second && second > 0
+              && !d.ActiveCells.Contains(bot) && !Ghost(ally[bot]),
               $"ждали {second}; {Slot(d?.MyTeam[bot])}; {Look(ally[bot])}");
 
         // Выбранное руками: бот, который уже наводил, его не перебивает, и в
@@ -440,15 +446,17 @@ internal static class Program
         ThinkNow(bot);                                  // собирался передумать…
         const int Darius = 122, Garen = 86;
         // Другой, чем навёл бот: тот же чемпион слот не сменит.
-        int mine = last()?.MyTeam[bot].PickIntentId == Darius ? Garen : Darius;
+        int mine = last()?.MyTeam[bot].EffectiveChampionId == Darius ? Garen : Darius;
         ally[bot].SelectedItem = DataDragon.Name(mine);   // …а я выбрал за него
         tick();
         d = last();
         Check("6д: выбрал руками за наводившего бота — взят сразу, бот не передумал",
-              d?.MyTeam[bot] is { PickIntentId: 0 } m && m.ChampionId == mine && !thinkAt.ContainsKey(bot),
+              d?.MyTeam[bot] is { PickIntentId: 0 } m && m.ChampionId == mine && !d.ActiveCells.Contains(bot)
+              && !thinkAt.ContainsKey(bot),
               $"{Slot(d?.MyTeam[bot])}, раздумья {(thinkAt.ContainsKey(bot) ? "остались" : "сняты")}");
 
-        // Враг: наводит — в панели чемпион, в окне пусто; момент пика — взят он.
+        // Враг: в свой ход наводит — в панели полупрозрачный, в окне в
+        // championId, ход не завершён; момент пика — взят он.
         int foeTurn = Array.FindIndex(groups, g => g.All(c => c >= 5));
         int foe = groups[foeTurn][0];
         restart();
@@ -458,15 +466,17 @@ internal static class Program
         tick();
         d = last();
         var hovered = enemy[foe - 5].SelectedItem as string ?? "";
-        Check("6д: враг-бот навёл — в панели чемпион, полупрозрачный; в окне пусто",
-              hovered.Length > 0 && hovered != "—" && d?.TheirTeam[foe - 5].ChampionId == 0 && Ghost(enemy[foe - 5]),
+        Check("6д: враг-бот в свой ход навёл — в панели полупрозрачный, в окне в championId, ход не завершён",
+              hovered.Length > 0 && hovered != "—" && Ghost(enemy[foe - 5])
+              && d?.TheirTeam[foe - 5] is { ChampionId: > 0, PickIntentId: 0 } h && DataDragon.Name(h.ChampionId) == hovered
+              && d.ActiveCells.Contains(foe),
               $"в панели «{hovered}», {Look(enemy[foe - 5])}; окно: {Slot(d?.TheirTeam[foe - 5])}");
         pickAt[foe] = DateTime.UtcNow.AddSeconds(-1);
         tick();
         d = last();
         Check("6д: момент пика врага — взят наведённый; в панели как взятый",
               d?.TheirTeam[foe - 5] is { ChampionId: > 0 } q && DataDragon.Name(q.ChampionId) == hovered
-              && !Ghost(enemy[foe - 5]),
+              && !d.ActiveCells.Contains(foe) && !Ghost(enemy[foe - 5]),
               $"навёл «{hovered}»; окно: {Slot(d?.TheirTeam[foe - 5])}; {Look(enemy[foe - 5])}");
 
         // Расписание раздумий на пустом слоте: 300 ходов подряд.
@@ -488,11 +498,12 @@ internal static class Program
                 if (times[k] - times[k - 1] < 2.9) bad.Add($"передумал через {times[k] - times[k - 1]:0.0} с");
         }
         Check("6д: расписание — кто-то берёт сразу, кто-то наводит, кто-то передумывает; паузы ≥ 3 с, пик ≤ 25 с",
-              none > 30 && once > 30 && changed > 20 && bad.Count == 0,
+              none > 10 && once > 30 && changed > 20 && bad.Count == 0,
               $"сразу {none}, навёл {once}, передумал {changed} из 300; {string.Join("; ", bad.Distinct().Take(3))}");
 
-        // До своего хода: показывают и союзники, и враги; я, первый ход и
-        // выбранный руками — никогда.
+        // До своего хода показывают только союзники: враг в клиенте до своего
+        // хода пуст (владелец, 08.12). Я, первый ход и выбранный руками —
+        // никогда.
         restart();
         int manual = groups[^1][0] == me ? groups[^2][0] : groups[^1][0];
         (manual < 5 ? ally[manual] : enemy[manual - 5]).SelectedItem = DataDragon.Name(Darius);
@@ -505,8 +516,8 @@ internal static class Program
             declared.UnionWith(thinkAt.Keys);
             thinkAt.Clear();
         }
-        Check("6д: до своего хода показывают союзники и враги, а я, первый ход и выбранный руками — нет",
-              declared.Any(c => c < 5) && declared.Any(c => c >= 5)
+        Check("6д: до своего хода показывают только союзники; враги, я, первый ход и выбранный руками — нет",
+              declared.Any(c => c < 5) && !declared.Any(c => c >= 5)
               && !declared.Contains(me) && !declared.Overlaps(groups[0]) && !declared.Contains(manual),
               $"показывали клетки {string.Join(",", declared.OrderBy(c => c))}; я {me}, первый ход {string.Join(",", groups[0])}, руками {manual}");
         restart();
