@@ -30,6 +30,11 @@ public sealed partial class RecommendationEngine : IDisposable
         // Считаем по объёму записей botlane_matchup, а НЕ по общему числу матчей:
         // старые матчи бот-статистику не содержат, их учитывать нельзя.
         _botlaneReady = BotlaneTotalGames(db) >= BOTLANE_MIN_GAMES;
+
+        // Урон чемпионов — один раз на движок; баланс урона команды и дыры
+        // «нужен маг/физик» берут его отсюда (ChampionDamage).
+        _damage = LoadDamage(db, tierBucket, _p1, _p2, _p3);
+        ChampionDamage.Use(_damage);
     }
 
     // Сумма игр в botlane_matchup (0, если таблицы нет — старая база).

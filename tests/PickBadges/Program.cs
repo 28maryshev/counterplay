@@ -291,7 +291,7 @@ internal static class Program
     private static readonly (string Kind, Func<int, bool> Fills) GFront = ("needFront", ChampionTraits.Frontline),
         GDis = ("needDisengage", ChampionTraits.Disengager), GEng = ("needEngage", ChampionTraits.Initiator),
         GPeel = ("needPeel", ChampionTraits.Peeler), GCc = ("needCc", ChampionTraits.HasHardCc),
-        GAp = ("needAp", DataDragon.IsApChampion), GTank = ("needAntiTank", ChampionTraits.AntiTank),
+        GAp = ("needAp", ChampionDamage.BringsAp), GTank = ("needAntiTank", ChampionTraits.AntiTank),
         GWave = ("needWaveclear", ChampionTraits.Waveclear), GEarly = ("needEarly", id => ChampionTraits.EarlyPower(id) >= 3);
 
     /// <summary>
@@ -301,7 +301,10 @@ internal static class Program
     /// </summary>
     private static ((string Kind, Func<int, bool> Fills)[] Gaps, string? Red) Expected(string scene) => scene switch
     {
-        "топ против Дариуса, Ясуо в команде"        => ([GFront], null),
+        // Ли Син, Ясуо, Джинкс и Лулу: до 07.12 Лулу по метке шла за мага, и
+        // дыры «нужен маг» не было. По замерам её магия — четверть среднего
+        // чемпиона, команда почти вся физическая (письмо игрока: Сорака ≠ Брэнд).
+        "топ против Дариуса, Ясуо в команде"        => ([GFront, GAp], null),
         "мид первым пиком, вслепую"                => ([], null),
         "саппорт против Кейтлин и Морганы"          => ([GDis], null),
         "стрелок против Вейн, Эвелинн, Мэл и Лулу"  => ([], null),

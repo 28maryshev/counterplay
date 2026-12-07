@@ -109,9 +109,12 @@ public sealed partial class RecommendationEngine
         if (allies.Count(ChampionTraits.HasHardCc) < 2)
             Add("needCc", ChampionTraits.HasHardCc, Loc.T("reason.needCc"));
 
-        int ad = allies.Count(DataDragon.IsAdChampion), ap = allies.Count(DataDragon.IsApChampion);
-        if (ad >= 3 && ap == 0) Add("needAp", DataDragon.IsApChampion, Loc.T("reason.needAp"));
-        else if (ap >= 3 && ad == 0) Add("needAd", DataDragon.IsAdChampion, Loc.T("reason.needAd"));
+        // Урон — в средних чемпионах по замерам (ChampionDamage): магия Треша или
+        // Алистара — треть чемпиона, мага она команде не заменяет, и Сорака
+        // такую дыру не закрывает, а Брэнд — да.
+        var dmg = ChampionDamage.Sum(allies);
+        if (ChampionDamage.MostlyPhysical(dmg)) Add("needAp", ChampionDamage.BringsAp, Loc.T("reason.needAp"));
+        else if (ChampionDamage.MostlyMagic(dmg)) Add("needAd", ChampionDamage.BringsAd, Loc.T("reason.needAd"));
 
         var tanks = enemies.Where(ChampionTraits.IsTanky).ToList();
         if (tanks.Count >= 2 && None(ChampionTraits.AntiTank))
@@ -184,9 +187,10 @@ public sealed partial class RecommendationEngine
             Add("punishNoDisengage", Loc.T("reason.punishNoDisengage"));
         if (e.Count(ChampionTraits.HasHardCc) < 2 && ChampionTraits.Hypercarry(id))
             Add("punishNoCc", Loc.T("reason.punishNoCc"));
-        int ad = e.Count(DataDragon.IsAdChampion), ap = e.Count(DataDragon.IsApChampion);
-        if (ChampionTraits.Frontline(id) && ((ad >= 3 && ap == 0) || (ap >= 3 && ad == 0)))
-            Add("punishOneDamage", Loc.T("reason.punishOneDamage", Loc.T(ad >= 3 ? "cat.physical" : "cat.magic")));
+        var dmg = ChampionDamage.Sum(e);
+        bool allAd = ChampionDamage.MostlyPhysical(dmg);
+        if (ChampionTraits.Frontline(id) && (allAd || ChampionDamage.MostlyMagic(dmg)))
+            Add("punishOneDamage", Loc.T("reason.punishOneDamage", Loc.T(allAd ? "cat.physical" : "cat.magic")));
         if (ChampionTraits.Frontline(id) && None(ChampionTraits.AntiTank))
             Add("punishNoAntiTank", Loc.T("reason.punishNoAntiTank"));
         if (e.All(x => ChampionTraits.EarlyPower(x) <= 1) && ChampionTraits.EarlyPower(id) >= 3)

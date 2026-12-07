@@ -6,50 +6,56 @@ namespace Counterplay;
 // пулы, доли урона чемпиона; сглаживание (Уилсон).
 public sealed partial class RecommendationEngine
 {
-    // ── Доли урона чемпиона (физ/маг/чистый) ────────────────────────────────
-    // Замеры из матчей (таблица champion_damage). Пока её нет в скачанной базе —
-    // возвращаем null, и оверлей падает на грубую оценку Data Dragon.
-    private bool? _dmgTable;
+    // ── Урон чемпиона по замерам (физ/маг/чистый и объём) ──────────────────
+    // Таблица champion_damage. Читается целиком один раз при сборке движка: и
+    // полоса урона окна, и баланс урона команды (ChampionDamage) спрашивают о
+    // каждом чемпионе много раз, а соединение с базой не для двух потоков сразу.
+    // Таблицы нет (старая база) — словарь пуст, и всё падает на метки Data Dragon.
+    private const int DMG_MIN_GAMES = 200;   // меньше игр — замер не в счёт, метка
 
-    private readonly Dictionary<int, (double P, double M, double T)?> _dmgCache = new();
+    private readonly IReadOnlyDictionary<int, ChampionDamage.Measured> _damage;
 
-    public (double Phys, double Magic, double True)? DamageShare(int champId)
+    /// Доли урона чемпиона (физ/маг/чистый, в сумме 1) или null, если замеров нет.
+    public (double Phys, double Magic, double True)? DamageShare(int champId) =>
+        _damage.TryGetValue(champId, out var m) ? (m.Phys, m.Magic, m.True) : null;
+
+    /// Урон за игру по чемпионам за патчи окна; объём — к среднему по всем играм.
+    private static Dictionary<int, ChampionDamage.Measured> LoadDamage(
+        SqliteConnection db, string bucket, string p1, string p2, string p3)
     {
-        if (_dmgTable == false) return null;
-        if (_dmgCache.TryGetValue(champId, out var hit)) return hit;
-
-        (double, double, double)? res = null;
+        var res = new Dictionary<int, ChampionDamage.Measured>();
         try
         {
-            if (_dmgTable is null)
-            {
-                var chk = _db.CreateCommand();
-                chk.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='champion_damage'";
-                _dmgTable = chk.ExecuteScalar() is not null;
-                if (_dmgTable == false) return null;
-            }
+            var chk = db.CreateCommand();
+            chk.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='champion_damage'";
+            if (chk.ExecuteScalar() is null) return res;
 
-            var cmd = _db.CreateCommand();
+            var cmd = db.CreateCommand();
             cmd.CommandText = @"
-                SELECT COALESCE(SUM(phys),0), COALESCE(SUM(magic),0), COALESCE(SUM(trued),0)
+                SELECT champion_id, SUM(games), SUM(phys), SUM(magic), SUM(trued)
                 FROM champion_damage
-                WHERE champion_id=@c AND tier_bucket=@t AND patch IN (@p1,@p2,@p3)";
-            cmd.Parameters.AddWithValue("@c",  champId);
-            cmd.Parameters.AddWithValue("@t",  TierBucket);
-            cmd.Parameters.AddWithValue("@p1", _p1);
-            cmd.Parameters.AddWithValue("@p2", _p2);
-            cmd.Parameters.AddWithValue("@p3", _p3);
-            using var rd = cmd.ExecuteReader();
-            if (rd.Read())
+                WHERE tier_bucket=@t AND patch IN (@p1,@p2,@p3)
+                GROUP BY champion_id";
+            cmd.Parameters.AddWithValue("@t",  bucket);
+            cmd.Parameters.AddWithValue("@p1", p1);
+            cmd.Parameters.AddWithValue("@p2", p2);
+            cmd.Parameters.AddWithValue("@p3", p3);
+            var rows = new List<(int Id, double G, double P, double M, double T)>();
+            using (var rd = cmd.ExecuteReader())
+                while (rd.Read())
+                    rows.Add((rd.GetInt32(0), rd.GetDouble(1), rd.GetDouble(2), rd.GetDouble(3), rd.GetDouble(4)));
+
+            double games = rows.Sum(r => r.G), dmg = rows.Sum(r => r.P + r.M + r.T);
+            if (games <= 0 || dmg <= 0) return res;
+            var perGame = dmg / games;
+            foreach (var (id, g, p, m, t) in rows)
             {
-                double p = rd.GetDouble(0), m = rd.GetDouble(1), t = rd.GetDouble(2);
                 var sum = p + m + t;
-                if (sum > 0) res = (p / sum, m / sum, t / sum);
+                if (g < DMG_MIN_GAMES || sum <= 0) continue;
+                res[id] = new ChampionDamage.Measured(p / sum, m / sum, t / sum, sum / g / perGame);
             }
         }
-        catch { _dmgTable = false; }
-
-        _dmgCache[champId] = res;
+        catch (Exception ex) { Log.Write($"замеры урона не прочитались: {ex.Message}"); res.Clear(); }
         return res;
     }
 

@@ -51,36 +51,51 @@ public static class ItemValue
     private const double STACK_STEP = 3.5;
     private const double BALANCE_BONUS = 1.0;
 
+    /// С какой величины баланс урона виден на карточке тегом: прибавка за
+    /// разбавление и штраф за стак. Меньше — в счёт идёт, а слов не стоит:
+    /// Алистар к физической команде добавляет магии на четверть чемпиона.
+    public const double BALANCE_SHOWN = 0.5;
+
+    /// <summary>
     /// Баланс типа урона команды (AD/AP). Команде нужен смешанный урон: стакать один
     /// тип плохо — враг возьмёт броню/МР («один предмет рубит полкоманды»), особенно
     /// против танков. Возвращает дельту к скору (+ разбавляет / − усугубляет перекос),
-    /// флаг «это стак» и тип кандидата (Ad=true — физ., false — маг.) для причины.
+    /// флаг «это стак» и тип урона для причины (Ad=true — физ., false — маг.).
+    ///
+    /// Урон считается в средних чемпионах по замерам (<see cref="ChampionDamage.Units"/>):
+    /// Брэнд приносит магии 1,08, Сорака 0,22, Алистар 0,31 — до 07.12 каждый шёл
+    /// за единицу своего типа по метке Data Dragon, и Алистар — за физика. Штраф —
+    /// по каждому типу отдельно: свой урон этого типа × насколько тип у команды
+    /// с кандидатом перевалил за двух чемпионов. Кандидат-единица того же типа
+    /// получает ровно прежнее: третий — 3,5, четвёртый — 7. Прибавка — за урон
+    /// того типа, которого у союзников заметно меньше (на полчемпиона и больше),
+    /// не больше прежней единицы.
+    /// </summary>
     public static (double Delta, bool Stack, bool Ad) DamageBalance(
         int candidate, IReadOnlyList<int> allyIds, IReadOnlyList<int> enemyIds)
     {
-        bool candAp = DataDragon.IsApChampion(candidate);
-        bool candAd = DataDragon.IsAdChampion(candidate);
-        if (candAp == candAd) return (0, false, false); // смешанный/неизвестный — нейтрально
+        var (cAd, cAp) = ChampionDamage.Units(candidate);
+        if (cAd + cAp <= 0) return (0, false, false);   // неизвестный — нейтрально
+        var (ad, ap) = ChampionDamage.Sum(allyIds);
 
-        int ad = 0, ap = 0;
-        foreach (var a in allyIds)
-        {
-            if (DataDragon.IsAdChampion(a)) ad++;
-            else if (DataDragon.IsApChampion(a)) ap++;
-        }
-        int same = candAp ? ap : ad;   // столько союзников уже того же типа
-        int other = candAp ? ad : ap;
-        int newSame = same + 1;
-
-        double stackPen = newSame >= 3 ? (newSame - 2) * STACK_STEP : 0;
+        double penAd = cAd * Math.Max(0, ad + cAd - 2);
+        double penAp = cAp * Math.Max(0, ap + cAp - 2);
+        double stackPen = (penAd + penAp) * STACK_STEP;
         if (stackPen > 0)
         {
             int tanks = 0;
             foreach (var e in enemyIds) if (ChampionTraits.IsTanky(e)) tanks++;
             stackPen *= tanks >= 2 ? 1.0 : tanks == 1 ? 0.8 : 0.5; // нет танков — мягче
         }
-        double balBonus = same < other ? BALANCE_BONUS : 0;
-        return (balBonus - stackPen, stackPen > 0.01, candAd);
+
+        // У команды заметно больше магии — прибавка физике кандидата, и наоборот.
+        double lean = ap - ad;
+        double balBonus = Math.Abs(lean) < ChampionDamage.REAL ? 0
+                        : BALANCE_BONUS * Math.Clamp(lean > 0 ? cAd - cAp : cAp - cAd, 0, 1);
+
+        bool stack = stackPen >= BALANCE_SHOWN;
+        bool adKind = stack ? penAd >= penAp : balBonus > 0 ? lean > 0 : cAd > cAp;
+        return (balBonus - stackPen, stack, adKind);
     }
 
     // ID предметов Data Dragon. Каждый сверен с item.json патча 16.19.1: есть на
@@ -177,16 +192,15 @@ public static class ItemValue
 
         int frontline = foes.Count(f => f.Frontline);
 
-        int ad = 0, ap = 0, cc = 0, heal = 0;
+        int cc = 0, heal = 0;
         foreach (var t in allyIds.Append(candidate))
         {
-            if (DataDragon.IsAdChampion(t)) ad++;
-            else if (DataDragon.IsApChampion(t)) ap++;
             if (ChampionTraits.HardCc(t) >= 1)   cc++;
             if (ChampionTraits.HealReliant(t))   heal++;
         }
-        bool candAd = DataDragon.IsAdChampion(candidate);
-        bool candAp = DataDragon.IsApChampion(candidate);
+        // Урон — в средних чемпионах по замерам, как у баланса урона.
+        var (ad, ap) = ChampionDamage.Sum(allyIds.Append(candidate));
+        bool candAp = ChampionDamage.IsAp(candidate);
         var stack = new List<int>();
 
         // Один танк такие предметы возьмёт разве что случайно, и «одним предметом
@@ -195,11 +209,12 @@ public static class ItemValue
         bool twoTanks = frontline >= 2;
         void Resist(int item) { if (twoTanks && Buys(item, f => f.Frontline)) stack.Add(item); }
 
-        // Перекос типа урона: предупреждаем ТОЛЬКО пик того же типа, что стак, и только
-        // когда команда почти вся одного типа (враг возьмёт броню/МР на всех).
-        if (candAd && ad >= 3 && ad - ap >= 2)
+        // Перекос типа урона: предупреждаем ТОЛЬКО пик, который сам заметно добавляет
+        // урон того же типа, что стак, и только когда команда почти вся одного типа
+        // (враг возьмёт броню/МР на всех). Сорака к магам магии почти не добавляет.
+        if (ChampionDamage.BringsAd(candidate) && ad >= 3 && ad - ap >= 2)
             { Resist(Thornmail); Resist(RanduinOmen); Resist(FrozenHeart); }   // броня + скорость атаки
-        else if (candAp && ap >= 3 && ap - ad >= 2)
+        else if (ChampionDamage.BringsAp(candidate) && ap >= 3 && ap - ad >= 2)
             { Resist(KaenicRookern); Resist(ForceOfNature); Resist(SpiritVisage); } // МР
 
         // Стак контроля: пик добавляет CC и его в команде уже ≥2 → враг возьмёт тенасити.
@@ -241,9 +256,9 @@ public static class ItemValue
         bool mage = false, marksman = false, fighter = false, assassin = false;
         if (!tanky)   // танк своё уже получил
         {
-            if (DataDragon.IsApChampion(id)) mage = true;
+            if (ChampionDamage.IsAp(id)) mage = true;
             else if (ChampionTraits.AutoReliant(id)) marksman = true;
-            else if (DataDragon.IsAdChampion(id))
+            else if (ChampionDamage.IsAd(id))
             {
                 if (DataDragon.ClassTags(id).Contains("Assassin")) assassin = true;
                 else fighter = true;
@@ -274,7 +289,7 @@ public static class ItemValue
         void Add(bool when, int item) { if (when) it.Add(item); }
         int Count(Func<Foe, bool> who) => foes.Count(who);
 
-        bool candAp   = DataDragon.IsApChampion(candidate);
+        bool candAp   = ChampionDamage.IsAp(candidate);
         bool suppress = ChampionTraits.Suppresses(candidate);
 
         // ── Снять контроль ─────────────────────────────────────────────────

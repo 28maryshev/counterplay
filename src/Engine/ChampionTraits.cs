@@ -159,7 +159,7 @@ public static class ChampionTraits
     public static bool HealReliant(int id) =>
         ChampionTags.Has(id, "heal") || HealExtra.Contains(id);
 
-    public static bool ApBurst(int id) => DataDragon.IsApChampion(id) && Burst(id) >= 2;
+    public static bool ApBurst(int id) => ChampionDamage.IsAp(id) && Burst(id) >= 2;
 
     // «Толстый» фронт: враг с таким составом ощутимее наказывает моно-урон
     // (одна броня/МР рубит полкоманды), поэтому смешанный урон важнее.

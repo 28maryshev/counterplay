@@ -246,7 +246,7 @@ public sealed partial class RecommendationEngine
             plus.Add(Icon("exploit", 1, Loc.T(exploitTip)));
 
         var kind = Loc.T(f.Dmg.Ad ? "cat.physical" : "cat.magic");
-        if (f.Dmg.Delta > 0) plus.Add(Icon("dmgBalance", 1, Loc.T("reason.dmgBalance", kind)));
+        if (f.Dmg.Delta >= ItemValue.BALANCE_SHOWN) plus.Add(Icon("dmgBalance", 1, Loc.T("reason.dmgBalance", kind)));
         else if (f.Dmg.Stack) minus.Add(Icon("dmgStack", -1, Loc.T("reason.dmgStack", kind)));
 
         if (f.Vuln.Penalty > 0 && f.Vuln.Cat is { } cat && f.Vuln.Count >= 2)
