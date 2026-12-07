@@ -538,20 +538,32 @@ public sealed partial class RecommendationEngine
         // добивает всю сгруппированную команду. Классика «стакай ульты на пачку».
         if (TeamSynergies.HasAoeUlt(champId))
         {
-            int aoeAllies = allyIds.Count(TeamSynergies.HasAoeUlt);
-            if (aoeAllies >= 2 && allyIds.Any(TeamSynergies.IsGrouper))
+            var aoe = allyIds.Where(TeamSynergies.HasAoeUlt).ToList();
+            var groupers = allyIds.Where(TeamSynergies.IsGrouper).ToList();
+            if (aoe.Count >= 2 && groupers.Count > 0)
             {
-                b += Math.Min(aoeAllies, 3) * 0.7; // +1.4 … +2.1 (×W_STRUCT)
-                reasons.Add(("wombo", Good(Loc.T("reason.womboAoe"))));
+                b += Math.Min(aoe.Count, 3) * 0.7; // +1.4 … +2.1 (×W_STRUCT)
+                // Кого имеем в виду — по именам: «в команде есть массовые ульты»
+                // без имён не проверить глазами (письмо игрока 07.12.2026: Сона,
+                // Картус, Сивир, Пантеон). Собирающий — лучше не из названных.
+                var grouper = groupers.FirstOrDefault(g => !aoe.Take(2).Contains(g), groupers[0]);
+                reasons.Add(("wombo", Good(Loc.T("reason.womboAoeWho",
+                    Loc.T("runes.both", DataDragon.Name(aoe[0]), DataDragon.Name(aoe[1])),
+                    DataDragon.Name(grouper)))));
             }
         }
 
         // Союзный джанглер агрессивен, но без своего жёсткого контроля → ему нужен
         // лейнер с CC-сетапом и приоритетом; слабый ранний рушит его план.
+        // Жёсткий контроль — по тому же списку, что тег «Жёсткий контроль»
+        // (HasHardCc), а не по меткам ChampionTags: метки есть не у всех, и до
+        // 07.12.2026 Тарик и Браум получали тег контроля, но не «сетап для
+        // ганка» (письмо игрока из Discord). Метки не дописаны нарочно: они же
+        // двигают стиль команды и штраф за стак контроля, а стиль мерен 05.11.
         if (jungleAllyId != 0 &&
-            ChampionTraits.EarlyPower(jungleAllyId) >= 2 && ChampionTraits.HardCc(jungleAllyId) == 0)
+            ChampionTraits.EarlyPower(jungleAllyId) >= 2 && !ChampionTraits.HasHardCc(jungleAllyId))
         {
-            if (ChampionTraits.HardCc(champId) >= 1)
+            if (ChampionTraits.HasHardCc(champId))
             {
                 b += 1;
                 reasons.Add(("jgSetup", Good(Loc.T("reason.jgSetup", DataDragon.Name(jungleAllyId)))));

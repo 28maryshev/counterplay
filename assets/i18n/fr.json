@@ -149,9 +149,9 @@
     "howToPlay": "COMMENT JOUER",
     "danger": "DANGER",
     "airborne": {
-      "name": "Combo d'ultime : envol → Yasuo/Yone",
-      "desc": "Un envol active l'ultime de Yasuo/Yone sur toute l'équipe groupée.",
-      "tipAlly": "Engage avec un envol — Yasuo/Yone ulte juste après. Frappe-les pendant qu'ils sont groupés.",
+      "name": "Combo d'ultime : envol → Yasuo",
+      "desc": "Un envol active l'ultime de Yasuo sur toute l'équipe groupée.",
+      "tipAlly": "Engage avec un envol — Yasuo ulte juste après. Frappe-les pendant qu'ils sont groupés.",
       "tipEnemy": "Ne te groupe pas et évite de te faire toucher par un envol — c'est le déclencheur de leur wombo combo. Reste dispersé et garde un cleanse (Mercurial, QSS)."
     },
     "orianna": {

@@ -145,9 +145,9 @@
     "howToPlay": "CÁCH CHƠI",
     "danger": "NGUY HIỂM",
     "airborne": {
-      "name": "Combo chiêu cuối: hất tung → Yasuo/Yone",
-      "desc": "Một pha hất tung kích hoạt chiêu cuối Yasuo/Yone lên cả đội đang tụ lại.",
-      "tipAlly": "Mở giao tranh bằng pha hất tung — Yasuo/Yone tung chiêu cuối ngay sau. Đánh khi chúng đang tụ.",
+      "name": "Combo chiêu cuối: hất tung → Yasuo",
+      "desc": "Một pha hất tung kích hoạt chiêu cuối Yasuo lên cả đội đang tụ lại.",
+      "tipAlly": "Mở giao tranh bằng pha hất tung — Yasuo tung chiêu cuối ngay sau. Đánh khi chúng đang tụ.",
       "tipEnemy": "Đừng tụ lại và đừng dính pha hất tung — đó là ngòi nổ wombo của họ. Giãn ra và giải khống chế (Mercurial, QSS)."
     },
     "orianna": {

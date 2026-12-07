@@ -157,7 +157,7 @@ static class DraftTest
             return new DraftState(my, [], [], [], my[0], myPos, null, false, true, [], false, -1, false, [], -1, -1, false);
         }
         // 8. Вомбо-состав: команда с AoE-ультами (Малфайт/Кеннен/Свейн/Сона) — ждём
-        //    вверх AoE-ульт АДК (МФ/Твич/Сивир) с причиной womboAoe.
+        //    вверх AoE-ульт АДК (МФ/Твич) с причиной womboAoeWho.
         Print("BOT: AoE-ult wombo team (Malphite/Kennen/Swain/Sona)",
             Build("bottom",
                 new[] { (54, "jungle"), (85, "top"), (50, "middle"), (37, "utility") },

@@ -134,9 +134,9 @@
     "howToPlay": "CÓMO JUGARLO",
     "danger": "PELIGRO",
     "airborne": {
-      "name": "Combo de definitiva: derribo → Yasuo/Yone",
-      "desc": "Un derribo activa la definitiva de Yasuo/Yone sobre todo el equipo agrupado.",
-      "tipAlly": "Inicia con un derribo — Yasuo/Yone usa su definitiva justo después. Golpéalos mientras estén agrupados.",
+      "name": "Combo de definitiva: derribo → Yasuo",
+      "desc": "Un derribo activa la definitiva de Yasuo sobre todo el equipo agrupado.",
+      "tipAlly": "Inicia con un derribo — Yasuo usa su definitiva justo después. Golpéalos mientras estén agrupados.",
       "tipEnemy": "No te agrupes ni te dejes atrapar por un derribo — es el disparador de su wombo combo. Mantente disperso y lleva purificación (Mercurial, QSS)."
     },
     "orianna": {

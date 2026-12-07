@@ -120,6 +120,29 @@ internal static class Program
         Check("   саппорт без захода — связки нет",
               !HasKalistaCombo([(Kalista, "adc"), (Soraka, "support"), (54, "top")]), "");
 
+        // ── «Подброс → ульт» — только под ульт Ясуо и не сам с собой ──────
+        //
+        // Игрок из Discord (07.12.2026): «почему записку про подброс получил
+        // один Ёнэ?». Ёнэ стоял и в подбрасывающих, и в «ульт по
+        // подброшенным», и связка загоралась на нём одном. А ульт Ёнэ
+        // подбрасывает сам — подброса союзника ему не нужно.
+        {
+            var airName = Loc.T("combo.airborne.name");
+            bool Air((int, string)[] team) =>
+                TeamSynergies.Detect(team.ToList(), forAlly: true).Any(c => c.Name == airName);
+            const int YoneId = 777, YasuoId = 157;
+            Check("Ёнэ один — связки «подброс → ульт» нет", !Air([(YoneId, "mid")]), "");
+            Check("   Ёнэ + Ясуо — есть: подброс Ёнэ под ульт Ясуо", Air([(YoneId, "top"), (YasuoId, "mid")]), "");
+            Check("   Мальфит + Ёнэ — нет: Ёнэ подброса не ждёт", !Air([(Malphite, "top"), (YoneId, "mid")]), "");
+            Check("   в паре тоже: Ёнэ с Мальфитом — не «подброс → ульт»",
+                  TeamSynergies.ExplainPair(YoneId, Malphite, "top")?.Kind != "airborne"
+                  && TeamSynergies.ExplainPair(Malphite, YoneId, "mid")?.Kind != "airborne", "");
+            var self = DataDragon.GetAllIconUrls().Keys.Where(id => Air([(id, "mid")]))
+                                 .Select(DataDragon.Name).ToList();
+            Check("   ни один чемпион не даёт эту связку сам себе", self.Count == 0,
+                  self.Count == 0 ? "да" : string.Join(", ", self));
+        }
+
         // ── Сама связка распознаётся ───────────────────────────────────────
         var pair = TeamSynergies.ExplainPair(Malphite, Yasuo, "mid");
         Check("связка Мальфит+Ясуо распознана", pair is not null, pair?.Kind ?? "нет");
@@ -129,6 +152,61 @@ internal static class Program
         if (db is null) { Console.WriteLine("базы нет — дальше проверять нечего"); return Done(); }
 
         using var engine = RecommendationEngine.Create(db, "emerald");
+
+        // ── «Сетап для ганка» — тот же контроль, что тег «Жёсткий контроль» ──
+        //
+        // Игрок из Discord (07.12.2026): Тарик и Браум получают тег жёсткого
+        // контроля, но не «сетап для ганка». Теги брали контроль из разных
+        // мест: тег — из списка «без контроля в наборе» (HasHardCc), сетап —
+        // из меток ChampionTags, которых у них нет.
+        {
+            // Ранняя сила подгружается из базы при первом подборе (EnsureTempo):
+            // до него EarlyPower отвечает по меткам, и лесника выбрали бы не того.
+            engine.Recommend(DraftWith("utility", []), 5);
+            var jg = new[] { 121, 104, 2, 203, 76, 11 }   // Кха'Зикс, Грейвз, Олаф, Киндред, Нидали, Йи
+                .FirstOrDefault(id => ChampionTraits.EarlyPower(id) >= 2 && !ChampionTraits.HasHardCc(id));
+            Check("есть агрессивный лесник без контроля для сцены", jg != 0, jg == 0 ? "нет" : DataDragon.Name(jg));
+            if (jg != 0)
+            {
+                var sup = engine.Recommend(DraftWith("utility", [(jg, "jungle")]), 400);
+                bool Setup(Recommendation r) => r.Facts?.Structural.Any(x => x.Kind == "jgSetup") == true;
+                foreach (var id in new[] { 44, 201 })   // Тарик, Браум
+                {
+                    var r = sup.FirstOrDefault(x => x.ChampionId == id);
+                    Check($"{DataDragon.Name(id)}: жёсткий контроль — и сетап для ганка",
+                          r is not null && ChampionTraits.HasHardCc(id) && Setup(r),
+                          r is null ? "нет в подборе" : Setup(r) ? "да" : "сетапа нет");
+                }
+                var odd = sup.Where(r => r.Facts is not null && Setup(r) != ChampionTraits.HasHardCc(r.ChampionId))
+                              .Select(r => DataDragon.Name(r.ChampionId)).ToList();
+                Check("   у всех саппортов сетап ровно там, где жёсткий контроль", odd.Count == 0,
+                      odd.Count == 0 ? $"да, {sup.Count} кандидатов" : string.Join(", ", odd.Take(8)));
+            }
+        }
+
+        // ── Вомбо называет союзников, Сивир в нём нет ─────────────────────
+        //
+        // Игрок не мог представить вомбо Соны с Картусом, Сивир и Пантеоном:
+        // подсказка говорила «в команде есть массовые ульты», никого не
+        // называя, а ульт Сивир — ускорение, не урон по площади.
+        {
+            const int Karthus = 30, Sona = 37, Pantheon = 80, Sivir = 15, MissFortune = 21;
+            var bot = engine.Recommend(DraftWith("bottom", [(Karthus, "jungle"), (Sona, "utility"), (Pantheon, "middle")]), 400);
+            var mf = bot.FirstOrDefault(r => r.ChampionId == MissFortune);
+            var text = mf?.Facts?.Structural.FirstOrDefault(x => x.Kind == "wombo").Text;
+            Check("МФ с Картусом, Соной и Пантеоном — вомбо с именами",
+                  text is not null && new[] { Karthus, Sona, Pantheon }.All(id => text.Contains(DataDragon.Name(id))),
+                  text?[1..] ?? (mf is null ? "МФ нет в подборе" : "вомбо нет"));
+            var sv = bot.FirstOrDefault(r => r.ChampionId == Sivir);
+            Check("   Сивир в той же команде — не вомбо (ульт — ускорение)",
+                  sv is not null && sv.Facts?.Structural.Any(x => x.Kind == "wombo") != true,
+                  sv is null ? "Сивир нет в подборе" : "");
+            var sona = engine.Recommend(DraftWith("utility", [(Karthus, "jungle"), (Sivir, "bottom"), (Pantheon, "middle")]), 400)
+                             .FirstOrDefault(r => r.ChampionId == Sona);
+            Check("   Сона с Картусом, Сивир и Пантеоном — вомбо нет: массовый ульт один",
+                  sona is not null && sona.Facts?.Structural.Any(x => x.Kind == "wombo") != true,
+                  sona is null ? "Соны нет в подборе" : "");
+        }
         var recs = engine.Recommend(Draft(), 20);
 
         var malph = recs.FirstOrDefault(r => r.ChampionId == Malphite);
@@ -228,6 +306,21 @@ internal static class Program
         return new DraftState(
             MyTeam: [me, yasuo], TheirTeam: [enemy], MyTeamBans: [], TheirTeamBans: [],
             Me: me, MyPosition: "top", DirectOpponent: enemy, ExposedToCounter: false,
+            InBanPhase: false, Bench: [], IsAram: false,
+            MyPickActionId: -1, MyPickInProgress: false, ActiveCells: [],
+            FirstPickCell: -1, MyBanActionId: -1, MyBanInProgress: false);
+    }
+
+    /// Драфт без врагов: я на позиции myPos, союзники — уже взяли.
+    private static DraftState DraftWith(string myPos, (int Id, string Pos)[] allies)
+    {
+        var me = new DraftPlayer(0, 0, 0, myPos, true);
+        var team = new List<DraftPlayer> { me };
+        int cell = 1;
+        foreach (var (id, pos) in allies) team.Add(new DraftPlayer(cell++, id, 0, pos, false));
+        return new DraftState(
+            MyTeam: team, TheirTeam: [], MyTeamBans: [], TheirTeamBans: [],
+            Me: me, MyPosition: myPos, DirectOpponent: null, ExposedToCounter: false,
             InBanPhase: false, Bench: [], IsAram: false,
             MyPickActionId: -1, MyPickInProgress: false, ActiveCells: [],
             FirstPickCell: -1, MyBanActionId: -1, MyBanInProgress: false);

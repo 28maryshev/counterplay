@@ -84,7 +84,7 @@ public static class ChampionTags
         // обоих убийцами, и оба ныряют: Ясуо дэшем через миньонов, Йоне —
         // рывком души и ультом сквозь строй. Без этого оба числились подловом.
         [157] = ["ult_airborne", "dash", "dive", "mobility"],   // Yasuo
-        [777] = ["ult_airborne", "dash", "dive", "mobility", "burst"], // Yone
+        [777] = ["dash", "dive", "mobility", "burst"], // Yone: ульт подбрасывает сам, подброса не ждёт
         [54]  = ["engage", "hard_cc", "ult_malphite"], // Malphite
         [134] = ["poke", "zone_control", "burst", "hard_cc"], // Syndra (пик-маг, не дайв)
         // Ари — не поук-маг: она заходит чармом, снимает цель и уходит тремя

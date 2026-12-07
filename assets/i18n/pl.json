@@ -145,9 +145,9 @@
     "howToPlay": "JAK GRAĆ",
     "danger": "ZAGROŻENIE",
     "airborne": {
-      "name": "Combo ult: podrzut → Yasuo/Yone",
-      "desc": "Podrzut aktywuje ultimate Yasuo/Yone na całej zgrupowanej drużynie.",
-      "tipAlly": "Inicjuj podrzutem — Yasuo/Yone ultują zaraz po. Bij, gdy są zgrupowani.",
+      "name": "Combo ult: podrzut → Yasuo",
+      "desc": "Podrzut aktywuje ultimate Yasuo na całej zgrupowanej drużynie.",
+      "tipAlly": "Inicjuj podrzutem — Yasuo ultuje zaraz po. Bij, gdy są zgrupowani.",
       "tipEnemy": "Nie grupuj się i nie daj się złapać podrzutowi — to wyzwalacz ich wombo. Trzymaj rozproszenie i czyść cc (Mercurial, QSS)."
     },
     "orianna": {

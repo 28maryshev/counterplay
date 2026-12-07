@@ -192,9 +192,9 @@
     "howToPlay": "HOW TO PLAY",
     "danger": "DANGER",
     "airborne": {
-      "name": "Ult combo: knock-up → Yasuo/Yone",
-      "desc": "A knock-up activates Yasuo/Yone's ultimate on the whole grouped team.",
-      "tipAlly": "Engage with a knock-up — Yasuo/Yone ult in right after. Hit them while grouped.",
+      "name": "Ult combo: knock-up → Yasuo",
+      "desc": "A knock-up activates Yasuo's ultimate on the whole grouped team.",
+      "tipAlly": "Engage with a knock-up — Yasuo ults in right after. Hit them while grouped.",
       "tipEnemy": "Don't group up or get caught by a knock-up — it's their wombo-combo trigger. Keep spread and cleanse (Mercurial, QSS)."
     },
     "orianna": {
@@ -349,6 +349,7 @@
     "adcEngage": "Your ADC {0} wants fights, and you can start them.",
     "adcScale": "Your ADC {0} gets strong late, and you can protect them while they build items.",
     "womboAoe": "Your team already has big area ults and someone to group enemies, so your ult can finish them all at once.",
+    "womboAoeWho": "Your allies {0} also have big area ults and {1} can group enemies, so your ult can finish them all at once.",
     "comfortHigh": "You've played this champion a lot lately, so you'll feel confident on it.",
     "comfortMid": "You've played this champion before or have it in your pool, so it's familiar.",
     "lineWinStrong": "Strongly wins the lane against {0} (+{1}%)",

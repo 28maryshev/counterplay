@@ -145,9 +145,9 @@
     "howToPlay": "立ち回り",
     "danger": "危険",
     "airborne": {
-      "name": "アルコンボ: 打ち上げ → Yasuo/Yone",
-      "desc": "打ち上げが、密集したチーム全体に Yasuo/Yone のウルトを起動します。",
-      "tipAlly": "打ち上げでエンゲージ — 直後に Yasuo/Yone がウルト。密集している間に叩きましょう。",
+      "name": "アルコンボ: 打ち上げ → Yasuo",
+      "desc": "打ち上げが、密集したチーム全体に Yasuo のウルトを起動します。",
+      "tipAlly": "打ち上げでエンゲージ — 直後に Yasuo がウルト。密集している間に叩きましょう。",
       "tipEnemy": "密集せず、打ち上げを受けないこと — 彼らのウォンボの起点です。散開してCC解除（Mercurial, QSS）を。"
     },
     "orianna": {

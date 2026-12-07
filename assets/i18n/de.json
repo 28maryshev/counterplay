@@ -365,9 +365,9 @@
     "howToPlay": "SO SPIELST DU ES",
     "danger": "GEFAHR",
     "airborne": {
-      "name": "Ult-Combo: Knock-up → Yasuo/Yone",
-      "desc": "Ein Knock-up aktiviert Yasuos/Yones Ultimate auf dem ganzen gruppierten Team.",
-      "tipAlly": "Engage mit einem Knock-up — Yasuo/Yone ultet direkt danach rein. Trefft sie, während sie gruppiert sind.",
+      "name": "Ult-Combo: Knock-up → Yasuo",
+      "desc": "Ein Knock-up aktiviert Yasuos Ultimate auf dem ganzen gruppierten Team.",
+      "tipAlly": "Engage mit einem Knock-up — Yasuo ultet direkt danach rein. Trefft sie, während sie gruppiert sind.",
       "tipEnemy": "Gruppiert euch nicht und lasst euch nicht von einem Knock-up erwischen — das ist ihr Wombo-Combo-Trigger. Bleibt verteilt und nutzt Cleanse (Mercurial, QSS)."
     },
     "orianna": {

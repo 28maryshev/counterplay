@@ -145,9 +145,9 @@
     "howToPlay": "COME GIOCARE",
     "danger": "PERICOLO",
     "airborne": {
-      "name": "Combo ult: knock-up → Yasuo/Yone",
-      "desc": "Un knock-up attiva l'ultimate di Yasuo/Yone su tutta la squadra raggruppata.",
-      "tipAlly": "Ingaggia con un knock-up — Yasuo/Yone ultano subito dopo. Colpiscili mentre sono raggruppati.",
+      "name": "Combo ult: knock-up → Yasuo",
+      "desc": "Un knock-up attiva l'ultimate di Yasuo su tutta la squadra raggruppata.",
+      "tipAlly": "Ingaggia con un knock-up — Yasuo ulta subito dopo. Colpiscili mentre sono raggruppati.",
       "tipEnemy": "Non raggrupparti e non farti prendere da un knock-up — è l'innesco del loro wombo. Resta sparso e usa la cleanse (Mercurial, QSS)."
     },
     "orianna": {

@@ -279,9 +279,9 @@
     "howToPlay": "NASIL OYNANIR",
     "danger": "TEHLİKE",
     "airborne": {
-      "name": "Ult kombosu: havaya fırlatma → Yasuo/Yone",
-      "desc": "Bir havaya fırlatma, toplanmış tüm takımın üzerinde Yasuo/Yone'nin ultisini tetikler.",
-      "tipAlly": "Havaya fırlatarak engage al — Yasuo/Yone hemen arkasından ult açsın. Onları toplu haldeyken vur.",
+      "name": "Ult kombosu: havaya fırlatma → Yasuo",
+      "desc": "Bir havaya fırlatma, toplanmış tüm takımın üzerinde Yasuo'nun ultisini tetikler.",
+      "tipAlly": "Havaya fırlatarak engage al — Yasuo hemen arkasından ult açsın. Onları toplu haldeyken vur.",
       "tipEnemy": "Toplanma ya da bir havaya fırlatmaya yakalanma — bu onların wombo-combo tetikleyicisi. Dağınık kal ve cleanse taşı (Mercurial, QSS)."
     },
     "orianna": {
