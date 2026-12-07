@@ -17,8 +17,8 @@ namespace Counterplay.Tests;
 ///
 /// 1. Строки тега и подсказки на всех языках.
 /// 2. Всё, что оценка берёт от союзника, у наведённого напарника по паре
-///    линий — ровно HOVER_TRUST_PAIR (0,6) от взятого, у прочих — HOVER_TRUST
-///    (0,4): сдвиг оценки каждого кандидата против пустого слота и полоска
+///    линий — ровно HOVER_TRUST_PAIR от взятого, у прочих — HOVER_TRUST
+///    (оба 0,4 с 07.12.2026; было 0,6 и 0,4): сдвиг оценки каждого кандидата против пустого слота и полоска
 ///    синергии. Пустой слот — с этим чемпионом в банах. Ожидание вслепую
 ///    (слагаемые lane и duo) из сравнения вычтено: из поля соперника
 ///    наведённый уходит своей долей, взятый и забаненный — целиком, это
@@ -46,7 +46,12 @@ internal static class Program
     private const int Yunara = 804, Jinx = 222, Samira = 360, Ezreal = 81, Kaisa = 145;
     private const int Braum = 201, LeeSin = 64, Malphite = 54, Ahri = 103;
     private const long MeId = 1001, FriendId = 1002;
-    private const double Trust = 0.4, TrustPair = 0.6;   // HOVER_TRUST, HOVER_TRUST_PAIR в Weights.cs
+    // HOVER_TRUST, HOVER_TRUST_PAIR в Weights.cs. Пара была 0,6 до 07.12.2026:
+    // синергия по парам ролей подняла вес стрелка у саппорта (и наоборот) в 1,6
+    // раза, и на 0,6 наведённый стрелок двигал оценки почти как видимый
+    // соперник (Visible: 2,43 против 2,55). Вложенная смесь (пункты 3, 6) при
+    // равных весах вырождается, но формула та же — пусть держит.
+    private const double Trust = 0.4, TrustPair = 0.4;
 
     [STAThread]
     private static int Main()
@@ -201,7 +206,7 @@ internal static class Program
     /// большинство первых шести — под соперника. Проверка держит это с
     /// запасом (разброс от соперника не меньше полутора от напарника, под
     /// соперника в шестёрке больше, чем под напарника) и печатает, что было
-    /// бы на весах пары ниже 0,6. По три напарника и три соперника на пару
+    /// бы на других весах пары (0,6 — как было до 07.12.2026). По три напарника и три соперника на пару
     /// линий; CP_VISIBLE_FULL=1 — по пять, как в замере 22.11.
     /// </summary>
     private static void Visible(RecommendationEngine engine, bool full)
@@ -216,7 +221,7 @@ internal static class Program
             ("лес",     "jungle",  "top",     [122, 54, 24, 164, 516],               [64, 104, 121, 234, 56]),
             ("топ",     "top",     "jungle",  [64, 59, 234, 60, 121],                [122, 86, 24, 17, 516]),
         };
-        var ts = new[] { 0.6, 0.4, 0.3, 0.2 };
+        var ts = new[] { TrustPair, 0.6, 0.3, 0.2 };
         var take = full ? 5 : 3;
         foreach (var c in cases)
         {
@@ -362,11 +367,11 @@ internal static class Program
         var all     = Scores(engine, Draft("utility", adcL, midL));
         var adcOnly = Scores(engine, Draft("utility", adcL) with { MyTeamBans = [Ahri] });
         var none    = Scores(engine, Draft("utility") with { MyTeamBans = [Yunara, Ahri] });
-        // Вложенная смесь: оба — 0,4; только стрелок — 0,6 − 0,4; никого — 0,4.
+        // Вложенная смесь: оба — Trust; только стрелок — TrustPair − Trust; никого — остальное.
         var ids = both.Keys.Intersect(all.Keys).Intersect(adcOnly.Keys).Intersect(none.Keys).ToList();
         var worst = ids.Max(id => Math.Abs(NoField(both[id])
             - (Trust * NoField(all[id]) + (TrustPair - Trust) * NoField(adcOnly[id]) + (1 - TrustPair) * NoField(none[id]))));
-        Check("стрелок — 0,6, мид — 0,4, оба сразу", ids.Count > 20 && worst < 1e-9,
+        Check($"стрелок — {TrustPair:F1}, мид — {Trust:F1}, оба сразу", ids.Count > 20 && worst < 1e-9,
               $"кандидатов {ids.Count}, расхождение {worst:E1}");
     }
 
@@ -409,7 +414,7 @@ internal static class Program
         var ids = mixed.Keys.Intersect(both.Keys).Intersect(only.Keys).ToList();
         var worst = ids.Max(id => Math.Abs((NoField(mixed[id]) - NoField(only[id]))
                                            - TrustPair * (NoField(both[id]) - NoField(only[id]))));
-        Check("от лесника — целиком, от наведённого стрелка — 0,6", worst < 1e-9,
+        Check($"от лесника — целиком, от наведённого стрелка — {TrustPair:F1}", worst < 1e-9,
               $"кандидатов {ids.Count}, расхождение {worst:E1}");
         var none = Scores(engine, Draft("utility") with { MyTeamBans = [Yunara] });
         var moved = ids.Count(id => none.ContainsKey(id) && Math.Abs(NoField(only[id]) - NoField(none[id])) > 0.01);
@@ -587,7 +592,7 @@ internal static class Program
     private static int Done()
     {
         Console.WriteLine();
-        Console.WriteLine(_fails == 0 ? "ИТОГ: наведённый напарник по паре весит 0,6 от взятого, прочие — 0,4, тег на месте"
+        Console.WriteLine(_fails == 0 ? $"ИТОГ: наведённый напарник по паре весит {TrustPair:F1} от взятого, прочие — {Trust:F1}, тег на месте"
                                       : $"ИТОГ: провалено — {_fails}");
         return _fails == 0 ? 0 : 1;
     }

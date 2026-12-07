@@ -33,7 +33,8 @@ public sealed partial class RecommendationEngine
         double Synergy, List<(int Id, string Role, double Delta)> ByAlly,
         (double Penalty, ItemValue.Cat? Cat, int Count) Vuln, double VulnPen,
         (double Delta, bool Stack, bool Ad) Dmg, double DmgDelta,
-        double Struct, List<(string Kind, string Text)> StructReasons, double Need);
+        double Struct, List<(string Kind, string Text)> StructReasons, double Need,
+        double SynPts);   // синергия в очки счёта, по парам ролей (SynergyPoints); Synergy — пул для показа
 
     /// Чей слот считать выбором, даже если он не залочен: мой слот в подсказке
     /// напарнику (<see cref="PartnerScores"/>) — свой пик я знаю. -1 — ничей.
@@ -91,6 +92,7 @@ public sealed partial class RecommendationEngine
         }
         var rest = 1.0 - parts.Sum(p => p.Item2);
         parts.Add((Of(sure), rest));
+        parts.RemoveAll(p => p.Item2 <= 0);   // пустой вес (пара = прочие) — лишний расчёт
         return new AllyMix(all, parts, [.. partners.Select(p => p.EffectiveChampionId)]);
     }
 
@@ -128,16 +130,18 @@ public sealed partial class RecommendationEngine
         var dmg = ItemValue.DamageBalance(champId, shown.Ids, enemyIds);
         var (_, stReasons) = StructuralBonus(champId, myRole, shown.JungleId, shown.AdcId, shown.Ids);
 
-        double syn = 0, vulnPen = 0, dmgDelta = 0, st = 0, need = 0;
+        double syn = 0, synPts = 0, vulnPen = 0, dmgDelta = 0, st = 0, need = 0;
         foreach (var (set, w) in mix.Parts)
         {
             var ids = set.Ids.ToHashSet();
-            syn      += w * SynergyPool([.. raw.Where(x => ids.Contains(x.Id))], rawBase, mateId, mateConf);
+            List<(int Id, string Role, double G, double W)> sub = [.. raw.Where(x => ids.Contains(x.Id))];
+            syn      += w * SynergyPool(sub, rawBase, mateId, mateConf);
+            synPts   += w * SynergyPoints(sub, myRole, rawBase, mateId, mateConf);
             vulnPen  += w * ItemValue.VulnPenalty(champId, set.Ids).Penalty;
             dmgDelta += w * ItemValue.DamageBalance(champId, set.Ids, enemyIds).Delta;
             st       += w * StructuralBonus(champId, myRole, set.JungleId, set.AdcId, set.Ids).Bonus;
             need     += w * NeedBonus(champId, set.Gaps, set.Ids.Count);
         }
-        return new AllyTerms(syn, byAlly, vuln, vulnPen, dmg, dmgDelta, st, stReasons, need);
+        return new AllyTerms(syn, byAlly, vuln, vulnPen, dmg, dmgDelta, st, stReasons, need, synPts);
     }
 }

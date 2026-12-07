@@ -353,7 +353,7 @@ public sealed partial class RecommendationEngine
                     ("duo",      wDuo * botlaneDelta),        // их второй на боте (вслепую — ожидание)
                     ("cross",    crossScore),                 // прочие враги, пары разных ролей
                     ("other",    W_OTHER * otherDelta),       // прочие враги, запасная таблица
-                    ("synergy",  wSynergy * synDelta),        // союзники (наведённые — с весом)
+                    ("synergy",  wSynergy / W_SYNERGY * ally.SynPts), // союзники по парам ролей (наведённые — с весом)
                     ("comfort",  W_POOL * comfortDelta),      // наигранность и пул
                     ("personal", W_PERSONAL * personalDelta), // мой винрейт на нём
                     ("style",    draftBonus),                 // стиль против стиля врага
@@ -480,17 +480,9 @@ public sealed partial class RecommendationEngine
     private double ExpectedVs(double myBase, int oppId, string oppRole)
     {
         if (oppId == 0 || oppRole.Length == 0) return myBase;
-        if (!_oppBase.TryGetValue((oppId, oppRole), out var ob))
-        {
-            var (og, ow) = RawBase(oppId, oppRole);
-            _oppBase[(oppId, oppRole)] = ob = og > 0 ? Delta(og, ow, K) : 0.0;
-        }
+        var ob = BaseOf(oppId, oppRole);
         return (BlindMath.ExpectedWr(0.5 + myBase / 100, 0.5 + ob / 100) - 0.5) * 100;
     }
-
-    // База соперника на роли, пп к 50% — кэш на жизнь движка (патч и бакет
-    // у движка одни): соперников пятеро, кандидатов сотни.
-    private readonly Dictionary<(int, string), double> _oppBase = new();
 
     /// Вклад «против стиля» в расчёте на ОДНОГО врага: та же трифекта и тот же
     /// анти-стиль, что в DraftFit, но по архетипу конкретного чемпиона.

@@ -28,11 +28,6 @@ internal static class Program
     /// Множитель, с которым собран движок (см. DUO_MATE_MULT).
     private const double DuoMateMultInCode = 1.5;
 
-    /// Вес синергии, с которым собран движок (см. W_SYNERGY). Копия нужна, чтобы
-    /// посчитать ожидаемый выбор напарника; сверяется с исходником там же, где
-    /// множитель напарника.
-    private const double WSynergyInCode = 1.2;
-
     private static int Main()
     {
         TestRoot.Use("PoolBias");   // своя папка вместо папки игрока — до всего остального
@@ -576,8 +571,12 @@ internal static class Program
             // Та же сумма, что и в коде: его сила в драфте плюс НАДБАВКА за
             // напарника (не вся пара — обычную синергию со мной его оценка уже
             // содержит, я в его команде союзником).
+            // Вес пары ролей — из движка (SynWeight, синергия по парам ролей с 07.12.2026).
+            var synW = (double)typeof(RecommendationEngine)
+                .GetMethod("SynWeight", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .Invoke(null, [myDb, friendDb])!;
             double Total(int f) => (scores.TryGetValue(f, out var s) ? s : 0.0)
-                                   + WSynergyInCode * (DuoMateMultInCode - 1.0) * conf * PairDelta(f);
+                                   + synW * (DuoMateMultInCode - 1.0) * conf * PairDelta(f);
 
             Check("напарник предложен из половины друга", friendIds.Contains(best), $"{best}");
             Check("предложен лучший по сумме «его сила в драфте + надбавка за напарника»",
@@ -871,13 +870,6 @@ internal static class Program
         Check($"множитель не выше потолка {DuoMateMultCeiling:F1}",
               inSource <= DuoMateMultCeiling + 1e-9,
               $"{inSource:F2}");
-
-        var ws = System.Text.RegularExpressions.Regex.Match(
-            source, @"W_SYNERGY\s*=\s*([0-9]+(?:\.[0-9]+)?)");
-        Check("копия веса синергии совпадает с кодом движка",
-              ws.Success && Math.Abs(double.Parse(ws.Groups[1].Value,
-                  System.Globalization.CultureInfo.InvariantCulture) - WSynergyInCode) < 1e-9,
-              ws.Success ? $"в движке {ws.Groups[1].Value}, в проверке {WSynergyInCode:F1}" : "строка не найдена");
     }
 
     /// Корень репозитория: от рабочей папки вверх до Counterplay.csproj.

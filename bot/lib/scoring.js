@@ -18,8 +18,8 @@ const CONF_GAMES = 60; // доверие к синергии по объёму
 
 const W_BASE = 1.0;
 const W_OTHER = 0.6; // прочие враги по таблице своей роли (запасной путь)
-const W_SYNERGY = 1.2; // вес синергии, когда все пятеро врагов известны…
-const W_SYN_MAX = 1.5; // …и когда не известен ни один
+const W_SYNERGY = 1.2; // громкость синергии, когда все пятеро врагов известны…
+const W_SYN_MAX = 1.5; // …и когда не известен ни один (в счёт — их отношение)
 const BOTLANE_MIN_GAMES = 20000; // меньше кросс-данных — слагаемое бота молчит
 // Вес контры на линии = очки за настоящий пункт контры × доля правды в цифре
 // контры этой роли. Доли — замер по исходам матчей (pipeline/calibrate.py,
@@ -46,6 +46,25 @@ const CROSS_TRUST = {
   'support|top': 0.35
 };
 const crossWeight = (a, b) => W_COUNTER_PP * (CROSS_TRUST[[a, b].sort().join('|')] ?? 0);
+// Синергия — тоже по парам ролей (замер по исходам 07.12.2026, изумруд 16.23,
+// pipeline/calibrate.py --synergy): пп победы на пункт чистой синергии пары
+// (совместный винрейт минус базы обоих). Напарник по линии (адк+саппорт)
+// весит вчетверо больше прочих. Меньше двух погрешностей — половина,
+// отрицательная — 0. Как в программе (RecommendationEngine.Weights, SynTrust).
+const SYN_TRUST = {
+  'adc|support': 0.52,
+  'adc|jungle': 0.24,
+  'jungle|mid': 0.2,
+  'adc|mid': 0.17,
+  'jungle|top': 0.1,
+  'mid|support': 0.1,
+  'mid|top': 0.07,
+  'jungle|support': 0.025,
+  'adc|top': 0.015,
+  'support|top': 0
+};
+const SYN_TRUST_OTHER = 0.11; // роль союзника неизвестна — прочие пары вместе
+const synWeight = (a, b) => W_COUNTER_PP * (SYN_TRUST[[a, b].sort().join('|')] ?? SYN_TRUST_OTHER);
 
 /** Сглаженная дельта от 50% в процентных пунктах. */
 const delta = (g, w, k = K) => (g > 0 ? ((w + k / 2) / (g + k) - 0.5) * 100 : 0);
@@ -97,7 +116,10 @@ function score(candId, role, enemies, allies) {
     return expectedPp(rawBase, oppBase.get(key));
   };
   const pureVs = (g, w, e) => (g > 0 ? (delta(g, w, K_PAIR) - e) * (g / (g + PAIR_CONF)) : 0);
-  const synVs = (g, w) => (g > 0 ? (delta(g, w, K_PAIR) - rawBase) * (g / (g + MATCHUP_CONF)) : 0);
+  // Синергия пары: минус своя база — для объяснения; в счёт — минус базы обоих
+  // (allyBase), как в замере весов пар.
+  const synVs = (g, w, allyBase = 0) =>
+    g > 0 ? (delta(g, w, K_PAIR) - rawBase - allyBase) * (g / (g + MATCHUP_CONF)) : 0;
 
   // Оппонент по линии.
   const directId = enemies[role] || 0;
@@ -141,8 +163,9 @@ function score(candId, role, enemies, allies) {
   const cross = pureVs(xg, xw, xg > 0 ? xe / xg : 0);
   const others = pureVs(og, ow, og > 0 ? oe / og : 0);
 
-  // Синергия: пары со всеми союзниками складываются и сглаживаются вместе.
-  let sg = 0, sw = 0;
+  // Синергия: в счёт — каждая пара своим весом пары ролей (synPts); пул со
+  // всеми союзниками (syn) — для показа, как полоска в программе.
+  let sg = 0, sw = 0, synPts = 0;
   let bestSyn = null;
   for (const [aRole, aId] of Object.entries(allies)) {
     if (!aId) continue;
@@ -150,6 +173,8 @@ function score(candId, role, enemies, allies) {
     if (!s) continue;
     sg += s.g;
     sw += s.w;
+    const a = dl.wChampionStat(aId, aRole);
+    synPts += synWeight(role, aRole) * synVs(s.g, s.w, a ? delta(a.g, a.w) : 0);
     const d = synVs(s.g, s.w); // только для объяснения: кто из союзников лучшая пара
     if (!bestSyn || d > bestSyn.d) {
       bestSyn = { d, allyId: aId, adjWr: adjPct(s.g, s.w), games: Math.round(s.rawG) };
@@ -172,13 +197,13 @@ function score(candId, role, enemies, allies) {
     W_BASE * base +
     (W_DIRECT[role] ?? W_COUNTER_PP * 0.57) * direct +
     W_OTHER * others +
-    wSynergy * syn +
+    (wSynergy / W_SYNERGY) * synPts +
     W_BOTLANE * botlane +
     crossScore;
 
   return {
     score: total,
-    parts: { base, direct, others, cross, syn, botlane },
+    parts: { base, direct, others, cross, syn, synPts, botlane },
     detail: {
       baseAdjWr: adjPct(baseRow.g, baseRow.w),
       baseGames: Math.round(baseRow.rawG),
@@ -188,4 +213,4 @@ function score(candId, role, enemies, allies) {
   };
 }
 
-module.exports = { score, delta, adjPct, K, W_DIRECT, CROSS_TRUST };
+module.exports = { score, delta, adjPct, K, W_DIRECT, CROSS_TRUST, SYN_TRUST };

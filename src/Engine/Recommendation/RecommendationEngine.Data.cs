@@ -87,6 +87,18 @@ public sealed partial class RecommendationEngine
         return list;
     }
 
+    /// База чемпиона на роли, пп к 50%, сглаженная K, — кэш на жизнь движка
+    /// (патч и бакет у движка одни). Для соперников (ExpectedVs) и союзников
+    /// (SynergyPoints): их пятеро, кандидатов сотни. Нет игр — 0.
+    private double BaseOf(int champId, string role)
+    {
+        if (_baseOf.TryGetValue((champId, role), out var b)) return b;
+        var (g, w) = RawBase(champId, role);
+        return _baseOf[(champId, role)] = g > 0 ? Delta(g, w, K) : 0.0;
+    }
+
+    private readonly Dictionary<(int, string), double> _baseOf = new();
+
     private (double g, double w) RawBase(int champId, string role)
     {
         var cmd = _db.CreateCommand();

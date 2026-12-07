@@ -1,7 +1,8 @@
 #!/bin/bash
 # Снять с коллектора выжимку для калибровки веса контры (pipeline/calibrate.py).
 #
-# Калибровке нужны агрегаты (base_wr, matchup, botlane_matchup) за два патча и
+# Калибровке нужны агрегаты (base_wr, matchup, botlane_matchup, synergy — она
+# с 07.12.2026, для --synergy) за два патча и
 # драфты последнего — ОДНИМ снимком: она вычитает каждый матч из агрегатов, и
 # драфт, которого в агрегатах ещё нет, вычитался бы из чужих игр. Поэтому всё
 # копируется одной транзакцией чтения (база в WAL — сбор при этом не стоит).
@@ -10,7 +11,7 @@
 #   bash ops/pull-calib.sh                    изумруд, последние два патча
 #   bash ops/pull-calib.sh gold 16.20 16.21   эло и патчи (прошлый, текущий)
 #
-# Кладёт ./calib-slice.db (*.db в .gitignore), ~300 МБ на изумруде, и больше
+# Кладёт ./calib-slice.db (*.db в .gitignore), ~400 МБ на изумруде с синергией, и больше
 # ничего не делает. Дальше: python pipeline/calibrate.py --db calib-slice.db
 set -euo pipefail
 
@@ -41,11 +42,11 @@ if os.path.exists(OUT): os.remove(OUT)
 src = sqlite3.connect('file:/app/data/data.db?mode=ro', uri=True, isolation_level=None)
 src.execute('ATTACH DATABASE ? AS out', (OUT,))
 src.execute('BEGIN')   # один снимок: агрегаты и драфты из одних и тех же матчей
-for t in ('base_wr', 'matchup', 'botlane_matchup'):
+for t in ('base_wr', 'matchup', 'botlane_matchup', 'synergy'):
     src.execute('CREATE TABLE out.%s AS SELECT * FROM main.%s WHERE tier_bucket=? AND patch IN (?, ?)'
                 % (t, t), (TIER, PREV, CUR))
 src.execute('CREATE TABLE out.drafts AS SELECT * FROM main.drafts WHERE tier_bucket=? AND patch=?', (TIER, CUR))
-for t in ('base_wr', 'matchup', 'botlane_matchup', 'drafts'):
+for t in ('base_wr', 'matchup', 'botlane_matchup', 'synergy', 'drafts'):
     n = src.execute('SELECT COUNT(*) FROM out.%s' % t).fetchone()[0]
     print('  %-16s %s' % (t, f'{n:,}'.replace(',', ' ')), flush=True)
 src.execute('COMMIT')

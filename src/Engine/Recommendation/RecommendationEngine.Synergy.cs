@@ -57,6 +57,32 @@ public sealed partial class RecommendationEngine
         return delta;
     }
 
+    /// <summary>
+    /// Синергия в очки счёта: каждая пара своим весом пары ролей
+    /// (<see cref="SynWeight"/>, замер по исходам 07.12.2026: напарник по
+    /// линии весит вчетверо больше прочих), напарник по дуо — с надбавкой
+    /// (DUO_MATE_MULT по доверию к связке, как в пуле). Пул
+    /// (<see cref="SynergyPool"/>) — для показа на карточке.
+    ///
+    /// Дельта пары здесь чистая — минус базы ОБОИХ, как в замере
+    /// (calibrate.py, synergy_features): веса пар мерились на ней. Показанная
+    /// синергия отнимает только базу кандидата, и сила союзника в ней —
+    /// прибавка всем кандидатам, но разная: ужатая по совместным играм,
+    /// у редких меньше. В счёт она не идёт.
+    /// </summary>
+    private double SynergyPoints(IReadOnlyList<(int Id, string Role, double G, double W)> raw,
+                                 string myRole, double rawBase, int mateId, double mateConf)
+    {
+        double pts = 0;
+        foreach (var x in raw)
+        {
+            var d = PairSynergyDelta(x.G, x.W, rawBase + BaseOf(x.Id, x.Role));
+            if (mateId != 0 && x.Id == mateId) d *= 1.0 + (DUO_MATE_MULT - 1.0) * mateConf;
+            pts += SynWeight(myRole, x.Role) * d;
+        }
+        return pts;
+    }
+
     /// Чистая дельта одной пары, сглаженная по её объёму.
     private static double PairSynergyDelta(double g, double w, double rawBase) =>
         g > 0 ? (Delta(g, w, K_PAIR) - rawBase) * (g / (g + MATCHUP_CONF)) : 0.0;

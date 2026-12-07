@@ -61,11 +61,22 @@
 Доверие пары перемеряется флагом --pair-conf: печатается логарифм
 правдоподобия исходов, у какого доверия он выше — то и брать.
 
+Синергия по парам ролей (с 07.12.2026, флаг --synergy; письмо игрока:
+«напарник по линии должен весить в синергии больше прочих»). Признак пары
+ролей внутри команды (10 пар) — то, что движок показывает по паре
+(PairSynergyDelta): совместный винрейт минус база, усаженный на SYN_CONF игр;
+у пары два чемпиона — минус обе базы (чистая синергия; в движке база союзника
+у всех кандидатов одна и места не двигает). Сам матч вычтен.
+Разность команд. Коэффициент / 0,04 — настоящих пп победы на показанный
+пункт синергии этой пары; сравнивать пары между собой. Нужна таблица synergy
+в выжимке (ops/pull-calib.sh снимает её с 07.12.2026).
+
 Запуск:
   bash ops/pull-calib.sh                    # → calib-slice.db
   Counterplay.exe --style-features calib-slice.db   # необязательно: стиль
   python pipeline/calibrate.py --db calib-slice.db
   python pipeline/calibrate.py --db calib-slice.db --lane   # + слабая сторона
+  python pipeline/calibrate.py --db calib-slice.db --synergy   # + синергия по парам ролей
 
 Чистый Python, без numpy: 600 тыс. драфтов — минуты три-четыре.
 Константы сглаживания повторяют движок — при правке там сверить здесь.
@@ -80,9 +91,11 @@ from array import array
 K, K_PAIR, PAIR_CONF = 50.0, 20.0, 1000.0   # PAIR_CONF — доверие пары g/(g+1000), подобрано по исходам 05.11.2026
 TIER_SHRINK = 2000.0           # TierPower: усадка к 50% на 2000 игр текущего патча
 PREV_WEIGHT = 0.6              # вес прошлого патча в агрегатах (PW движка)
+SYN_CONF = 50.0                # синергия одной пары: доверие g/(g+50) (MATCHUP_CONF движка)
 ROLES = ['top', 'jungle', 'mid', 'adc', 'support']
 PAIRS = [(a, b) for i, a in enumerate(ROLES) for b in ROLES[i:]]
 ROLE_RU = {'top': 'топ', 'jungle': 'лес', 'mid': 'мид', 'adc': 'АДК', 'support': 'саппорт'}
+TEAM_PAIRS = [(a, b) for i, a in enumerate(ROLES) for b in ROLES[i + 1:]]   # пары ролей в команде
 LANE_ROLES = ['top', 'mid', 'adc']   # бот-линия — по стрелку: флаг саппорта про ту же линию
 LANE_K = 100.0                        # пара линии усаживается к линии чемпиона на столько игр
 LANE_MIN_GAMES = 20000                # меньше игр с исходом линии в агрегатах — не мерю
@@ -176,6 +189,41 @@ def lane_features(A, B, la, lane):
 
     a, b = side(100, A, B), side(200, B, A)
     return [x - y for x, y in zip(a, b)]
+
+
+def synergy_lookup(con, tier, cur, prev):
+    """Совместные игры и победы пары союзников (cur×1 + prev×PREV_WEIGHT).
+    Строка пары в таблице есть в обе стороны с одними числами — в словарь
+    идёт одна, ключ — пара в порядке ролей TEAM_PAIRS."""
+    order = {r: i for i, r in enumerate(ROLES)}
+    pw = f"CASE patch WHEN '{cur}' THEN 1.0 WHEN '{prev}' THEN {PREV_WEIGHT} ELSE 0 END"
+    d = {}
+    for c, r, a, ar, g, w in con.execute(
+            f"SELECT champion_id, role, ally_id, ally_role, SUM(games*{pw}), SUM(wins*{pw}) FROM synergy "
+            f"WHERE tier_bucket=? AND patch IN (?, ?) GROUP BY 1,2,3,4", (tier, cur, prev)):
+        if r in order and ar in order and order[r] < order[ar]:
+            d[(c, r, a, ar)] = (g, w)
+    return lambda c, r, a, ar: d.get((c, r, a, ar), (0, 0))
+
+
+def synergy_features(A, B, wa, base, syn):
+    """Синергия пар ролей: команда A минус команда B, сам матч вычтен."""
+    def raw_base(c, r, won):
+        g, w = base.get((c, r), (0, 0))
+        return delta(g - 1, w - won, K)
+
+    def s(T, a, b, won):
+        g, w = syn(T[a], a, T[b], b)
+        if g <= 1:
+            return 0.0
+        g -= 1; w -= won
+        # Чистая синергия: совместный винрейт минус обе базы. Движок вычитает
+        # только базу кандидата (PairSynergyDelta), но база союзника у всех
+        # кандидатов одна — место в списке она не двигает.
+        both = raw_base(T[a], a, won) + raw_base(T[b], b, won)
+        return (delta(g, w, K_PAIR) - both) * (g / (g + SYN_CONF))
+
+    return [s(A, a, b, wa) - s(B, a, b, 1 - wa) for a, b in TEAM_PAIRS]
 
 
 def features(A, B, wa, base, power, pair):
@@ -282,6 +330,8 @@ def main():
                     help='доверие пары g/(g+N) — для перемера (у движка PAIR_CONF)')
     ap.add_argument('--lane', action='store_true',
                     help='слабая сторона: только драфты с исходом линии (собраны с 14.11.2026)')
+    ap.add_argument('--synergy', action='store_true',
+                    help='синергия по парам ролей (нужна таблица synergy в выжимке)')
     args = ap.parse_args()
     PAIR_CONF = args.pair_conf
 
@@ -318,7 +368,16 @@ def main():
             else "исхода линии в выжимке нет или мало — не мерю"))
         if not lane:
             return
-    d = 1 + 1 + len(PAIRS) + (2 if style else 0) + len(gcols) + (4 if lane else 0)
+    syn = None
+    if args.synergy:
+        try:
+            con.execute("SELECT 1 FROM synergy LIMIT 1")
+            syn = synergy_lookup(con, args.tier, cur, prev)
+            print("синергия: по 10 парам ролей")
+        except sqlite3.OperationalError:
+            print("синергия: таблицы synergy в выжимке нет — сними её заново ops/pull-calib.sh")
+            return
+    d = 1 + 1 + len(PAIRS) + (2 if style else 0) + len(gcols) + (4 if lane else 0) + (len(TEAM_PAIRS) if syn else 0)
     weak = [0, 0]   # драфтов, где у команд разное «нет слабой стороны» / всего с линией
     X = array('d'); y = array('d')
     for i, (mid, win, slots) in enumerate(con.execute(
@@ -344,6 +403,8 @@ def main():
             X.extend(lf)
             weak[0] += lf[3] != 0
             weak[1] += 1
+        if syn:
+            X.extend(synergy_features(t[100], t[200], wa, base, syn))
         y.append(wa)
         if i % 100000 == 0:
             print(f"  драфтов разобрано: {i}", flush=True)
@@ -385,6 +446,24 @@ def main():
             print(f"  {ROLE_RU[r]:8} {b[l0 + i] / 0.04:6.3f} ± {se[l0 + i] / 0.04:.3f}")
         print(f"нет слабой стороны (топ и бот хрупки): {b[l0 + 3] / 0.04:6.2f} ± {se[l0 + 3] / 0.04:.2f} пп победы"
               f"   (у команд по-разному в {weak[0]} из {weak[1]} драфтов)")
+
+    if syn:
+        s0 = 2 + len(PAIRS) + (2 if style else 0) + len(gcols) + (4 if lane else 0)
+        print()
+        print("синергия пары ролей (настоящих пп победы на показанный пункт синергии пары):")
+        rows = []
+        for i, (a, bb) in enumerate(TEAM_PAIRS):
+            v, e = b[s0 + i] / 0.04, se[s0 + i] / 0.04
+            rows.append((a, bb, v, e))
+            mark = "   ← напарник по линии" if (a, bb) == ('adc', 'support') else ""
+            print(f"  {ROLE_RU[a] + ' + ' + ROLE_RU[bb]:18} {v:5.2f} ± {e:.2f}{mark}")
+        rest = [(v, e) for a, bb, v, e in rows if (a, bb) != ('adc', 'support')]
+        wsum = sum(1 / e ** 2 for v, e in rest)
+        mean = sum(v / e ** 2 for v, e in rest) / wsum
+        lv, le = next((v, e) for a, bb, v, e in rows if (a, bb) == ('adc', 'support'))
+        diff, dse = lv - mean, math.sqrt(le ** 2 + 1 / wsum)
+        print(f"  прочие 9 пар вместе (по точности) {mean:5.2f} ± {math.sqrt(1 / wsum):.2f}; "
+              f"АДК + саппорт минус прочие: {diff:+.2f} ± {dse:.2f} ({abs(diff) / dse:.1f} погрешности)")
 
     lanes = [trust[(r, r)] for r in ROLES]
     # Сохраняется цена настоящего пункта, а не средний вес: вес — на показанный
