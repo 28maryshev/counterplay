@@ -173,8 +173,38 @@ internal static class Program
         // Тег на карточке: три иконки ключевых предметов, в подсказке — вся
         // сборка с названиями и кейстоун.
         var ds = Draft(normal: true);
+        w.HideRunes();
         w.UpdateRecommendations(engine.Recommend(ds, 8), ds, engine);
         Pump();
+        // Полоса внизу — тролль-пики роли, а не обычный тир (владелец, 09.12:
+        // «оставить только тролль-пики в этом режиме»).
+        var strip = (((ItemsControl)w.FindName("RolePoolList")).ItemsSource as IEnumerable<TierCell>)?.ToList() ?? [];
+        var stripTitle = ((TextBlock)w.FindName("RolePoolTitle")).Text;
+        Check("полоса внизу — только тролль-пики роли, заголовок «Тролль-пики на роль…»",
+              strip.Count == SupportPool.Length && strip.All(c => SupportPool.Contains(c.ChampionId))
+              && stripTitle.StartsWith("Тролль-пики"),
+              $"{stripTitle}: {string.Join(", ", strip.Select(c => DataDragon.Name(c.ChampionId)))}");
+        // Пул игрока: в тролль-режиме его карточек нет, в обычном — есть
+        // (сравнение: без него проверка ничего бы не доказывала).
+        var pools = PoolStore.Current();
+        var pool = new ChampPool { Name = "Тест", ByRole = new() { ["support"] = [Lulu, 267] } };   // Лулу, Нами
+        pools.Pools.Add(pool);
+        PoolStore.Persist();
+        PoolStore.SetActive(PoolKind.Pool, pool.Id);
+        w.UpdateRecommendations(engine.Recommend(ds, 8), ds, engine);
+        Pump();
+        bool PoolCards() => ((ItemsControl)w.FindName("FullRecList")).Items.OfType<FullRecCard>().Any(c => c.FromPool);
+        var trollPool = PoolCards();
+        AppSettings.Current.DraftTroll = false;
+        w.UpdateRecommendations(engine.Recommend(ds, 8), ds, engine);
+        Pump();
+        var plainPool = PoolCards();
+        AppSettings.Current.DraftTroll = true;
+        w.UpdateRecommendations(engine.Recommend(ds, 8), ds, engine);
+        Pump();
+        Check("карточек «Твой пул» в тролль-режиме нет, в обычном — есть", !trollPool && plainPool,
+              $"тролль {trollPool}, обычный {plainPool}");
+
         var tags = ((ItemsControl)w.FindName("FullRecList")).Items.OfType<FullRecCard>()
             .SelectMany(c => c.Tags).Where(t => t.Kind == "troll").ToList();
         var withBuild = tags.FirstOrDefault(t => t.BuildItems.Count > 0);

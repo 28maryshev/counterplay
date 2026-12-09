@@ -1108,6 +1108,14 @@
     "buildHead": "Build in purchase order",
     "keystone": "Keystone",
     "tipFoot": "Runes and build go to the panel after you lock in",
-    "tipMeme": "A well-known troll build that players go for on purpose, for fun"
+    "tipMeme": "A well-known troll build that players go for on purpose, for fun",
+    "poolTitle": "Troll picks for {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crit",
+      "tank": "Tank",
+      "ench": "Healer"
+    }
   }
 }

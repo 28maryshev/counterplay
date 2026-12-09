@@ -19,7 +19,9 @@ TrollExport — выгрузка тролл-пиков (pipeline/export_troll.py
      предметами выбрасываются;
   6. сборка сообщества (COMMUNITY) собирается из наших игр даже из
      уникальных наборов, становится главной у пика, прежняя — второй
-     строкой; связки нет в наших матчах — ничего не выдумываем.
+     строкой; связки нет в наших матчах — ничего не выдумываем;
+  7. не собралась по нашим играм — сборка из гайда (SCRIPTED) без убранных
+     предметов, кейстоун гайда первым; меньше трёх живых предметов — пика нет.
 
 Своя маленькая база-выжимка во временной папке (таблицы как у
 export_snapshot). Сеть не нужна. Рабочих баз не трогает.
@@ -207,6 +209,21 @@ check(sum(ccls.get(i) == 'tank' for i in b[0]['items']) >= 3 and len(b) == 2 and
 et.COMMUNITY = [(RAKAN, 'top', 'tank', 3)]
 check(et.apply_community(work, [P], ccls, [], lambda c, r: own) == [],
       'связки нет в наших матчах — известную сборку не выдумываем')
+
+print('7. сборка из гайда (SCRIPTED)')
+# По нашим играм крит-Рэйкана на миде не собрать (их нет) — берётся сборка из
+# гайда; предмета, которого больше нет в игре (9999), в ней не остаётся.
+et.COMMUNITY = [(RAKAN, 'mid', 'mk', 2)]
+et.SCRIPTED = {(RAKAN, 'mid'): ('mk', [3031, 3006, 9999, 3046, 3036], ELECTRO)}
+picks = et.apply_community(work, [P], ccls, [], lambda c, r: own, alive={3031, 3006, 3046, 3036})
+g = picks[0] if picks else {}
+check(g.get('meme') and g.get('cls') == 'mk' and g['stats']['builds'][0]['items'] == [3031, 3006, 3046, 3036],
+      f'сборка из гайда без убранного предмета: {g and g["stats"]["builds"][0]["items"]}')
+check(g and g['stats']['keystones'][0]['id'] == ELECTRO and g['stats']['builds'][0].get('guide'),
+      'кейстоун гайда первым, сборка помечена «из гайда»')
+et.SCRIPTED = {(RAKAN, 'mid'): ('mk', [3031, 9999, 9998], ELECTRO)}
+check(et.apply_community(work, [P], ccls, [], lambda c, r: own, alive={3031}) == [],
+      'меньше трёх живых предметов — пика нет')
 
 print('5. все патчи и убранные предметы')
 check(et.all_patches(work) == [P], f'патчи выгрузки — все содержательные: {et.all_patches(work)}')

@@ -485,6 +485,34 @@ COMMUNITY = [
     (45, 'mid', 'tank', 1),                   # Вейгар: 573 игр сборки, 0.3% сборок чемпиона на роли
 ]
 COMMUNITY_MIN_GAMES = 20   # игр со сборкой этого класса у нас: меньше — не из чего собрать
+
+# Сборки прямо из гайда — для известных тролль-сборок, которые по нашим играм
+# не собираются: их 35–44 игры разные по предметам, и общего ядра нет. Владелец
+# (09.12): «подставь сборку из гайда». Предметы — как в гайде (в порядке
+# покупки, ботинки вторыми), убранные из игры выбрасываются; руны и спеллы —
+# наши для этой связки, кейстоун гайда — первым, если он у нас встречается.
+# (чемпион, роль) → (класс, предметы, кейстоун).
+SCRIPTED = {
+    (11, 'jungle'): ('ap', [3087, 3124, 3006, 3115, 4633, 3100], 8008),    # AP Мастер Йи: Статикк, Гинсу, Нашор
+    (120, 'jungle'): ('ap', [3118, 3152, 3020, 4646, 4645, 3100], 8112),   # AP Гекарим: Пагубность, Ремень, Шторм
+    (202, 'adc'): ('ap', [6655, 4645, 3020, 3089, 3157, 3100], 8229),      # AP Джин: Люден, Сумрачное пламя, Шляпа
+}
+
+
+def scripted_stats(stats: dict, items: list[int], keystone: int, rows, strata: dict) -> dict:
+    """Файл связки со сборкой из гайда (SCRIPTED): игры под ней — наших сборок
+    того же класса у этого чемпиона на роли; винрейт — как у прочих сборок:
+    чемпиона плюс разница с играми той же длины, ужатая по объёму (сырой
+    винрейт поздних сборок завышен: у AP-Йи 73,7% на 38 играх)."""
+    games = sum(x[1] for x in rows)
+    exp = sum(x[1] * strata.get(len(x[0]), 50.0) for x in rows) / games if games else 50.0
+    delta = (wr(games, sum(x[2] for x in rows)) - exp) * (games / (games + 800.0)) if games else 0.0
+    stats = dict(stats)
+    stats['builds'] = [{'items': items, 'core': sorted(items[:3]), 'games': games,
+                        'wr': round(stats['wr'] + delta, 1), 'delta': round(delta, 1), 'guide': True}]
+    ks = stats.get('keystones') or []
+    stats['keystones'] = sorted(ks, key=lambda k: k['id'] != keystone)
+    return slim(stats)
 # Ядро известной сборки растёт предмет за предметом, пока вместе их купили
 # хотя бы в стольких играх (export_runes.grow_core, обычно MIN_BUILD = 25):
 # у AP-Йи в лесу 38 игр, и при 10 ядро из трёх предметов не набиралось.
@@ -492,7 +520,8 @@ COMMUNITY_CORE_GAMES = 5
 MEME_NOVEL = 0.6           # известной сборке необычность не ниже: её и ищут в тролль-режиме
 
 
-def apply_community(con, ps: list[str], cls: dict[int, str], picks: list[dict], stats_of) -> list[dict]:
+def apply_community(con, ps: list[str], cls: dict[int, str], picks: list[dict], stats_of,
+                    alive: set[int] | None = None) -> list[dict]:
     """Сборки сообщества (COMMUNITY) — в тролль-список. Связка уже тролль —
     известная сборка становится главной (если класс другой), прежняя —
     второй строкой (alt); связки нет — новый тролль: своя роль чемпиона —
@@ -517,10 +546,18 @@ def apply_community(con, ps: list[str], cls: dict[int, str], picks: list[dict], 
         crows = by_cls.get(k, [])
         cg = sum(x[1] for x in crows)
         stats = stats_of(c, r)
-        if cg < COMMUNITY_MIN_GAMES or not stats:
+        if not stats:
             continue
-        with relaxed(MIN_BUILD=COMMUNITY_CORE_GAMES):
-            built = with_class_build(stats, crows, strata, k, cls)
+        built = None
+        if cg >= COMMUNITY_MIN_GAMES:
+            with relaxed(MIN_BUILD=COMMUNITY_CORE_GAMES):
+                built = with_class_build(stats, crows, strata, k, cls)
+        # Не собралась по нашим играм — сборка из гайда, если она есть.
+        if not built and (c, r) in SCRIPTED and SCRIPTED[(c, r)][0] == k:
+            _, ids, ks = SCRIPTED[(c, r)]
+            ids = [i for i in ids if alive is None or i in alive]
+            if len(ids) >= BUILD_MIN_ITEMS:
+                built = scripted_stats(stats, ids, ks, crows, strata)
         if not built:
             continue
         p = by_key.get((c, r))
@@ -706,7 +743,7 @@ def export(con, ps: list[str], items: dict | None = None) -> dict:
     seen = {(p['c'], p['r']) for p in roles}
     picks = roles + [p for p in builds if (p['c'], p['r']) not in seen]
     if cls:
-        picks = apply_community(con, ps, cls, picks, stats_of)
+        picks = apply_community(con, ps, cls, picks, stats_of, alive={int(i) for i in items})
         describe(con, ps, cls, picks, stats_of)
         # Тролль без сборки неинтересен: показывать на карточке нечего, и в
         # панели после пика пусто (13 из 441 на 16.22–16.23).

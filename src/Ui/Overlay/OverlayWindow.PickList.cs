@@ -96,7 +96,9 @@ public partial class OverlayWindow
         // вижу всегда) и ARAM (там советы не из подбора по роли).
         var myNow = draft?.MyTeam.FirstOrDefault(p => p.IsLocalPlayer)?.EffectiveChampionId ?? 0;
         bool Dislikable(int id) => draft is { IsAram: false } && id != myNow;
-        if (draft != null && _engine != null)
+        // Тролль-режим (TrollPicks) — карточек пула нет: в нём только тролль-пики,
+        // а пул — обычные чемпионы игрока (владелец, 09.12).
+        if (draft != null && _engine != null && !TrollPicks.Active(draft))
         {
             var myRoleDb = RecommendationEngine.LcuToDbRole(draft.MyPosition);
             if (!string.IsNullOrEmpty(myRoleDb))

@@ -61,6 +61,35 @@ public partial class OverlayWindow
     /// полосу надо пересобрать, иначе пометки останутся от прежнего.
     private HashSet<int> _rolePoolMine = [];
 
+    /// Полоса собрана в тролль-режиме (TrollPicks): сменился режим — пересобрать.
+    private bool _rolePoolTroll;
+
+    /// <summary>
+    /// Полоса в тролль-режиме — тролль-пики роли, а не обычный тир (владелец,
+    /// 09.12: «оставить только тролль-пики в этом режиме»): самые необычные
+    /// сборки первыми, под иконкой — класс сборки, в подсказке — то же, что у
+    /// тега на карточке.
+    /// </summary>
+    private List<TierCell> TrollPoolCells(string role, HashSet<int> mine) =>
+        [.. TrollPicks.ForRole(role)
+            .OrderByDescending(t => t.Novel).ThenByDescending(t => t.Rare)
+            .Select(t =>
+            {
+                var tag = RecommendationEngine.TrollTag(t);
+                var cls = t.BuildClass ?? t.Class;
+                return new TierCell
+                {
+                    ChampionId = t.ChampionId,
+                    Icon = IconCache.Get(t.ChampionId),
+                    WrText = cls is null ? "" : Loc.T($"troll.short.{cls}"),
+                    WrBrush = "#B88CFF",
+                    ShowGrade = false,
+                    Tip = $"{DataDragon.Name(t.ChampionId)} · {tag.Text}\n{tag.Tip}",
+                    NotOwned = _ownedChamps.Count > 0 && !_ownedChamps.Contains(t.ChampionId),
+                    InPool = mine.Contains(t.ChampionId),
+                };
+            })];
+
     private void RenderRolePool(DraftState? draft)
     {
         if (_engine is null || draft is null) { RolePoolBar.Visibility = Visibility.Collapsed; return; }
@@ -71,10 +100,13 @@ public partial class OverlayWindow
         // Моя половина активного пула. Для дуо это Mine, для личного — он сам.
         var mine = new HashSet<int>(PoolStore.ActiveForRole(role).Mine);
 
-        if (role != _rolePoolRole || _rolePoolCells is null || !mine.SetEquals(_rolePoolMine))
+        var troll = TrollPicks.Active(draft);
+        if (role != _rolePoolRole || _rolePoolCells is null || !mine.SetEquals(_rolePoolMine)
+            || troll != _rolePoolTroll)
         {
             _rolePoolRole = role;
             _rolePoolMine = mine;
+            _rolePoolTroll = troll;
             // perRole с запасом: нужен весь пул роли, а не топ-15 как в тир-листе.
             _rolePoolCells = _engine.TierList(perRole: 200)
                 .Where(t => t.Role == role)
@@ -95,8 +127,10 @@ public partial class OverlayWindow
                 // на своих местах, бирюзовым кольцом. С 28.09 до 20.10 пул
                 // стоял впереди, и владелец видел полосу «не по убыванию».
                 .ToList();
+            if (troll) _rolePoolCells = TrollPoolCells(role, mine);
             RolePoolList.ItemsSource = _rolePoolCells;
-            RolePoolTitle.Text = Loc.T("rolePool.title", RoleNameDb(role));
+            RolePoolTitle.Text = troll ? Loc.T("troll.poolTitle", RoleNameDb(role))
+                                       : Loc.T("rolePool.title", RoleNameDb(role));
         }
 
         // Занятые: баны обеих команд и уже взятые чемпионы — крестом, как в тир-листе.
