@@ -521,10 +521,11 @@ def export(con, ps: list[str], items: dict | None = None) -> dict:
 
 
 # ── Запуск из export_runes ─────────────────────────────────────────────────
-# Окно — все содержательные патчи рабочей базы (владелец, 09.12: «лучше из
-# всех матчей, тролль-сборки — это не про силу в патче»). Уборка на коллекторе
-# держит KEEP_PATCHES = 4 патча (prune_db), так что «все» — это они. Выжимка
-# четырёх патчей — минуты чтения диска рядом со сбором, поэтому файл
+# Окно — все патчи, что есть (владелец, 09.12: «лучше из всех матчей,
+# тролль-сборки — это не про силу в патче»): содержательные патчи рабочей
+# базы и сводки старых из архива рядом с ней (archive/troll-<патч>.db — их
+# пишет уборка prune_db перед удалением патча из базы; «копи больше данных»).
+# Выжимка рабочей базы — минуты чтения диска рядом со сбором, поэтому файл
 # пересчитывается не чаще раза в TROLL_MAX_AGE_H часов или когда сменился
 # набор патчей; между ними export_runes кладёт прежний из кэша.
 TROLL_TABLES = {'base_wr', 'keystone_wr', 'rune_page', 'item_build', 'spell_wr'}
@@ -543,17 +544,42 @@ def all_patches(con) -> list[str]:
     return sorted(good, key=lambda s: tuple(int(x) for x in s.split('.')))
 
 
+def archived_patches(db: str) -> dict[str, Path]:
+    """Сводки тролль-пиков в архиве рядом с базой: патч → файл."""
+    arc = Path(db).with_name('archive')
+    if not arc.exists():
+        return {}
+    return {f.stem[len('troll-'):]: f for f in arc.glob('troll-*.db')}
+
+
+def merge_archive(con, files: dict[str, Path], log=print):
+    """Строки сводок архива — в выжимку (те же таблицы и колонки)."""
+    for p, f in sorted(files.items(), key=lambda x: tuple(int(v) for v in x[0].split('.'))):
+        con.execute('ATTACH DATABASE ? AS arc', (f'file:{f}?mode=ro',))
+        try:
+            for t in TROLL_TABLES:
+                con.execute(f'INSERT INTO main.{t} SELECT * FROM arc.{t}')
+            con.commit()
+        finally:
+            con.execute('DETACH DATABASE arc')
+        log(f'  из архива: {p}')
+
+
 def run(db: str, out_v1: Path, cache_dir: Path | None = None, log=print) -> dict | None:
-    """troll.json в out_v1 по всем патчам рабочей базы db. cache_dir —
-    прежний файл: свежий (TROLL_MAX_AGE_H) и тех же патчей — берётся он, без
-    выжимки. None — патчей нет."""
+    """troll.json в out_v1 по всем патчам: рабочей базы db и архива рядом с
+    ней. cache_dir — прежний файл: свежий (TROLL_MAX_AGE_H) и тех же патчей —
+    берётся он, без выжимки. None — патчей нет."""
     import sqlite3
     import tempfile
     import time
     from export_snapshot import snapshot
     src = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
-    ps = all_patches(src)
+    current = all_patches(src)
     src.close()
+    if not current:
+        return None
+    archive = {p: f for p, f in archived_patches(db).items() if p not in current}
+    ps = sorted(current + list(archive), key=lambda s: tuple(int(x) for x in s.split('.')))
     if not ps:
         return None
     out = out_v1 / 'troll.json'
@@ -567,8 +593,9 @@ def run(db: str, out_v1: Path, cache_dir: Path | None = None, log=print) -> dict
             return data
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix='cp-troll-') as tmp:
-        con = snapshot(db, ps, Path(tmp) / 'snap.db', log=log, only=TROLL_TABLES)
+        con = snapshot(db, current, Path(tmp) / 'snap.db', log=log, only=TROLL_TABLES)
         try:
+            merge_archive(con, archive, log)
             items = load_items()
             drop_removed_items(con, items, log)
             data = export(con, ps, items)

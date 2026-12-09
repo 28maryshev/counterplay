@@ -4,7 +4,9 @@ prune_db.py — гигиена серверной базы. Держим тол�
 понадобиться, чтобы база не росла бесконечно.
 
 Что чистим:
-  • таблицы с колонкой patch → последние KEEP_PATCHES патчей;
+  • таблицы с колонкой patch → последние KEEP_PATCHES патчей; старый патч —
+    только когда он уже в архиве archive/ рядом с базой (archive_patch), а
+    архив держится в пороге по объёму и свободному диску (enforce_archive_quota);
   • drafts (тяжёлая, только для калибровки) → последние DRAFT_PATCHES патчей;
   • seen_players → недавние: сбор смотрит окно в 3 дня, остальное мёртвый груз;
   • processed_matches → защита от повторного счёта матча. Сбор берёт матчи не
@@ -55,6 +57,129 @@ BUDGET_S = 1800       # дольше получаса не работаем: о�
 # Сколько ждать, пока базу перестанут читать, чтобы свернуть журнал после сжатия.
 # Ночной бэкап целиком идёт около 14 минут; демон даёт уборке час на всё.
 WAL_WAIT_S = int(os.environ.get('PRUNE_WAL_WAIT', '1200'))
+
+
+# ── Архив старых патчей ──────────────────────────────────────────────────
+# Владелец (09.12): «храни больше данных, использовать будешь последние в
+# обычном драфте и всё — в тролль-пиках; на будущее пригодится; сделай
+# очистку при пороге, чтобы старые удалялись, а новые пополнялись, как в
+# хранилище сборок на Cloudflare». Рабочая база держит KEEP_PATCHES (сбор,
+# публикация и выгрузки читают её целиком — растить её нельзя), а патч перед
+# удалением уезжает в архив рядом с базой — по файлу на патч, чтобы удалить
+# старый значило удалить файл, без долгого VACUUM:
+#   archive/<патч>.db        — все таблицы с patch как есть, с эло (на будущее);
+#   archive/troll-<патч>.db  — сводка для тролль-пиков (export_troll): пять
+#                              таблиц, сложенных по эло, строки как в выжимке.
+# Из рабочей базы патч уходит, только когда сводка записана, а полный архив
+# записан или пропущен из-за места. Порог (enforce_archive_quota) — как у
+# копий в R2 (ops/backup-collector.sh): объём архива и свободный диск.
+ARCHIVE_DIR = Path(DB).with_name('archive')
+TROLL_ARCHIVE_TABLES = ('base_wr', 'keystone_wr', 'rune_page', 'item_build', 'spell_wr')
+ARCHIVE_LIMIT_MB = int(os.environ.get('ARCHIVE_LIMIT_MB', '12288'))   # весь архив
+ARCHIVE_SOFT_PCT = 90             # выше этой доли — срезаем самые старые
+DISK_MIN_FREE_MB = int(os.environ.get('ARCHIVE_MIN_FREE_MB', '12288'))  # публикации нужно ~1,5 базы
+MIN_TROLL_PATCHES = 6             # сводок тролль-пиков меньше не оставляем никогда
+
+
+def write_archive(con, p: str, path: Path, troll: bool):
+    """Файл архива патча p: через временный и переименование — есть файл,
+    значит он целый. troll — сводка (сумма по эло, ключ как в выжимке), иначе
+    все таблицы с patch как есть (без индексов: читать их — редкость)."""
+    from export_snapshot import SNAPSHOT, SNAPSHOT_INDEX
+    tmp = path.with_suffix('.tmp')
+    tmp.unlink(missing_ok=True)
+    con.execute('ATTACH DATABASE ? AS arc', (str(tmp),))
+    try:
+        if troll:
+            tables = TROLL_ARCHIVE_TABLES
+        else:
+            tables = [t for (t,) in con.execute("SELECT name FROM main.sqlite_master WHERE type='table'")
+                      if t != 'drafts' and 'patch' in [c[1] for c in con.execute(f'PRAGMA main.table_info({t})')]]
+        for t in tables:
+            if troll:
+                cols = ', '.join(SNAPSHOT[t])
+                con.execute(f'CREATE TABLE arc.{t} ({cols}, patch, games, wins)')
+                # NOT INDEXED: проход по таблице подряд, а не вразброс по ключу
+                # (export_snapshot, журнал 2026-11-20).
+                con.execute(f'INSERT INTO arc.{t} SELECT {cols}, patch, SUM(games), SUM(wins) '
+                            f'FROM main.{t} NOT INDEXED WHERE patch = ? GROUP BY {cols}', (p,))
+                con.execute(f'CREATE INDEX arc.ix_{t} ON {t} ({", ".join(SNAPSHOT[t][:SNAPSHOT_INDEX.get(t, 2)])})')
+            else:
+                con.execute(f'CREATE TABLE arc.{t} AS SELECT * FROM main.{t} WHERE 0')
+                con.execute(f'INSERT INTO arc.{t} SELECT * FROM main.{t} NOT INDEXED WHERE patch = ?', (p,))
+            con.commit()
+    finally:
+        con.execute('DETACH DATABASE arc')
+    os.replace(tmp, path)
+
+
+def archive_patch(con, p: str, n_patches: int, deadline) -> bool:
+    """Перенести патч p в архив. True — из рабочей базы его можно удалять:
+    сводка тролль-пиков есть, а полный архив есть или пропущен — на диске
+    нет места (DISK_MIN_FREE_MB после него). False — не успели или ошибка:
+    патч остаётся в базе до следующего прохода."""
+    import shutil
+    ARCHIVE_DIR.mkdir(exist_ok=True)
+    troll, full = ARCHIVE_DIR / f'troll-{p}.db', ARCHIVE_DIR / f'{p}.db'
+    try:
+        if not troll.exists():
+            if time.time() > deadline:
+                return False
+            t0 = time.time()
+            write_archive(con, p, troll, troll=True)
+            print(f'  архив: сводка тролль-пиков {p} — {troll.stat().st_size // 1048576} МБ, '
+                  f'{time.time() - t0:.0f} с', flush=True)
+        if not full.exists():
+            # Полный архив — примерно доля патча в базе; места нет — пропускаем.
+            need_mb = size_mb() / max(1, n_patches) * 1.2
+            free_mb = shutil.disk_usage(ARCHIVE_DIR).free / 1048576
+            if free_mb - need_mb < DISK_MIN_FREE_MB:
+                print(f'  архив: на полный {p} нет места (свободно {free_mb:,.0f} МБ, нужно ~{need_mb:,.0f}) — '
+                      f'остаётся только сводка тролль-пиков', flush=True)
+                return True
+            if time.time() > deadline:
+                return False
+            t0 = time.time()
+            write_archive(con, p, full, troll=False)
+            print(f'  архив: полный {p} — {full.stat().st_size // 1048576} МБ, {time.time() - t0:.0f} с', flush=True)
+        return True
+    except Exception as e:
+        print(f'  архив: {p} не перенесён ({e}) — в этот раз его не чистим', flush=True)
+        for f in (troll, full):
+            f.with_suffix('.tmp').unlink(missing_ok=True)
+        return False
+
+
+def enforce_archive_quota():
+    """Порог архива — как у копий в R2: выше ARCHIVE_SOFT_PCT от
+    ARCHIVE_LIMIT_MB или меньше DISK_MIN_FREE_MB свободного диска — удаляем
+    самые старые файлы: сначала полные архивы (они тяжёлые и «на будущее»),
+    потом сводки тролль-пиков, но последние MIN_TROLL_PATCHES сводок — никогда."""
+    import shutil
+    if not ARCHIVE_DIR.exists():
+        return
+    def files():
+        full = sorted((f for f in ARCHIVE_DIR.glob('*.db') if not f.name.startswith('troll-')),
+                      key=lambda f: pk(f.stem))
+        troll = sorted(ARCHIVE_DIR.glob('troll-*.db'), key=lambda f: pk(f.stem[len('troll-'):]))
+        return full, troll
+    soft = ARCHIVE_LIMIT_MB * ARCHIVE_SOFT_PCT / 100
+    while True:
+        full, troll = files()
+        used = sum(f.stat().st_size for f in full + troll) / 1048576
+        free = shutil.disk_usage(ARCHIVE_DIR).free / 1048576
+        if used <= soft and free >= DISK_MIN_FREE_MB:
+            break
+        if full:
+            victim = full[0]
+        elif len(troll) > MIN_TROLL_PATCHES:
+            victim = troll[0]
+        else:
+            print(f'  архив: {used:,.0f} МБ, свободно {free:,.0f} МБ, а резать больше нечего — '
+                  f'последние {MIN_TROLL_PATCHES} сводок тролль-пиков', flush=True)
+            break
+        victim.unlink()
+        print(f'  архив: тесно ({used:,.0f} МБ, свободно {free:,.0f} МБ) — удалил {victim.name}', flush=True)
 
 
 def pk(p):
@@ -165,6 +290,14 @@ def main():
     keep = patches[:KEEP_PATCHES]
     draft_keep = patches[:DRAFT_PATCHES]
     print(f'патчи: {patches} | держим {keep} | drafts {draft_keep}', flush=True)
+    # Старый патч уходит из базы, только когда он в архиве (archive_patch);
+    # не успели — остаётся до следующего прохода во всех таблицах.
+    drop = [p for p in patches if p not in keep]
+    held = [p for p in drop if not archive_patch(con, p, len(patches), deadline)]
+    if held:
+        print(f'  в архив не успели: {held} — в базе до следующего прохода', flush=True)
+    keep = keep + held
+    enforce_archive_quota()
     if keep:
         for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
             cols = [c[1] for c in con.execute(f'PRAGMA table_info({t})')]
