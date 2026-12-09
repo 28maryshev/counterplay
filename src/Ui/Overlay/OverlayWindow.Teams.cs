@@ -468,11 +468,19 @@ public partial class OverlayWindow
 
             var p        = players[i];
             var champId  = p.ChampionId > 0 ? p.ChampionId : p.PickIntentId;
-            var isLocked = p.ChampionId > 0;
+            // Взят — чемпион есть и ход кончился (то же правило, что
+            // AllyWaver.Locked у подбора). В свой ход клиент присылает
+            // наведённого уже в championId: по одному чемпиону в слоте окно
+            // считало его взятым и гасило подсветку, едва игрок наводил
+            // (владелец, 09.12.2026: «не показывает область выделения когда
+            // наступает их пик, только таймер»). Держит tests/SlotRoles.
+            var inTurn   = activeCells?.Contains(p.CellId) == true;
+            var isLocked = p.ChampionId > 0 && !inTurn;
             var hasChamp = champId > 0;
             var isMe     = p.IsLocalPlayer;
-            // Мигание: ход этого игрока пикать прямо сейчас (и ещё не залочен).
-            var isPicking = !isLocked && activeCells?.Contains(p.CellId) == true;
+            // Подсветка: ход этого игрока пикать прямо сейчас — и пустого, и
+            // наводящего.
+            var isPicking = inTurn;
 
             List<ImageSource> sideIcons = [];
             string sideLabel = "";
@@ -565,11 +573,8 @@ public partial class OverlayWindow
                 PickMirror      = ally ? 1.0 : -1.0,
                 IsFirstPick = p.CellId == firstPickCell,
                 FirstPickLabel = Loc.T("slot.firstPick"),
-                // Отсчёт хода — у каждого, чей ход сейчас. По ActiveCells, а не
-                // по isPicking: в свой ход клиент держит наведённого уже в
-                // championId, и «взят» по нему ещё не значит, что ход кончился.
-                Clock       = turnClock != null && activeCells?.Contains(p.CellId) == true
-                    ? turnClock : PickClock.None,
+                // Отсчёт хода — у каждого, чей ход сейчас, как и подсветка.
+                Clock       = turnClock != null && inTurn ? turnClock : PickClock.None,
             };
         }).ToList();
     }

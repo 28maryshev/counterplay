@@ -20,6 +20,14 @@ namespace Counterplay.Tests;
 /// - у взявших — как раньше; мой пустой слот — «ТЫ ВЫБИРАЕШЬ» (роль там значком);
 /// - вслепую (роль не раскрыта) у пустого союзника подписи нет — не «—»;
 /// - у врага без чемпиона подписи нет: его роль неизвестна.
+///
+/// Подсветка хода (владелец, 09.12.2026: «не показывает область выделения
+/// когда наступает их пик, только таймер»). В свой ход клиент присылает
+/// наведённого уже в <c>championId</c>, а окно считало слот с чемпионом
+/// взятым и гасило подсветку, как только игрок наводил. Меряет: в свой ход
+/// подсвечен и пустой, и наводящий (враг, союзник, я); наводящий в свой ход
+/// полупрозрачный, как наведённый (я — нет); взятый (ход кончился) — без
+/// подсветки и непрозрачный; наведение союзника до хода — без подсветки.
 /// Модель слота проверяется всегда, текст на экране — если есть база.
 /// </summary>
 internal static class Program
@@ -45,6 +53,8 @@ internal static class Program
 
         Console.WriteLine("модель слота:");
         Model();
+        Console.WriteLine("подсветка хода:");
+        TurnGlow();
 
         var db = RecommendationEngine.FindDb();
         if (db is null) Console.WriteLine("базы нет — окно не проверялось");
@@ -59,7 +69,7 @@ internal static class Program
         }
 
         Console.WriteLine();
-        Console.WriteLine(_fails == 0 ? "ИТОГ: роль подписана у каждого союзника, и до пика тоже"
+        Console.WriteLine(_fails == 0 ? "ИТОГ: роль подписана у каждого союзника, и до пика тоже; подсветка хода держится, пока ход не кончился"
                                       : $"ИТОГ: провалено — {_fails}");
         return _fails == 0 ? 0 : 1;
     }
@@ -92,6 +102,39 @@ internal static class Program
         var enemies = Build([new(5, 0, 0, "", false), new(6, 0, 0, "jungle", false)], ally: false);
         Check("у пустых врагов подписи нет", enemies.All(s => s.Role == ""),
               string.Join(", ", enemies.Select(s => $"«{s.Role}»")));
+    }
+
+    // ── Подсветка хода ─────────────────────────────────────────────────────
+
+    private static void TurnGlow()
+    {
+        var build = typeof(OverlayWindow).GetMethod("BuildSlots", BindingFlags.NonPublic | BindingFlags.Static)!;
+        List<ChampSlotCard> Build(IReadOnlyList<DraftPlayer> players, bool ally, int[] active) =>
+            (List<ChampSlotCard>)build.Invoke(null,
+                [players, ally, null, "support", null, active, -1, null, null])!;
+        string Look(ChampSlotCard s) => $"подсветка {s.IsPicking}, прозрачность {s.Opacity:0.##}";
+        const int Anivia = 34, Nautilus = 111, Ahri = 103, Thresh = 412;
+
+        // Враги: 5 — ход, пусто; 6 — ход, навёл Анивию (как присылает клиент:
+        // в championId, ход не завершён); 7 — взял Наутилуса, ход кончился.
+        var foes = Build([new(5, 0, 0, "", false), new(6, Anivia, 0, "", false),
+                          new(7, Nautilus, 0, "", false)], ally: false, active: [5, 6]);
+        Check("враг: ход, пусто — подсвечен", foes[0].IsPicking, Look(foes[0]));
+        Check("враг: ход, навёл — подсвечен и полупрозрачный, как наведённый",
+              foes[1].IsPicking && foes[1].Opacity < 1, Look(foes[1]));
+        Check("враг: взял, ход кончился — без подсветки, непрозрачный",
+              !foes[2].IsPicking && foes[2].Opacity == 1, Look(foes[2]));
+
+        // Союзники: 0 — ход, навёл Ари; 1 — навёл до своего хода (pickIntent);
+        // 2 — я, мой ход, навёл Треша.
+        var mates = Build([new(0, Ahri, 0, "middle", false), new(1, 0, Nautilus, "utility", false),
+                           new(2, Thresh, 0, "support", true)], ally: true, active: [0, 2]);
+        Check("союзник: ход, навёл — подсвечен и полупрозрачный",
+              mates[0].IsPicking && mates[0].Opacity < 1, Look(mates[0]));
+        Check("союзник: навёл до своего хода — без подсветки, полупрозрачный",
+              !mates[1].IsPicking && mates[1].Opacity < 1, Look(mates[1]));
+        Check("я: мой ход, навёл — подсвечен, мой слот непрозрачный",
+              mates[2].IsPicking && mates[2].Opacity == 1, Look(mates[2]));
     }
 
     // ── Окно ───────────────────────────────────────────────────────────────
