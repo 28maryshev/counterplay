@@ -23,7 +23,7 @@ public sealed partial class RecommendationEngine
             .Select(r =>
             {
                 if (TrollPicks.Find(r.ChampionId, myRole) is not { } t) return r;
-                var pts = W_TROLL_RARE * t.Rare;
+                var pts = W_TROLL_RARE * t.Rare + W_TROLL_NOVEL * t.Novel;
                 return r with
                 {
                     Score = r.Score + pts,
@@ -44,26 +44,47 @@ public sealed partial class RecommendationEngine
     public static string RoleWord(string dbRole) => Loc.T($"phrases.roles.{dbRole}");
 
     /// <summary>
-    /// Тег тролл-пика: что в нём необычного (роль или сборка) и цифры — как
-    /// часто так играют и с каким исходом. Value — редкость: самый редкий из
-    /// показанных горит ярче.
+    /// Тег тролл-пика — сама сборка: что это за сборка («Крит-сборка»), три
+    /// ключевых предмета иконками на теге, вся сборка и кейстоун — в подсказке
+    /// (окно, TagVm). Слово «тролль» не нужно: в режиме тролли все (владелец,
+    /// 09.12: «вместо „Тролль саппорт“ сразу описывать билд»). В подсказке —
+    /// чем сборка необычна и как часто так играют. Value — необычность
+    /// сборки вместе с редкостью: самый странный из показанных горит ярче.
     /// </summary>
     public static PickTag TrollTag(TrollPick t)
     {
         var champ = DataDragon.Name(t.ChampionId);
         var role = RoleWord(t.Role);
+        var cls = t.BuildClass ?? t.Class;
+        var text = cls is null ? Loc.T("troll.tagRole", role) : Upper(Loc.T($"troll.cls.{cls}"));
+
+        var tip = new List<string>();
+        // Чем необычна: класс сборки на этой роли у всех и у самого чемпиона.
+        if (cls is not null && t.Build.Count > 0)
+            tip.Add(Loc.T("troll.tipNovel", champ, Loc.T($"troll.cls.{cls}"), role,
+                          t.RoleClassShare.ToString("0.0"), t.ChampClassShare.ToString("0.0")));
         if (t.IsBuild)
+            tip.Add(Loc.T("troll.tipBuild", t.ClassShare.ToString("0.0"), t.Games.ToString("N0")));
+        else
         {
-            var cls = Loc.T($"troll.cls.{t.Class}");
-            return new PickTag("troll", 1, Loc.T("troll.tagBuild", cls),
-                Loc.T("troll.tipBuild", champ, cls, role, t.ClassShare.ToString("0.0"), t.Games.ToString("N0")),
-                t.Rare);
+            // «1 из N» читается проще, чем «0,04% игр роли».
+            var oneIn = t.RoleShare > 0 ? Math.Round(100 / t.RoleShare) : 0;
+            tip.Add(Loc.T("troll.tipRole", champ, role, t.Share.ToString("0.0"), oneIn.ToString("N0"),
+                          t.Winrate.ToString("0.0"), t.Games.ToString("N0")));
         }
-        // «1 из N» читается проще, чем «0,04% игр роли».
-        var oneIn = t.RoleShare > 0 ? Math.Round(100 / t.RoleShare) : 0;
-        return new PickTag("troll", 1, Loc.T("troll.tagRole", role),
-            Loc.T("troll.tipRole", champ, role, t.Share.ToString("0.0"), oneIn.ToString("N0"),
-                  t.Winrate.ToString("0.0"), t.Games.ToString("N0")),
-            t.Rare);
+        return new PickTag("troll", 1, text, string.Join("\n", tip), Math.Max(t.Novel, t.Rare))
+        {
+            Items = t.Build, KeyItems = t.KeyItems, Keystone = t.Keystone,
+        };
+    }
+
+    /// Первая буква заглавной — по языку программы («крит-сборка» → «Крит-сборка»).
+    private static string Upper(string s)
+    {
+        if (s.Length == 0) return s;
+        System.Globalization.CultureInfo culture;
+        try { culture = System.Globalization.CultureInfo.GetCultureInfo(Loc.Current); }
+        catch (System.Globalization.CultureNotFoundException) { culture = System.Globalization.CultureInfo.InvariantCulture; }
+        return char.ToUpper(s[0], culture) + s[1..];
     }
 }

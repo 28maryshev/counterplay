@@ -82,9 +82,25 @@ internal static class Program
         Console.WriteLine($"  тролль:  {Names(Ids(troll))}");
         Check("нормал — советы только из тролл-пиков роли, их шесть",
               troll.Count == 6 && troll.All(r => SupportPool.Contains(r.ChampionId)), Names(Ids(troll)));
-        Check("у каждого первым — тег «Тролль» с ролью словами игрока",
-              troll.All(r => r.Badges?.Tags.FirstOrDefault() is { Kind: "troll", Text: "Тролль: саппорт" }),
+        Check("у каждого первым — тег тролля",
+              troll.All(r => r.Badges?.Tags.FirstOrDefault()?.Kind == "troll"),
               string.Join(", ", troll.Select(r => r.Badges?.Tags.FirstOrDefault()?.Text ?? "—")));
+        // Тег — сама сборка (владелец, 09.12: «вместо „Тролль саппорт“ сразу
+        // описывать билд»): класс словами, три ключевых предмета, вся сборка
+        // и кейстоун. Без сборки в файле — «Тролль: саппорт» словами игрока.
+        var all = engine.Recommend(Draft(normal: true), 8);
+        PickTag? TagOf(int c) => all.FirstOrDefault(r => r.ChampionId == c)?.Badges?.Tags.FirstOrDefault();
+        var kt = TagOf(Kennen);
+        Check("тег — сборка: «Крит-сборка», три предмета на теге, вся сборка и кейстоун",
+              kt is { Text: "Крит-сборка", KeyItems.Count: 3, Items.Count: 6, Keystone: 8229 },
+              kt is null ? "Кеннена нет" : $"{kt.Text}, {kt.KeyItems.Count}/{kt.Items.Count}, {kt.Keystone}");
+        Check("в подсказке — чем сборка необычна", kt?.Tip.Contains("1,9%") == true, kt?.Tip ?? "");
+        Check("без сборки в файле — «Тролль: саппорт»", TagOf(Veigar)?.Text == "Тролль: саппорт",
+              TagOf(Veigar)?.Text ?? "Вейгара нет");
+        double Pts(int c) => all.FirstOrDefault(r => r.ChampionId == c)?.Facts?.Parts?
+            .Where(p => p.Key == "troll").Sum(p => p.Points) ?? double.NaN;
+        Check("необычная сборка — надбавка больше, чем у обычной при той же редкости",
+              Pts(Kennen) > Pts(Teemo) + 1, $"Кеннен {Pts(Kennen):0.0}, Тимо {Pts(Teemo):0.0}");
         var parts = troll.Select(r => r.Facts?.Parts ?? []).ToList();
         Check("в разборе по слагаемым — надбавка за редкость, сумма слагаемых — счёт",
               troll.Zip(parts).All(x => x.Second.Any(p => p.Key == "troll" && p.Points > 0)
@@ -144,6 +160,19 @@ internal static class Program
         Check("заголовок панели — «Тролль: …»", title.StartsWith("Тролль"), title);
         Check("карточки подбора рун нет", RuneAi(w) is null, "");
 
+        // Тег на карточке: три иконки ключевых предметов, в подсказке — вся
+        // сборка с названиями и кейстоун.
+        var ds = Draft(normal: true);
+        w.UpdateRecommendations(engine.Recommend(ds, 8), ds, engine);
+        Pump();
+        var tags = ((ItemsControl)w.FindName("FullRecList")).Items.OfType<FullRecCard>()
+            .SelectMany(c => c.Tags).Where(t => t.Kind == "troll").ToList();
+        var withBuild = tags.FirstOrDefault(t => t.BuildItems.Count > 0);
+        Check("на карточке у тега тролля — три иконки, в подсказке сборка и кейстоун",
+              withBuild is { KeyIcons.Count: 3, BuildItems.Count: 6, Keystone: not null },
+              withBuild is null ? $"тегов тролля {tags.Count}, со сборкой нет"
+                                : $"{withBuild.KeyIcons.Count} / {withBuild.BuildItems.Count}");
+
         // Обычный чемпион — строка подбора на месте (иначе проверка выше ничего
         // не доказывает).
         RunesClient.UseMock = true;
@@ -161,9 +190,17 @@ internal static class Program
     private static string Fixture()
     {
         double[] rare = [0.5, 0.7, 0.67, 0.85, 0.3, 0.2, 0.76, 0.4];
+        // Сборка у всех, кроме Вейгара (файл старый — тег без сборки). У Тимо
+        // и Кеннена одинаковая редкость, но сборка Кеннена необычна (1,0), а
+        // Тимо — нет (0): надбавка за необычность должна их развести.
+        string Build(int c, int i) => c == Veigar ? "" :
+            $",\"build\":[3020,3118,6653,4645,3089,3157],\"key\":[3118,6653,4645],\"ks\":8229," +
+            $"\"bcls\":\"{(c == Kennen ? "mk" : "ap")}\",\"roleCls\":{(c == Kennen ? "1.9" : "44.8")}," +
+            $"\"champCls\":{(c == Kennen ? "1.1" : "98.0")},\"novel\":{(c == Kennen ? "1.0" : "0.0")}";
         var support = string.Join(",", SupportPool.Select((c, i) =>
             $"{{\"c\":{c},\"r\":\"support\",\"kind\":\"role\",\"games\":{1000 + i * 300},\"wr\":46.5," +
-            $"\"share\":2.5,\"roleShare\":0.04,\"rare\":{rare[i].ToString(System.Globalization.CultureInfo.InvariantCulture)}}}"));
+            $"\"share\":2.5,\"roleShare\":0.04,\"rare\":{(c == Kennen ? "0.5" : rare[i].ToString(System.Globalization.CultureInfo.InvariantCulture))}" +
+            Build(c, i) + "}"));
         var stats =
             $"{{\"champion\":{Twitch},\"role\":\"adc\",\"patches\":[\"16.23\"],\"games\":90000,\"wr\":50.2," +
             "\"keystones\":[{\"id\":8128,\"games\":5000,\"wr\":51.0,\"pick\":60.0,\"page\":{\"primary\":8100,\"sub\":8000," +

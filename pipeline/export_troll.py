@@ -247,14 +247,70 @@ def role_picks(con, ps: list[str], available: set[str], own_stats=None) -> list[
     return out
 
 
+def combo_builds(con, c: int, r: str, ps: list[str], cls: dict[int, str]):
+    """Сборки связки, разложенные по классам: (strata — винрейт по длине
+    набора, share — доли классов по предметам, by_cls — класс → строки
+    сборок этого класса (ids, игры, победы), всего игр сборок)."""
+    from export_runes import MIN_BUILD_ROW
+    ph = ','.join('?' * len(ps))
+    raw, strata_g, strata_w, total_g = [], defaultdict(int), defaultdict(int), 0
+    for b, g, w in con.execute(f"""SELECT items, SUM(games), SUM(wins) FROM item_build
+                                   WHERE champion_id=? AND role=? AND patch IN ({ph})
+                                   GROUP BY items""", [c, r, *ps]):
+        ids = [int(x) for x in b.split(',') if x]
+        strata_g[len(ids)] += g
+        strata_w[len(ids)] += w
+        total_g += g
+        if ids and g >= MIN_BUILD_ROW:
+            raw.append((ids, g, w))
+    strata = {n: wr(strata_g[n], strata_w[n]) for n in strata_g}
+    # Доли классов на роли — по предметам всех сборок, взвешенно играми.
+    share, by_cls = defaultdict(float), defaultdict(list)
+    for ids, g, w in raw:
+        cs = [cls[i] for i in ids if cls.get(i) in CLASS_NAMES]
+        for x in cs:
+            share[x] += g / len(cs)
+        k = build_class(ids, cls)
+        if k:
+            by_cls[k].append((ids, g, w))
+    return strata, share, by_cls, total_g
+
+
+def with_class_build(stats: dict, rows, strata: dict, k: str, cls: dict[int, str]) -> dict | None:
+    """Файл связки, где ходовая сборка заменена сборкой класса k — она
+    строится как ходовая у export_runes (ядро, которое покупают вместе,
+    добитое до шести ходовыми предметами ТЕХ ЖЕ сборок, в порядке покупки).
+    Ядро меньше BUILD_MIN_ITEMS — None."""
+    from export_runes import purchase_order, fill_to_six, grow_core, core_games
+    it = defaultdict(int)
+    for ids, rg, _ in rows:
+        for i in ids:
+            it[i] += rg
+    popular = sorted(it, key=lambda i: -it[i])
+    core = grow_core(rows, popular)
+    if len(core) < BUILD_MIN_ITEMS:
+        return None
+    cg, cw, exp = core_games(core, rows, strata)
+    delta = (100.0 * cw / cg - exp) * (cg / (cg + 800.0)) if cg else 0.0
+    stats = dict(stats)
+    stats['builds'] = [{
+        'items': purchase_order(fill_to_six(core, popular), rows, popular),
+        'core': sorted(core),
+        'games': cg,
+        'wr': round(stats['wr'] + delta, 1),
+        'delta': round(delta, 1),
+    }]
+    # Подбору под врагов в программе тролль не нужен, а ходовые предметы
+    # чемпиона утянули бы сборку обратно к обычной: оставляем только
+    # предметы этого класса.
+    stats['items'] = [i for i in stats.get('items', []) if cls.get(i['id']) == k]
+    return slim(stats)
+
+
 def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]:
     """Своя роль, чужой класс сборки (вид build). stats_of(champ, role) —
     файл связки из export_runes.build_champ_role; в нём ходовая сборка
     заменяется необычной."""
-    # Импорт здесь: export_runes импортирует этот модуль, и наоборот на уровне
-    # файла получился бы круг.
-    from export_runes import (purchase_order, fill_to_six, grow_core, core_games,
-                              MIN_BUILD_ROW)
     if not cls:
         return []
     ph = ','.join('?' * len(ps))
@@ -263,25 +319,7 @@ def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]
             GROUP BY champion_id, role HAVING g >= ?""", [*ps, BUILD_MIN_ROLE_GAMES])]
     out = []
     for c, r, _ in big:
-        raw, strata_g, strata_w = [], defaultdict(int), defaultdict(int)
-        for b, g, w in con.execute(f"""SELECT items, SUM(games), SUM(wins) FROM item_build
-                                       WHERE champion_id=? AND role=? AND patch IN ({ph})
-                                       GROUP BY items""", [c, r, *ps]):
-            ids = [int(x) for x in b.split(',') if x]
-            strata_g[len(ids)] += g
-            strata_w[len(ids)] += w
-            if ids and g >= MIN_BUILD_ROW:
-                raw.append((ids, g, w))
-        strata = {n: wr(strata_g[n], strata_w[n]) for n in strata_g}
-        # Доли классов на роли — по предметам всех сборок, взвешенно играми.
-        share, by_cls = defaultdict(float), defaultdict(list)
-        for ids, g, w in raw:
-            cs = [cls[i] for i in ids if cls.get(i) in CLASS_NAMES]
-            for x in cs:
-                share[x] += g / len(cs)
-            k = build_class(ids, cls)
-            if k:
-                by_cls[k].append((ids, g, w))
+        strata, share, by_cls, _ = combo_builds(con, c, r, ps, cls)
         total = sum(share.values())
         if not total:
             continue
@@ -295,36 +333,10 @@ def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]
         if best is None:
             continue
         k, g, rows = best
-        # Сборка этого класса — как ходовая у export_runes: ядро, которое
-        # покупают вместе, добитое до шести ходовыми предметами ТЕХ ЖЕ сборок,
-        # в порядке покупки.
-        it = defaultdict(int)
-        for ids, rg, _ in rows:
-            for i in ids:
-                it[i] += rg
-        popular = sorted(it, key=lambda i: -it[i])
-        core = grow_core(rows, popular)
-        if len(core) < BUILD_MIN_ITEMS:
-            continue
-        cg, cw, exp = core_games(core, rows, strata)
         stats = stats_of(c, r)
+        stats = stats and with_class_build(stats, rows, strata, k, cls)
         if not stats:
             continue
-        champ_wr = stats['wr']
-        delta = (100.0 * cw / cg - exp) * (cg / (cg + 800.0)) if cg else 0.0
-        stats = dict(stats)
-        stats['builds'] = [{
-            'items': purchase_order(fill_to_six(core, popular), rows, popular),
-            'core': sorted(core),
-            'games': cg,
-            'wr': round(champ_wr + delta, 1),
-            'delta': round(delta, 1),
-        }]
-        # Подбору под врагов в программе тролль не нужен, а ходовые предметы
-        # чемпиона утянули бы сборку обратно к обычной: оставляем только
-        # предметы этого класса.
-        stats['items'] = [i for i in stats.get('items', []) if cls.get(i['id']) == k]
-        stats = slim(stats)
         out.append({
             'c': c, 'r': r, 'kind': 'build', 'cls': k,
             'games': g, 'wr': round(wr(g, sum(x[2] for x in rows)), 1),
@@ -335,11 +347,132 @@ def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]
     return out
 
 
+def dominant_class(ids: list[int], cls: dict[int, str]) -> str | None:
+    """Класс, которого в сборке больше всего (у ничьей — тот, чей предмет
+    куплен раньше). Нет ни одного предмета с классом — None."""
+    cs = [cls[i] for i in ids if cls.get(i) in CLASS_NAMES]
+    if not cs:
+        return None
+    return max(dict.fromkeys(cs), key=lambda k: (cs.count(k), -cs.index(k)))
+
+
+def class_shares(con, ps: list[str], cls: dict[int, str]):
+    """Доли классов предметов в сборках — по роли у всех чемпионов и у
+    каждой связки «чемпион + роль»; взвешено играми, каждая сборка делит
+    свой вес поровну между своими классовыми предметами."""
+    ph = ','.join('?' * len(ps))
+    by_role, by_combo = defaultdict(lambda: defaultdict(float)), defaultdict(lambda: defaultdict(float))
+    for c, r, items, g in con.execute(f"""SELECT champion_id, role, items, SUM(games) FROM item_build
+                                          WHERE patch IN ({ph}) GROUP BY champion_id, role, items""", ps):
+        cs = [cls[int(x)] for x in items.split(',') if x and cls.get(int(x)) in CLASS_NAMES]
+        for k in cs:
+            by_role[r][k] += g / len(cs)
+            by_combo[(c, r)][k] += g / len(cs)
+    return by_role, by_combo
+
+
+# Класс, который собирают в такой доле сборок (роли или чемпиона) и чаще, —
+# обычный, необычность 0. Сначала мерили от самого ходового класса, и второй
+# класс роли выходил «необычным»: AD-Каин на миде — 0,73, хотя ассасины на
+# миде — норма (12% сборок роли).
+NOVEL_COMMON = 0.15
+
+# Сборка офф-роли необычнее ходовой (describe): от стольких игр и от такой доли
+# сборок связки, и необычнее ходовой хотя бы на столько. Меньше — это пара
+# случайных партий, а не то, что на роли правда играют.
+ALT_MIN_GAMES = 40
+ALT_MIN_SHARE = 0.05
+ALT_MIN_GAIN = 0.3
+
+
+def unusual(shares: dict, k: str) -> float:
+    """Насколько класс k необычен для этих долей: 0 — его собирают в
+    NOVEL_COMMON сборок и чаще, 1 — не собирают вовсе."""
+    total = sum(shares.values())
+    if not total:
+        return 0.0
+    return max(0.0, 1.0 - shares.get(k, 0.0) / total / NOVEL_COMMON)
+
+
+def describe(con, ps: list[str], cls: dict[int, str], picks: list[dict], stats_of):
+    """Сборка каждого тролля — чтобы программа показала её прямо на карточке
+    (владелец, 09.12: «эти сборки хотелось бы видеть на этапе пиков»), — и
+    насколько она необычна (novel, 0…1).
+
+    Офф-роль сама по себе ещё не делает пик интересным: AP-Диана саппортом —
+    обычный маг-саппорт (владелец: «просто какие-то бурстящие саппорты и
+    всё»). Интересно, когда сборка не та, что роль обычно собирает (AP на
+    стрелке, крит на саппорте), или не та, что собирает сам чемпион на своей
+    роли (крит-ТФ, AP-Ког'Мао). novel — большее из двух; движок программы
+    поднимает необычные (W_TROLL_NOVEL)."""
+    by_role, by_combo = class_shares(con, ps, cls)
+    ph = ','.join('?' * len(ps))
+    main = {}
+    for c, r, g in con.execute(f"""SELECT champion_id, role, SUM(games) FROM base_wr
+                                   WHERE patch IN ({ph}) GROUP BY champion_id, role""", ps):
+        if g > main.get(c, ('', -1))[1]:
+            main[c] = (r, g)
+    def novel(c, r, k):
+        if not k:
+            return 0.0
+        return max(unusual(by_role.get(r, {}), k),
+                   unusual(by_combo.get((c, main.get(c, (r, 0))[0]), {}), k))
+
+    for p in picks:
+        c, r = p['c'], p['r']
+        stats = p.get('stats') or stats_of(c, r)
+        b = (stats or {}).get('builds') or []
+        if not b:
+            continue
+        # Офф-роль: если на ней заметно играют сборку необычнее ходовой
+        # (крит-Катарина или лекарь-Орианна саппортами, танк-Сингед на миде),
+        # тролль — с ней (ALT_*). Таких 35 из 388 на 16.22–16.23; у прочих
+        # другой сборки нет вовсе (AP-Диану саппортом играют только так).
+        if p['kind'] == 'role' and stats:
+            strata, _, by_cls, total_g = combo_builds(con, c, r, ps, cls)
+            base = novel(c, r, dominant_class(b[0]['items'], cls))
+            best = None
+            for k, rows in by_cls.items():
+                g = sum(x[1] for x in rows)
+                if g < ALT_MIN_GAMES or g < ALT_MIN_SHARE * total_g:
+                    continue
+                n = novel(c, r, k)
+                if n >= base + ALT_MIN_GAIN and (best is None or n > best[0]):
+                    best = (n, k, rows)
+            if best and (alt := with_class_build(stats, best[2], strata, best[1], cls)):
+                stats = p['stats'] = alt
+                p['cls'] = best[1]
+                b = alt['builds']
+        items = b[0]['items']
+        p['build'] = items
+        # На теге карточки — три предмета, ради которых сборка и собирается:
+        # первые легендарные без обуви (ботинки в порядке покупки вторые).
+        from export_runes import BOOTS
+        p['key'] = [i for i in items if i not in BOOTS][:3]
+        if stats.get('keystones'):
+            p['ks'] = stats['keystones'][0]['id']
+        k = p.get('cls') or dominant_class(items, cls)
+        if not k:
+            continue
+        role_p = by_role.get(r, {})
+        champ_p = by_combo.get((c, main.get(c, (r, 0))[0]), {})
+        p['bcls'] = k
+        p['roleCls'] = round(100 * role_p.get(k, 0) / (sum(role_p.values()) or 1), 1)
+        p['champCls'] = round(100 * champ_p.get(k, 0) / (sum(champ_p.values()) or 1), 1)
+        p['novel'] = round(novel(c, r, k), 2)
+
+
 def export(con, ps: list[str], available: set[str], stats_of) -> dict:
     """Всё для troll.json. con — выжимка (export_snapshot)."""
+    cls = load_item_classes()
     roles = role_picks(con, ps, available, lambda c, r: relaxed_stats(con, c, r, ps))
-    builds = build_picks(con, ps, load_item_classes(), stats_of)
+    builds = build_picks(con, ps, cls, stats_of)
     # Одна связка — один тролль: чемпион не на своей роли важнее.
     seen = {(p['c'], p['r']) for p in roles}
     picks = roles + [p for p in builds if (p['c'], p['r']) not in seen]
+    if cls:
+        describe(con, ps, cls, picks, stats_of)
+        # Тролль без сборки неинтересен: показывать на карточке нечего, и в
+        # панели после пика пусто (13 из 441 на 16.22–16.23).
+        picks = [p for p in picks if p.get('build')]
     return {'version': 1, 'patches': ps, 'picks': picks}

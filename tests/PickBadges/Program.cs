@@ -161,7 +161,9 @@ internal static class Program
         [
             .. TagKinds.Where(k => k != "synergy").Select(k => k == "blind" ? "pickTag.blindSafe" : $"pickTag.{k}"),
             "pickTag.blindRisky", "pickTag.synergy", "pickTag.synergyWord", "pickTag.teamTip",
-            "troll.tagRole", "troll.tagBuild", "troll.tipRole", "troll.tipBuild",
+            "troll.tagRole", "troll.tipNovel", "troll.tipRole", "troll.tipBuild", "troll.buildHead",
+            "troll.keystone", "troll.tipFoot", "troll.cls.ap", "troll.cls.ad", "troll.cls.mk",
+            "troll.cls.tank", "troll.cls.ench",
             .. icons.Select(k => $"pickIcon.{k}"), "pickIcon.common",
             .. PairKinds.Select(k => $"pairShort.{k}"),
             "reason.hardMatchups", "reason.synBad", "reason.pairBad", "reason.fewGames", "reason.patchUp",

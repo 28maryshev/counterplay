@@ -12,7 +12,26 @@ namespace Counterplay;
 /// свечение своего цвета у лидера во всю силу, у остальных null.
 /// </summary>
 public sealed record TagVm(string Kind, int Sign, Geometry? Glyph, string Text, string Tip, Brush Fg, Brush Bg, Brush Border,
-                           double Value, double Strength, System.Windows.Media.Effects.Effect? Glow);
+                           double Value, double Strength, System.Windows.Media.Effects.Effect? Glow)
+{
+    // Сборка тролл-пика (режим «Тролл-пики»): три ключевых предмета иконками
+    // на самом теге, вся сборка с названиями и кейстоун — в подсказке. У
+    // прочих тегов пусто, и шаблон их не рисует.
+    public IReadOnlyList<ImageSource?> KeyIcons { get; init; } = [];
+    public IReadOnlyList<TagItemVm> BuildItems { get; init; } = [];
+    public TagItemVm? Keystone { get; init; }
+    public string BuildHead { get; init; } = "";
+    public string KeystoneHead { get; init; } = "";
+    public string Foot { get; init; } = "";
+
+    public Visibility KeyIconsVis  => KeyIcons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BuildVis     => BuildItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility KeystoneVis  => Keystone is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FootVis      => Foot.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// Предмет или руна в подсказке тега: иконка и название.
+public sealed record TagItemVm(ImageSource? Icon, string Name);
 
 /// <summary>
 /// Иконка карточки пика: линейный значок цветом знака, имя и фраза — в

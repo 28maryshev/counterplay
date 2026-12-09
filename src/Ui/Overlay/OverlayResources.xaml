@@ -338,8 +338,36 @@
     <Border CornerRadius="10" BorderThickness="1" Padding="6,2,9,2" Margin="0,0,5,5"
             Background="{Binding Bg}" BorderBrush="{Binding Border}" Effect="{Binding Glow}"
             ToolTipService.InitialShowDelay="250">
+      <!-- Подсказка: текст тега, а у тролл-пика ещё и сборка по порядку
+           покупки с иконками и названиями, кейстоун и строка «встанут в
+           панель после пика» (TagVm.BuildItems; у прочих тегов пусто). -->
       <Border.ToolTip>
-        <TextBlock Text="{Binding Tip}" TextWrapping="Wrap" MaxWidth="300"/>
+        <StackPanel MaxWidth="320">
+          <TextBlock Text="{Binding Tip}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding BuildHead}" Visibility="{Binding BuildVis}" Foreground="White"
+                     FontWeight="SemiBold" Margin="0,8,0,3"/>
+          <ItemsControl ItemsSource="{Binding BuildItems}" Visibility="{Binding BuildVis}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Margin="0,1,0,1">
+                  <Border Width="22" Height="22" CornerRadius="3" ClipToBounds="True"
+                          BorderBrush="#40FFFFFF" BorderThickness="1">
+                    <Image Source="{Binding Icon}" Stretch="UniformToFill"/>
+                  </Border>
+                  <TextBlock Text="{Binding Name}" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding KeystoneHead}" Visibility="{Binding KeystoneVis}" Foreground="White"
+                     FontWeight="SemiBold" Margin="0,8,0,3"/>
+          <StackPanel Orientation="Horizontal" Visibility="{Binding KeystoneVis}">
+            <Image Source="{Binding Keystone.Icon}" Width="22" Height="22"/>
+            <TextBlock Text="{Binding Keystone.Name}" Margin="7,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="{Binding Foot}" Visibility="{Binding FootVis}" Foreground="#7C97AC" FontSize="11"
+                     TextWrapping="Wrap" Margin="0,8,0,0"/>
+        </StackPanel>
       </Border.ToolTip>
       <StackPanel Orientation="Horizontal">
         <Viewbox Width="13" Height="13" VerticalAlignment="Center">
@@ -352,6 +380,22 @@
                    FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
                    TextWrapping="Wrap" MaxWidth="190"
                    VerticalAlignment="Center"/>
+        <!-- Тролл-пик: три ключевых предмета сборки прямо на теге. -->
+        <ItemsControl ItemsSource="{Binding KeyIcons}" Visibility="{Binding KeyIconsVis}"
+                      Margin="6,0,-4,0" VerticalAlignment="Center">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Width="18" Height="18" CornerRadius="3" ClipToBounds="True" Margin="0,0,3,0"
+                      BorderBrush="{Binding DataContext.Border, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                      BorderThickness="1">
+                <Image Source="{Binding}" Stretch="UniformToFill"/>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
     </Border>
   </DataTemplate>

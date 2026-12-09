@@ -22,6 +22,32 @@ public sealed record TrollPick(
     ChampStats? Stats)    // build: файл связки с этой сборкой вместо ходовой; role — null, берётся с сайта
 {
     public bool IsBuild => Kind == "build";
+
+    // Сборка — для карточки на этапе пиков (владелец, 09.12: «эти сборки
+    // хотелось бы видеть на этапе пиков»). Пусто — файл старый.
+
+    /// Сборка в порядке покупки.
+    public IReadOnlyList<int> Build { get; init; } = [];
+
+    /// Три предмета, ради которых она собирается (первые легендарные, без
+    /// обуви) — иконки на теге карточки.
+    public IReadOnlyList<int> KeyItems { get; init; } = [];
+
+    /// Кейстоун первой страницы рун; 0 — нет.
+    public int Keystone { get; init; }
+
+    /// Класс сборки: ap / ad / mk / tank / ench; null — не определён.
+    public string? BuildClass { get; init; }
+
+    /// Насколько сборка необычна, 0…1: класс, который роль обычно не собирает
+    /// (AP на стрелке), или сам чемпион на своей роли (крит-ТФ) — большее из
+    /// двух. Движок поднимает необычные (W_TROLL_NOVEL).
+    public double Novel { get; init; }
+
+    /// Доля этого класса в сборках роли у всех чемпионов и в сборках чемпиона
+    /// на его основной роли, % — для подсказки «чем необычна».
+    public double RoleClassShare { get; init; }
+    public double ChampClassShare { get; init; }
 }
 
 /// <summary>
@@ -116,6 +142,8 @@ public static class TrollPicks
         foreach (var p in root.GetProperty("picks").EnumerateArray())
         {
             double D(string name) => p.TryGetProperty(name, out var v) ? v.GetDouble() : 0;
+            List<int> Ids(string name) => p.TryGetProperty(name, out var v)
+                ? [.. v.EnumerateArray().Select(x => x.GetInt32())] : [];
             list.Add(new TrollPick(
                 p.GetProperty("c").GetInt32(),
                 p.GetProperty("r").GetString()!,
@@ -124,7 +152,16 @@ public static class TrollPicks
                 D("wr"), D("share"), D("roleShare"),
                 p.TryGetProperty("cls", out var c) ? c.GetString() : null,
                 D("clsShare"), D("rare"),
-                p.TryGetProperty("stats", out var s) ? RunesClient.Parse(s.GetRawText()) : null));
+                p.TryGetProperty("stats", out var s) ? RunesClient.Parse(s.GetRawText()) : null)
+            {
+                Build = Ids("build"),
+                KeyItems = Ids("key"),
+                Keystone = (int)D("ks"),
+                BuildClass = p.TryGetProperty("bcls", out var bc) ? bc.GetString() : null,
+                Novel = D("novel"),
+                RoleClassShare = D("roleCls"),
+                ChampClassShare = D("champCls"),
+            });
         }
         _byRole = list.GroupBy(p => p.Role)
                       .ToDictionary(g => g.Key, g => (IReadOnlyList<TrollPick>)g.ToList());

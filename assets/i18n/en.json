@@ -1093,9 +1093,8 @@
   },
   "troll": {
     "tagRole": "Troll: {0}",
-    "tagBuild": "Troll: {0}",
-    "tipRole": "{0} as {1}: {2}% of their games; only 1 in {3} games in this role has them. Win rate {4}% over {5} games (all ranks, latest patches). Runes and build appear in the panel after you lock in",
-    "tipBuild": "{0} in their usual role with an off-class build: {1}. {3}% of their {2} games use it, {4} games. Runes and build appear in the panel after you lock in",
+    "tipRole": "{0} as {1}: {2}% of the champion's games, 1 in {3} games in this role. Win rate {4}% over {5} games (all ranks, latest patches)",
+    "tipBuild": "The champion's usual role, but only {0}% of their builds go this way: {1} games",
     "runesTitle": "Troll: {0} — {1}",
     "buildTip": "Troll build, exactly as players build it in our matches. No adapting to enemies: that would turn it back into the usual build",
     "cls": {
@@ -1104,6 +1103,10 @@
       "mk": "crit build",
       "tank": "tank build",
       "ench": "enchanter build"
-    }
+    },
+    "tipNovel": "{0}, {1} as {2}: {3}% of builds in this role go this way, and the champion builds it {4}% of the time in their own role",
+    "buildHead": "Build in purchase order",
+    "keystone": "Keystone",
+    "tipFoot": "Runes and build go to the panel after you lock in"
   }
 }

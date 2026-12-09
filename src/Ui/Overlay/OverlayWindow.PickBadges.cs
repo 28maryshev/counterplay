@@ -88,7 +88,16 @@ public partial class OverlayWindow
             return new TagVm(t.Kind, t.Sign, Glyphs.Of(t.Kind), t.Text, t.Tip,
                 Frozen(c, Lerp(TAG_FG_MIN, TAG_FG_MAX, s)), Frozen(c, Lerp(TAG_BG_MIN, TAG_BG_MAX, s)),
                 Frozen(c, Lerp(TAG_LINE_MIN, TAG_LINE_MAX, s)), t.Value, s,
-                lead ? (troll ? TrollGlow : t.Sign >= 0 ? PlusGlow : MinusGlow) : null);
+                lead ? (troll ? TrollGlow : t.Sign >= 0 ? PlusGlow : MinusGlow) : null)
+            {
+                // Тролл-пик: сборка видна ещё на этапе пиков (владелец, 09.12).
+                KeyIcons = [.. t.KeyItems.Select(ItemIcons.GetOrLoad)],
+                BuildItems = [.. t.Items.Select(i => new TagItemVm(ItemIcons.GetOrLoad(i), ItemIcons.NameOf(i)))],
+                Keystone = t.Keystone > 0 ? new TagItemVm(RuneIcons.Icon(t.Keystone), RuneIcons.NameOf(t.Keystone)) : null,
+                BuildHead = t.Items.Count > 0 ? Loc.T("troll.buildHead") : "",
+                KeystoneHead = t.Keystone > 0 ? Loc.T("troll.keystone") : "",
+                Foot = troll ? Loc.T("troll.tipFoot") : "",
+            };
         })];
 
     private static byte Lerp(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);

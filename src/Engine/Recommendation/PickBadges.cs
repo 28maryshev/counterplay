@@ -8,7 +8,16 @@ namespace Counterplay;
 /// у тегов нужды стиля — доля уже выбранных союзников, 0..1): по ней окно
 /// делает самый сильный тег вида самым ярким.
 /// </summary>
-public sealed record PickTag(string Kind, int Sign, string Text, string Tip, double Value);
+public sealed record PickTag(string Kind, int Sign, string Text, string Tip, double Value)
+{
+    /// Предметы тега — у тега тролл-пика: сборка в порядке покупки (в
+    /// подсказке) и три ключевых (иконки на самом теге). Пусто — тег без них.
+    public IReadOnlyList<int> Items { get; init; } = [];
+    public IReadOnlyList<int> KeyItems { get; init; } = [];
+
+    /// Кейстоун — тоже в подсказке тега тролл-пика; 0 — нет.
+    public int Keystone { get; init; }
+}
 
 /// <summary>
 /// Иконка карточки пика — признак без текста: сила в патче, наигранность,
