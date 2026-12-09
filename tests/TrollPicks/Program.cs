@@ -119,6 +119,15 @@ internal static class Program
         Check("счёт — по драфту, а не одна редкость", fit.Distinct().Count() > 1 && fit.Any(f => Math.Abs(f) > 0.01),
               string.Join(" ", fit.Select(f => f.ToString("+0.00;−0.00"))));
 
+        // Случайность игры (владелец, 09.12): своя в каждой игре, одна весь драфт.
+        var luck = troll.Select(r => r.Facts?.Parts?.FirstOrDefault(p => p.Key == "luck").Points ?? double.NaN).ToList();
+        var again = Ids(engine.Recommend(Draft(normal: true), 6));
+        var orders = Enumerable.Range(2, 6).Select(g => string.Join(",", Ids(engine.Recommend(Draft(normal: true, gameId: g), 6)))).ToList();
+        Check("случайность игры: в пределах ±3, тот же драфт — тот же порядок, в других играх порядок другой",
+              luck.All(l => Math.Abs(l) <= 3.0001) && again.SequenceEqual(Ids(troll))
+              && orders.Distinct().Count() > 1,
+              $"добавки {string.Join(" ", luck.Select(l => l.ToString("+0.0;−0.0")))}, порядков в 6 играх {orders.Distinct().Count()}");
+
         // ── 4. Взятый союзником — не советуется ─────────────────────────────
         var taken = Ids(engine.Recommend(Draft(normal: true, allyMid: Kennen), 8));
         Check("Кеннен у союзника — в советах его нет", !taken.Contains(Kennen) && taken.Count > 0, Names(taken));
@@ -255,7 +264,7 @@ internal static class Program
     }
 
     /// Драфт: я на поддержке (или кем скажут), у своих топ, лес и мид, враги взяли троих.
-    private static DraftState Draft(bool normal, int me = 0, string myPos = "utility", int allyMid = 103)
+    private static DraftState Draft(bool normal, int me = 0, string myPos = "utility", int allyMid = 103, long gameId = 1)
     {
         var self = new DraftPlayer(0, me, 0, myPos, true);
         var team = new List<DraftPlayer>
@@ -273,7 +282,7 @@ internal static class Program
             Me: self, MyPosition: myPos, DirectOpponent: null, ExposedToCounter: true,
             InBanPhase: false, Bench: [], IsAram: false,
             MyPickActionId: 7, MyPickInProgress: true, ActiveCells: [0],
-            FirstPickCell: -1, MyBanActionId: -1, MyBanInProgress: false, IsNormal: normal);
+            FirstPickCell: -1, MyBanActionId: -1, MyBanInProgress: false, IsNormal: normal, GameId: gameId);
     }
 
     private static bool HasTroll(Recommendation r) => r.Badges?.Tags.Any(t => t.Kind == "troll") == true;

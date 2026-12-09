@@ -20,6 +20,7 @@ sealed partial class TestPanel
 
     private void StartBanSim()
     {
+        _gameId = Random.Shared.NextInt64();   // новый драфт — новая случайность тролль-пиков
         StopSearch();
         StopSim();
         StopBanSim();

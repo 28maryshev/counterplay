@@ -56,6 +56,7 @@ sealed partial class TestPanel
     /// до своего хода; после банов это уже сделало объявление.
     private void StartPickSim(bool declare = false)
     {
+        _gameId = Random.Shared.NextInt64();   // новый драфт — новая случайность тролль-пиков
         StopSearch();
         _stage = TestStage.Draft; UpdateStageButtons();
         _overlay.RestoreFromTray(force: true);   // закрытый крестиком оверлей — вернуть

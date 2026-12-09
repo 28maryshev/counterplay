@@ -51,6 +51,10 @@ sealed partial class TestPanel : Window
 
     private readonly CheckBox _trollPicks    = new();   // режим «Тролл-пики» (настройка DraftTroll)
 
+    // «Номер игры» драфта песочницы — как gameId у клиента: от него случайность
+    // тролль-пиков (TrollPicks.Luck). Новый драфт — новый номер.
+    private long _gameId = Random.Shared.NextInt64();
+
     private readonly ComboBox _profile       = new();   // сколько игр сыграно
 
     private readonly Dictionary<string, int> _idByName;   // имя чемпиона → id
@@ -472,7 +476,8 @@ sealed partial class TestPanel : Window
             banPhase && !_myBanDone ? 1 : -1, banPhase && !_myBanDone && !planning,
             MyBanDone: _myBanDone,    // как у клиента: сделанный бан остаётся сделанным и на пиках
             InPlanning: planning,
-            IsNormal: _normalQueue.IsChecked == true);   // тролл-пики — только в нормале
+            IsNormal: _normalQueue.IsChecked == true,    // тролл-пики — только в нормале
+            GameId: _gameId);
 
         // Отсчёт моего хода — как у клиента: только в мой ход и пока пик не взят.
         PushPickTimer(draft);

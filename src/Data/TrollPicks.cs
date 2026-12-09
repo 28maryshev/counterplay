@@ -91,6 +91,27 @@ public static class TrollPicks
     public static bool Active(DraftState draft) =>
         AppSettings.Current.DraftTroll && draft.IsNormal && !draft.IsAram && Count > 0;
 
+    /// <summary>
+    /// Случайная добавка тролль-пику в этом драфте, 0…1: от номера игры и
+    /// чемпиона — своя в каждой игре и одна и та же весь драфт (порядок не
+    /// прыгает на каждом событии). Владелец (09.12): одни и те же пики не
+    /// должны стоять наверху каждую игру. Номера нет (кастомка, песочница без
+    /// своего) — от Salt, случайного на запуск программы.
+    /// </summary>
+    public static double Luck(long gameId, int champ)
+    {
+        var x = unchecked((ulong)(gameId != 0 ? gameId : Salt) ^ (ulong)champ * 0x9E3779B97F4A7C15UL);
+        // splitmix64: одинаковый на любой машине и в любой версии .NET.
+        x += 0x9E3779B97F4A7C15UL;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
+        x ^= x >> 31;
+        return (x >> 11) * (1.0 / (1UL << 53));
+    }
+
+    /// Основа Luck без номера игры; проверки ставят своё.
+    public static long Salt { get; set; } = Random.Shared.NextInt64();
+
     /// Тролл-пики роли (роль базы). Нет — пусто.
     public static IReadOnlyList<TrollPick> ForRole(string dbRole) =>
         _byRole.TryGetValue(dbRole, out var l) ? l : [];

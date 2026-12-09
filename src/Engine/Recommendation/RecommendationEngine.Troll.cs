@@ -28,12 +28,15 @@ public sealed partial class RecommendationEngine
                 // той же доли класса, что и необычность, и шла вторым бонусом
                 // за один факт.
                 var pts = W_TROLL_RARE * (t.IsBuild ? 0 : t.Rare) + W_TROLL_NOVEL * t.Novel;
+                // Случайность игры (TrollPicks.Luck): своя в каждом драфте.
+                var luck = W_TROLL_LUCK * (2 * TrollPicks.Luck(state.GameId, r.ChampionId) - 1);
                 if (r.Facts is not { Parts: { } parts } f)
-                    return r with { Score = r.Score + pts };
+                    return r with { Score = r.Score + pts + luck };
                 // Не зависящее от драфта — с долей TROLL_STATIC_KEEP (Weights):
                 // сила в патче — нулём.
                 (string Key, double Points)[] kept = [.. parts.Select(p =>
-                    TROLL_STATIC_KEEP.TryGetValue(p.Key, out var k) ? (p.Key, p.Points * k) : p), ("troll", pts)];
+                    TROLL_STATIC_KEEP.TryGetValue(p.Key, out var k) ? (p.Key, p.Points * k) : p),
+                    ("troll", pts), ("luck", luck)];
                 return r with { Score = kept.Sum(p => p.Points), Facts = f with { Parts = kept } };
             })
             .OrderByDescending(r => r.Score)];

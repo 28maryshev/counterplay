@@ -40,6 +40,7 @@ sealed partial class TestPanel
     /// </summary>
     private void RestartDraft()
     {
+        _gameId = Random.Shared.NextInt64();   // новый драфт — новая случайность тролль-пиков
         var setup = _setup ?? ManualPicks();
         var run = _lastRun;
         ResetDraft();

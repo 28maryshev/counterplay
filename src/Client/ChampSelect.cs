@@ -59,7 +59,11 @@ public sealed record DraftState(
     // Очередь — нормал (драфт 400; старые 430 и 490). Клиент в сессии драфта
     // очередь не присылает: ставит цикл драфта по геймфлоу (Program.ForQueue).
     // По нему включается режим «Тролл-пики» — только в нормалах (TrollPicks).
-    bool IsNormal = false);
+    bool IsNormal = false,
+    // Номер игры из сессии драфта (gameId); 0 — клиент не прислал. От него —
+    // случайная добавка тролль-пикам (TrollPicks.Luck): своя в каждой игре и
+    // одна и та же весь драфт.
+    long GameId = 0);
 
 public static class ChampSelectParser
 {
@@ -90,7 +94,7 @@ public static class ChampSelectParser
 
         return new DraftState(myTeam, theirTeam, myBans, theirBans, me, pos, opp, exposed, inBan,
                               bench, isAram, pickId, pickNow, active, firstCell, banId, banNow, banDone,
-                              planning);
+                              planning, GameId: GetLong(session, "gameId"));
     }
 
     // Мой бан завершён. Смотрим именно завершённое действие, а не «незавершённого
