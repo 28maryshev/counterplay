@@ -451,15 +451,14 @@ sealed partial class TestPanel
         _profile.VerticalAlignment = VerticalAlignment.Center;
         Put(_profile, 1, 1);
 
-        var checks = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0)
-        };
-        foreach (var c in new[] { _personal, _normalQueue, _emptyProfile, _missingChamps })
+        // Галочек пять (с 09.12 — «Нормал» и «Тролл-пики»): в узком окне строка
+        // переносится, а не выталкивает край панели за окно (SandboxPanel).
+        var checks = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+        foreach (var c in new[] { _personal, _normalQueue, _trollPicks, _emptyProfile, _missingChamps })
         {
             c.Foreground = TextFg;
             c.VerticalAlignment = VerticalAlignment.Center;
-            c.Margin = new Thickness(0, 0, 16, 0);
+            c.Margin = new Thickness(0, 0, 16, 3);
             checks.Children.Add(c);
         }
         Put(checks, 2, 1);

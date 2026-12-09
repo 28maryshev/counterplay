@@ -49,6 +49,8 @@ sealed partial class TestPanel : Window
 
     private readonly CheckBox _normalQueue   = new();   // драфт — нормал (тролл-пики); нет — ранкед
 
+    private readonly CheckBox _trollPicks    = new();   // режим «Тролл-пики» (настройка DraftTroll)
+
     private readonly ComboBox _profile       = new();   // сколько игр сыграно
 
     private readonly Dictionary<string, int> _idByName;   // имя чемпиона → id
@@ -264,7 +266,9 @@ sealed partial class TestPanel : Window
 
         Title  = "Counterplay — песочница";
         Width  = 640; Height = 820;   // внизу — разбор подбора рун, он и забирает лишнюю высоту
-        MinWidth = 600; MinHeight = 720;   // меньше — разбору рун не остаётся места
+        // Меньше — разбору рун не остаётся места; +20 с 09.12: в узком окне
+        // галочки сценария переносятся на вторую строку («Нормал», «Тролл-пики»).
+        MinWidth = 600; MinHeight = 740;
         Background = WindowBg;
         // В левый верхний угол рабочей области, с отступом от краёв (просьба
         // владельца; раньше — по центру экрана). Не выше рабочей области: низ

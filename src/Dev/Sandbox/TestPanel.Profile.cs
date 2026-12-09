@@ -199,6 +199,18 @@ sealed partial class TestPanel
         Recompute();
     }
 
+    /// Галочка «Тролл-пики»: настройка в памяти, нормал — вместе с ней, и
+    /// подбор заново. Откуда список — в журнале и в подсказке галочки.
+    private void ApplyTroll(bool on)
+    {
+        AppSettings.Current.DraftTroll = on;
+        _trollPicks.ToolTip = (_trollPicks.ToolTip as string ?? "").Split("\n\n")[0]
+                            + $"\n\nЗагружено тролл-пиков: {TrollPicks.Count} ({TrollPicks.Source})";
+        if (on && _normalQueue.IsChecked != true) _normalQueue.IsChecked = true;   // сам пересчитает
+        else Recompute();
+        Log.Write($"песочница: тролл-пики {(on ? "включены" : "выключены")}, в списке {TrollPicks.Count} ({TrollPicks.Source})");
+    }
+
     /// «Показать окно»: окно драфта спрятали крестиком или «—» (в песочнице
     /// крестик программу не закрывает — она живёт, пока открыта панель) или
     /// Esc, который прячет мимо трея. Драфт и слоты при этом не трогаются.
@@ -338,6 +350,17 @@ sealed partial class TestPanel
                              + "и их сборки. Выключено — ранкед, подбор обычный при любой настройке";
         _normalQueue.Checked   += (_, _) => Recompute();
         _normalQueue.Unchecked += (_, _) => Recompute();
+
+        // Режим «Тролл-пики» — та же настройка, что в окне настроек
+        // (DraftTroll), только под рукой; песочница настройки на диск не
+        // пишет. Режим живёт в нормале — галочка ставит и «Нормал».
+        _trollPicks.Content = "Тролл-пики";
+        _trollPicks.IsChecked = AppSettings.Current.DraftTroll;
+        _trollPicks.ToolTip = "Режим «Тролл-пики» (настройка «Тролл-пики (нормалы)»): советы — редкие пики "
+                            + "и необычные сборки, после пика — их руны и сборка. Работает только в нормале — "
+                            + "галочка включает и его; сними «Нормал», чтобы увидеть, что в ранкеде подбор обычный";
+        _trollPicks.Checked   += (_, _) => ApplyTroll(true);
+        _trollPicks.Unchecked += (_, _) => ApplyTroll(false);
 
         // Сколько игр «уже сыграно» — от свежей установки до полной истории.
         _profile.Items.Add("Профиль: полный");

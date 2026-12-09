@@ -49,6 +49,10 @@ public static class TrollPicks
     /// Патч выгрузки — для подписи и журнала.
     public static string Patch { get; private set; } = "";
 
+    /// Откуда список: «сайт», «сайт: файла нет», «файл разработки», «макет» —
+    /// для подсказки в песочнице.
+    public static string Source { get; set; } = "";
+
     /// Сколько пиков всего — для журнала и проверок.
     public static int Count => _byRole.Values.Sum(l => l.Count);
 
@@ -77,21 +81,24 @@ public static class TrollPicks
         if (!string.IsNullOrEmpty(dev) && File.Exists(dev))
         {
             LoadFromJson(await File.ReadAllTextAsync(dev, ct));
+            Source = "файл разработки";
             Log.Write($"тролл-пики: {Count} из файла разработки");
             return true;
         }
-        if (RunesClient.UseMock) { LoadMock(); return true; }
+        if (RunesClient.UseMock) { LoadMock(); Source = "макет"; return true; }
         try
         {
             using var resp = await Http.GetAsync($"{RunesClient.StatsBaseUrl}/troll.json", ct);
             if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 Loaded = true;
+                Source = "сайт: файла нет";
                 return true;
             }
             resp.EnsureSuccessStatusCode();
             var before = Patch;
             LoadFromJson(await resp.Content.ReadAsStringAsync(ct));
+            Source = "сайт";
             if (Patch != before) Log.Write($"тролл-пики: {Count}, патч {Patch}");
             return true;
         }
@@ -138,9 +145,10 @@ public static class TrollPicks
         return stats is null ? null : stats with { Troll = pick };
     }
 
-    // Песочница без сети: несколько знакомых тролл-пиков на каждую роль, руны и
-    // сборки у них — макет RunesClient.
-    private static void LoadMock()
+    /// Песочница: несколько знакомых тролл-пиков на каждую роль (все — офф-роли,
+    /// руны и сборки — файлы связок с сайта, без сети — макет RunesClient).
+    /// Зовут, когда списка нет ни на сайте, ни файлом выгрузки.
+    public static void LoadMock()
     {
         (string Role, int[] Champs)[] mock =
         [

@@ -113,9 +113,25 @@ static partial class TestMode
             RunesClient.UseMock = true;
             Log.Write("песочница: руны с сервера недоступны, панель работает на макете");
         }
-        // Тролл-пики — с сайта, без сети — макет (TrollPicks.LoadMock); до
-        // выкладки — файлом из COUNTERPLAY_TROLL_FILE.
+        // Тролл-пики — с сайта, без сети — макет (TrollPicks.LoadMock). На сайте
+        // их ещё нет (до первой публикации после выкладки, 404) — настоящая
+        // выгрузка из pipeline/dist, если она лежит на этой машине, иначе макет:
+        // галочка «Тролл-пики» на панели должна что-то показывать всегда.
         await TrollPicks.LoadAsync(ct);
+        if (TrollPicks.Count == 0)
+        {
+            if (DevTrollFile() is { } dev)
+            {
+                TrollPicks.LoadFromJson(await File.ReadAllTextAsync(dev, ct));
+                TrollPicks.Source = "выгрузка pipeline/dist";
+            }
+            else
+            {
+                TrollPicks.LoadMock();
+                TrollPicks.Source = "макет";
+            }
+        }
+        Log.Write($"песочница: тролл-пиков {TrollPicks.Count} ({TrollPicks.Source})");
 
         // Импорт в клиент из теста не делаем (клиента может не быть) —
         // кнопки отвечают «как будто получилось», чтобы проверить сценарий.
@@ -514,5 +530,18 @@ static partial class TestMode
         DuoShare.Preview = null;
         Party.Sandbox = false;                    // в бою напарник только по пати
         Party.SandboxMate(null);                  // друг из панели — не пати; её пришлёт лобби
+    }
+
+    /// Выгрузка тролл-пиков на этой машине разработки: pipeline/dist/stats/v1/
+    /// troll.json рядом с репозиторием, откуда запущена песочница (папки вверх
+    /// от сборки). Нет — null.
+    private static string? DevTrollFile()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var f = Path.Combine(dir.FullName, "pipeline", "dist", "stats", "v1", "troll.json");
+            if (File.Exists(f)) return f;
+        }
+        return null;
     }
 }
