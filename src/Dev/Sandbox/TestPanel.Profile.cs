@@ -331,6 +331,14 @@ sealed partial class TestPanel
         _personal.Checked   += (_, _) => ApplyPersonal();
         _personal.Unchecked += (_, _) => ApplyPersonal();
 
+        // Очередь драфта: режим «Тролл-пики» (настройка) действует только в
+        // нормале, в ранкеде подбор обычный — так и проверяется.
+        _normalQueue.Content = "Нормал";
+        _normalQueue.ToolTip = "Драфт идёт как нормал: с настройкой «Тролл-пики» подбор — тролл-пики "
+                             + "и их сборки. Выключено — ранкед, подбор обычный при любой настройке";
+        _normalQueue.Checked   += (_, _) => Recompute();
+        _normalQueue.Unchecked += (_, _) => Recompute();
+
         // Сколько игр «уже сыграно» — от свежей установки до полной истории.
         _profile.Items.Add("Профиль: полный");
         _profile.Items.Add("Профиль: 1 игра");

@@ -148,7 +148,10 @@ public partial class OverlayWindow
         // кто рядом.
         var allies = _lastDraft?.MyTeam
             .Select(p => p.EffectiveChampionId).Where(x => x != 0).Distinct().ToList() ?? [];
-        var advice = done && _engine is not null
+        // Тролл-пик (TrollPicks): сборка как есть — подбор под врагов вернул бы
+        // её к обычной, и строки подбора нет вовсе.
+        var troll = stats.Troll is not null;
+        var advice = done && _engine is not null && !troll
             ? BuildAdvisor.Adapt(stats, stats.Builds[0], enemies, allies, id => _engine.DamageShare(id))
             : new BuildAdvisor.Advice([], []);
         var adapted = advice.Builds;
@@ -183,7 +186,7 @@ public partial class OverlayWindow
         // пустая строка читалась бы как отказ или поломка. Только если подбор
         // правда считался: без справочника предметов или ходовых предметов
         // чемпиона он пуст, потому что судить не по чему, — тогда строка ждёт.
-        var covered = done && _engine is not null && adapted.Count == 0
+        var covered = done && _engine is not null && adapted.Count == 0 && !troll
                       && ItemFacts.Loaded && stats.Items.Count > 0;
         if (covered)
         {
@@ -260,6 +263,7 @@ public partial class OverlayWindow
                 // вместо него подпись о том, откуда набор взялся.
                 TipHead: isAi
                     ? (covered ? Capitalize(Loc.T("runes.aiCovered")) : Loc.T("runes.aiTipHead"))
+                    : troll ? Loc.T("troll.buildTip")
                     : Loc.T("runes.buildTip", b.Winrate.ToString("0.0"), FormatGames(b.Games)),
                 HintVis: isAi ? Visibility.Visible : Visibility.Collapsed,
                 RowOpacity: 1.0,
@@ -279,7 +283,7 @@ public partial class OverlayWindow
         // его ждать.
         var fill = Math.Min(1.0, (double)locked / total);
         var aiReady = _buildIsAi.Contains(true);
-        if (!aiReady)
+        if (!aiReady && !troll)
         {
             var empty = new List<SlotVm>();
             for (var k = 0; k < 6; k++)

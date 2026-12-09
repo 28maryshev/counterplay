@@ -128,6 +128,14 @@ public sealed class AppSettings
     /// </summary>
     public bool DraftPersonal   { get; set; } = true;
 
+    /// <summary>
+    /// Режим «Тролл-пики»: в нормалах вместо обычного подбора — редкие пики и
+    /// необычные сборки из наших матчей, которые всё же подходят драфту
+    /// (TrollPicks). В ранкеде не действует. Включается, а не выключается: по
+    /// умолчанию подбор обычный.
+    /// </summary>
+    public bool DraftTroll      { get; set; }
+
     public bool DraftRolePool   { get; set; } = true;  // все чемпионы роли до пика
     public bool DraftReasons    { get; set; } = true;  // текстовые доводы в карточках
     public bool DraftMetrics    { get; set; } = true;  // полоски показателей

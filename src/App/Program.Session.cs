@@ -637,11 +637,16 @@ partial class Program
 
     // Драфт с поправкой на очередь: в Swiftplay подбора нет (null — драфт не
     // показываем), ARAM: Mayhem — ARAM во всём, даже если клиент не включил
-    // скамейку (решение владельца, 24.10).
+    // скамейку (решение владельца, 24.10). Нормал помечается: в нём работает
+    // режим «Тролл-пики» (TrollPicks), в ранкеде — нет.
     static DraftState? ForQueue(DraftState draft, int queueId) =>
         !SessionTracker.DraftHelp(queueId) ? null
-        : SessionTracker.QueueOf(queueId) == "aram" ? draft with { IsAram = true }
-        : draft;
+        : SessionTracker.QueueOf(queueId) switch
+        {
+            "aram"   => draft with { IsAram = true },
+            "normal" => draft with { IsNormal = true },
+            _        => draft,
+        };
 
     static string PhaseOf(JsonElement data) =>
         data.ValueKind == JsonValueKind.Object &&

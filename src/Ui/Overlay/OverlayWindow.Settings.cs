@@ -168,9 +168,11 @@ public partial class OverlayWindow
 
         // Личное мастерство меняет сами оценки, а не вид: перерисовка показала
         // бы старые советы до следующего события клиента — пересчитываем.
-        if (s.DraftPersonal != _personalApplied)
+        // Тролл-пики — тоже другие советы, а не другой вид.
+        if (s.DraftPersonal != _personalApplied || s.DraftTroll != _trollApplied)
         {
             _personalApplied = s.DraftPersonal;
+            _trollApplied = s.DraftTroll;
             RecountAdvice();
         }
 
@@ -180,6 +182,9 @@ public partial class OverlayWindow
 
     /// С каким личным мастерством посчитаны показанные советы (см. ApplySettings).
     private bool _personalApplied = AppSettings.Current.DraftPersonal;
+
+    /// С тролл-пиками или без посчитаны показанные советы (см. ApplySettings).
+    private bool _trollApplied = AppSettings.Current.DraftTroll;
 
     /// <summary>
     /// Пересчитать показанные советы тем же движком по сохранённому драфту:

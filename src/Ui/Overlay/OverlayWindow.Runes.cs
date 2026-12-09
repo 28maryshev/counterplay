@@ -141,7 +141,11 @@ public partial class OverlayWindow
     private void RenderRuneOptions(int? opponentId)
     {
         var opp = opponentId is { } o ? DataDragon.Name(o) : null;
-        RunesTitle.Text = opp != null
+        RunesTitle.Text = _runeStats?.Troll is { } troll
+            // Тролл-пик: чем он необычен — роль или класс сборки.
+            ? Loc.T("troll.runesTitle", _runeChampName,
+                    troll.IsBuild ? Loc.T($"troll.cls.{troll.Class}") : RecommendationEngine.RoleWord(troll.Role))
+            : opp != null
             ? Loc.T("runes.titleVs", _runeChampName, opp)
             : Loc.T("runes.title", _runeChampName);
 

@@ -83,6 +83,11 @@ public sealed record ChampStats(
     /// ужаты к линии, и по ним игр кейстоуна не восстановить.
     public IReadOnlyDictionary<int, IReadOnlyDictionary<int, int>> VsKeystoneGames { get; init; } =
         new Dictionary<int, IReadOnlyDictionary<int, int>>();
+
+    /// Тролл-пик (режим «Тролл-пики», TrollPicks): панель показывает его руны
+    /// и сборку как есть — без подбора под состав, который вернул бы сборку
+    /// к обычной. null — обычная связка.
+    public TrollPick? Troll { get; init; }
 }
 
 /// Игры против одного соперника по линии: всего и с каждой ходовой мелкой
@@ -112,6 +117,9 @@ public static class RunesClient
     public static string? BaseUrlOverride { get; set; }
 
     private static string BaseUrl => BaseUrlOverride ?? LiveUrl;
+
+    /// Адрес выгрузок (v1) — им же берётся список тролл-пиков (TrollPicks).
+    internal static string StatsBaseUrl => BaseUrl;
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(6) };
     private static readonly Dictionary<string, ChampStats?> Cache = new();

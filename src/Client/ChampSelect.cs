@@ -55,7 +55,11 @@ public sealed record DraftState(
     // считает их по нему, а не по нынешнему наведению; бока окна — по
     // настоящему. null — ни на ком не держим. Клиент этого не присылает:
     // ставит цикл драфта, разбор оставляет пустым.
-    IReadOnlyDictionary<int, int>? HeldPicks = null);
+    IReadOnlyDictionary<int, int>? HeldPicks = null,
+    // Очередь — нормал (драфт 400; старые 430 и 490). Клиент в сессии драфта
+    // очередь не присылает: ставит цикл драфта по геймфлоу (Program.ForQueue).
+    // По нему включается режим «Тролл-пики» — только в нормалах (TrollPicks).
+    bool IsNormal = false);
 
 public static class ChampSelectParser
 {

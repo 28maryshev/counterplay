@@ -113,6 +113,9 @@ static partial class TestMode
             RunesClient.UseMock = true;
             Log.Write("песочница: руны с сервера недоступны, панель работает на макете");
         }
+        // Тролл-пики — с сайта, без сети — макет (TrollPicks.LoadMock); до
+        // выкладки — файлом из COUNTERPLAY_TROLL_FILE.
+        await TrollPicks.LoadAsync(ct);
 
         // Импорт в клиент из теста не делаем (клиента может не быть) —
         // кнопки отвечают «как будто получилось», чтобы проверить сценарий.

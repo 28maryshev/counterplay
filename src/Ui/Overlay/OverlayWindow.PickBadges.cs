@@ -11,6 +11,10 @@ public partial class OverlayWindow
     // чуть мягче: на плашке цвет занимает больше места, чем точка.
     private static readonly Color PlusColor  = Color.FromRgb(0x5B, 0xD0, 0x8F);
     private static readonly Color MinusColor = Color.FromRgb(0xF0, 0x6A, 0x5E);
+    // Тег «Тролль» (режим тролл-пиков) — свой фиолетовый: это не довод «за»,
+    // а пометка, чем пик необычен, и зелёный читался бы как «сильный пик».
+    private static readonly Color TrollColor = Color.FromRgb(0xB8, 0x8C, 0xFF);
+    private static readonly System.Windows.Media.Effects.Effect TrollGlow = Glow(TrollColor);
 
     private static readonly Brush PlusFg     = Frozen(PlusColor, 0xFF);
     private static readonly Brush MinusFg    = Frozen(MinusColor, 0xFF);
@@ -49,6 +53,8 @@ public partial class OverlayWindow
         // Дыры состава: Value — доля выбранных союзников, во всю силу — у последнего
         // пика; у красного — постоянная 0,75, без свечения (Needs.cs).
         var k when k.StartsWith("need") => 1.0,
+        // Тролль: Value — редкость 0…1; во всю силу — только самый редкий.
+        "troll"   => 1.0,
         _         => 15.0,
     };
 
@@ -76,12 +82,13 @@ public partial class OverlayWindow
         {
             var top = Math.Max(leaders.GetValueOrDefault((t.Kind, t.Sign)), TagFloor(t.Kind));
             var s = Math.Clamp(Math.Abs(t.Value) / top, 0, 1);
-            var c = t.Sign >= 0 ? PlusColor : MinusColor;
+            var troll = t.Kind == "troll";
+            var c = troll ? TrollColor : t.Sign >= 0 ? PlusColor : MinusColor;
             var lead = s >= 1 - 1e-9;
             return new TagVm(t.Kind, t.Sign, Glyphs.Of(t.Kind), t.Text, t.Tip,
                 Frozen(c, Lerp(TAG_FG_MIN, TAG_FG_MAX, s)), Frozen(c, Lerp(TAG_BG_MIN, TAG_BG_MAX, s)),
                 Frozen(c, Lerp(TAG_LINE_MIN, TAG_LINE_MAX, s)), t.Value, s,
-                lead ? (t.Sign >= 0 ? PlusGlow : MinusGlow) : null);
+                lead ? (troll ? TrollGlow : t.Sign >= 0 ? PlusGlow : MinusGlow) : null);
         })];
 
     private static byte Lerp(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);

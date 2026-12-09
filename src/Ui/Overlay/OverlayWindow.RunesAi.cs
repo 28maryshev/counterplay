@@ -104,7 +104,8 @@ public partial class OverlayWindow
     /// и ставить: вариантов нет.
     private RuneOptionVm? RuneAiCard(int index)
     {
-        if (_runeChoices.Count == 0) return null;
+        // Тролл-пик: руны как у тех, кто так играет, без подбора под состав.
+        if (_runeChoices.Count == 0 || _runeStats?.Troll is not null) return null;
         var (locked, total, done) = DraftProgress();
 
         var enemies = _lastDraft?.TheirTeam

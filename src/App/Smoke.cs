@@ -438,6 +438,33 @@ internal static class Smoke
                 if (RuneIcons.Loaded && ai.Index < 0)
                     throw new InvalidOperationException("пики закончены, а подбора рун нет");
             });
+            await Step("тролл-пики", async () =>
+            {
+                // Режим нормалов (TrollPicks): список свой, без сети; советы —
+                // только тролл-пики роли, с тегом; панель тролля — без строки
+                // подбора под врагов. Руны — макет из шага выше.
+                TrollPicks.LoadFromJson(SmokeTroll);
+                AppSettings.Current.DraftTroll = true;
+                try
+                {
+                    var d = Draft(ban: false) with { IsNormal = true };
+                    var recs = engine.Recommend(d, AppSettings.Current.DraftCount);
+                    if (recs.Count == 0 || recs.Any(r => TrollPicks.Find(r.ChampionId, "support") is null))
+                        throw new InvalidOperationException($"в нормале советы не тролл-пики: {string.Join(", ", recs.Select(r => r.ChampionId))}");
+                    if (recs.Any(r => r.Badges?.Tags.FirstOrDefault()?.Kind != "troll"))
+                        throw new InvalidOperationException("у тролл-пика нет тега «Тролль»");
+                    w.UpdateRecommendations(recs, d, engine);
+                    await Settle();
+                    var stats = await TrollPicks.StatsAsync(TrollPicks.Find(recs[0].ChampionId, "support")!, ct)
+                                ?? throw new InvalidOperationException("у тролл-пика нет рун и сборки");
+                    w.ShowRunes(stats, stats.ChampionId, DataDragon.Name(stats.ChampionId), "support", null);
+                    await Settle();
+                    var rows = ((ItemsControl)w.FindName("BuildList")).ItemsSource as IEnumerable<OverlayWindow.BuildRowVm>;
+                    if (rows is null || !rows.Any() || rows.Any(r => r.Index < 0 || r.AiVis == Visibility.Visible))
+                        throw new InvalidOperationException("у тролл-сборки строка подбора под врагов");
+                }
+                finally { AppSettings.Current.DraftTroll = false; }
+            });
             await Step("конец драфта", () => w.DraftEnded());
         }
 
@@ -561,6 +588,14 @@ internal static class Smoke
     }
 
     /// Драфт: я — саппорт. До пиков союзники пусты, на пиках — полный состав.
+    /// Тролл-пики саппорта для шага «тролл-пики» — в формате pipeline/export_troll.py.
+    private const string SmokeTroll =
+        "{\"version\":1,\"patch\":\"16.23\",\"picks\":[" +
+        "{\"c\":85,\"r\":\"support\",\"kind\":\"role\",\"games\":2660,\"wr\":49.1,\"share\":3.7,\"roleShare\":0.04,\"rare\":0.7}," +
+        "{\"c\":202,\"r\":\"support\",\"kind\":\"role\",\"games\":2975,\"wr\":43.4,\"share\":0.4,\"roleShare\":0.04,\"rare\":0.67}," +
+        "{\"c\":86,\"r\":\"support\",\"kind\":\"role\",\"games\":1340,\"wr\":42.5,\"share\":0.5,\"roleShare\":0.02,\"rare\":0.85}," +
+        "{\"c\":14,\"r\":\"support\",\"kind\":\"role\",\"games\":10342,\"wr\":50.1,\"share\":5.2,\"roleShare\":0.15,\"rare\":0.3}]}";
+
     private static DraftState Draft(bool ban, bool planning = false, bool banDone = false,
                                     IReadOnlyList<int>? theirBans = null)
     {

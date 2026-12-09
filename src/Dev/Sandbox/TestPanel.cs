@@ -47,6 +47,8 @@ sealed partial class TestPanel : Window
 
     private readonly CheckBox _personal      = new();   // «Мастерство и пулы»; нет — голая база
 
+    private readonly CheckBox _normalQueue   = new();   // драфт — нормал (тролл-пики); нет — ранкед
+
     private readonly ComboBox _profile       = new();   // сколько игр сыграно
 
     private readonly Dictionary<string, int> _idByName;   // имя чемпиона → id
@@ -465,7 +467,8 @@ sealed partial class TestPanel : Window
             pickAction, myPick && myTurn, active, firstPick,
             banPhase && !_myBanDone ? 1 : -1, banPhase && !_myBanDone && !planning,
             MyBanDone: _myBanDone,    // как у клиента: сделанный бан остаётся сделанным и на пиках
-            InPlanning: planning);
+            InPlanning: planning,
+            IsNormal: _normalQueue.IsChecked == true);   // тролл-пики — только в нормале
 
         // Отсчёт моего хода — как у клиента: только в мой ход и пока пик не взят.
         PushPickTimer(draft);

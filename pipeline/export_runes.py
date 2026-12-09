@@ -27,6 +27,8 @@ from pathlib import Path
 # Связки считаются по выжимке, а не по рабочей базе: та на коллекторе
 # читается с диска вразброс (export_snapshot.py).
 from export_snapshot import snapshot
+# Тролл-пики считаются по той же выжимке, сразу после связок.
+import export_troll
 
 # ── Пороги: ниже них данные — шум, и мы их не публикуем ────────────────────
 MIN_GAMES        = 200   # игр на чемпиона+роль, чтобы вообще показывать руны
@@ -680,9 +682,25 @@ def main():
                     manifest_entries.append(f'{champ}-{role}')
                     role_games.setdefault(champ, {})[role] = data['games']
                     written += 1
+            print(f'связки посчитаны: {time.monotonic() - t0:.0f} с', flush=True)
+            # Тролл-пики (режим программы для нормалов) — по той же выжимке.
+            # Упали — руны всё равно уезжают: режим без файла просто молчит.
+            t0 = time.monotonic()
+            try:
+                troll = export_troll.export(
+                    con, ps, set(manifest_entries),
+                    lambda c, r: json.loads((out / f'{c}-{r}.json').read_text(encoding='utf-8')))
+                troll['patch'] = patch
+                (Path(args.out) / 'v1' / 'troll.json').write_text(
+                    json.dumps(troll, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
+                kinds = defaultdict(int)
+                for p in troll['picks']:
+                    kinds[p['kind']] += 1
+                print(f'тролл-пики: {dict(kinds)}, {time.monotonic() - t0:.0f} с', flush=True)
+            except Exception as e:
+                print(f'тролл-пики НЕ выгружены: {e!r}', flush=True)
         finally:
             con.close()
-        print(f'связки посчитаны: {time.monotonic() - t0:.0f} с', flush=True)
 
     # Основная роль каждого чемпиона (где больше игр). Нужна там, где клиент не
     # раскрывает позицию: custom games, блайнд — руны всё равно показываем.

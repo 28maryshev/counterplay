@@ -38,6 +38,14 @@ partial class Program
         // Роль: из драфта, иначе основная роль чемпиона (custom games/блайнд не
         // раскрывают позицию — но руны показать всё равно нужно).
         var wanted = RecommendationEngine.LcuToDbRole(draft.MyPosition);
+
+        // Тролл-пик в тролл-режиме (нормал, настройка) — его руны и сборка:
+        // необычная сборка лежит прямо в списке, офф-роль — обычный файл связки.
+        if (TrollPicks.Active(draft) && TrollPicks.Find(champ, wanted) is { } troll)
+        {
+            await ShowTrollRunesAsync(overlay, draft, troll, ct, retry);
+            return;
+        }
         var role = RunesClient.ResolveRole(champ, wanted);
         if (role is null || !RunesClient.Has(champ, role))
         {
@@ -85,6 +93,36 @@ partial class Program
         Log.Write($"руны: {DataDragon.Name(champ)} на роли «{role}», игр {stats.Games:N0}" +
                   (late ? " — с повторной попытки" : ""));
         overlay.ShowRunes(stats, champ, DataDragon.Name(champ), role, opponent);
+    }
+
+    /// Панель тролл-пика: та же, что у обычного, но руны и сборка — тролля
+    /// (<see cref="TrollPicks.StatsAsync"/>). Не пришло — повтор, как у обычных.
+    private static async Task ShowTrollRunesAsync(OverlayWindow overlay, DraftState draft, TrollPick troll,
+                                                  CancellationToken ct, bool retry)
+    {
+        var champ = troll.ChampionId;
+        var opponent = draft.DirectOpponent?.EffectiveChampionId;
+        var key = $"troll:{champ}:{troll.Role}:{opponent ?? 0}";
+        if (key == _runesShownFor) return;
+        _runesShownFor = key;
+
+        var stats = await TrollPicks.StatsAsync(troll, ct);
+        if (stats is null)
+        {
+            _runesShownFor = "";
+            if (_runesFailLogged != key)
+            {
+                _runesFailLogged = key;
+                Log.Write($"руны тролл-пика: {DataDragon.Name(champ)} на роли «{troll.Role}» — данные не пришли, пробую ещё");
+            }
+            if (!retry) overlay.ShowRunes(null, champ, DataDragon.Name(champ), troll.Role, opponent);
+            RetryRunesLater(overlay, draft, ct);
+            return;
+        }
+        _runesFailLogged = "";
+        Log.Write($"руны тролл-пика: {DataDragon.Name(champ)} на роли «{troll.Role}» ({troll.Kind}" +
+                  (troll.Class is { } c ? $", {c}" : "") + ")");
+        overlay.ShowRunes(stats, champ, DataDragon.Name(champ), troll.Role, opponent);
     }
 
     // Чемпион, по которому уже написали «рун нет», и связка, по которой

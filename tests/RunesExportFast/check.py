@@ -168,8 +168,9 @@ finally:
 files = sorted(p.relative_to(TMP / 'out').as_posix() for p in (TMP / 'out').rglob('*') if p.is_file())
 stray = [f for f in files if not f.endswith('.json')]
 left = set(Path(tempfile.gettempdir()).glob('cp-runes-*')) - before
-check(not stray and len(files) == len(CHAMPS) + 1,
-      f'файлов {len(files)} (ждали {len(CHAMPS)} связок и манифест), лишние: {stray or "нет"}')
+# С 09.12.2026 рядом с манифестом — тролл-пики (export_troll): тоже для сайта.
+check(not stray and len(files) == len(CHAMPS) + 2 and 'v1/troll.json' in files,
+      f'файлов {len(files)} (ждали {len(CHAMPS)} связок, манифест и troll.json), лишние: {stray or "нет"}')
 check(not left, f'временная папка выжимки убрана: {[p.name for p in left] or "да"}')
 
 print('5. на боте — поправки кейстоунов против второго бот-лейнера')

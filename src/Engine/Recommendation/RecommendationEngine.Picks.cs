@@ -23,13 +23,18 @@ public sealed partial class RecommendationEngine
 
         // only — переопределение кандидатов (пул игрока): считаем ЛУЧШЕГО из пула
         // той же логикой, даже если он не проходит порог общего списка.
-        var candidates = only?.ToList() ?? GetCandidates(myRole);
+        // Тролл-режим (нормалы, настройка) — кандидаты роли только тролл-пики
+        // (Troll.cs): их в обычном списке и нет, роль их почти не видит.
+        var candidates = only?.ToList()
+                         ?? TrollPool(state, myRole)?.Select(t => t.ChampionId).ToList()
+                         ?? GetCandidates(myRole);
         Console.WriteLine($"  [диаг] role={myRole}  tier={TierBucket}  патчи={PatchDisplay}  кандидатов={candidates.Count}");
 
         // Мой уже выбранный (или наведённый) чемпион — чтобы пометить и гарантированно показать.
         var myPickId = state.MyTeam.FirstOrDefault(p => p.IsLocalPlayer)?.EffectiveChampionId ?? 0;
 
-        var ordered = ScoreAll(state, myRole, candidates);
+        // Тролл-пикам — надбавка за редкость (вне тролл-режима ничего не меняет).
+        var ordered = TrollScore(ScoreAll(state, myRole, candidates), state, myRole);
 
         // Кого игрок попросил не советовать (👎 на карточке): скрытых нет,
         // возвращающиеся — ниже своего места. Только в общем подборе: с only
@@ -46,7 +51,7 @@ public sealed partial class RecommendationEngine
             .Select((r, i) => r with
             {
                 Rank = i + 1, IsMyPick = r.ChampionId == myPickId,
-                Badges = r.Facts is { } f ? BuildBadges(f) : null,
+                Badges = WithTrollTag(r.Facts is { } f ? BuildBadges(f) : null, state, r.ChampionId, myRole),
             })
             .ToList();
     }

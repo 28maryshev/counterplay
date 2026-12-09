@@ -1,0 +1,295 @@
+# -*- coding: utf-8 -*-
+"""
+export_troll.py — тролл-пики для режима «Тролл-пики» в программе (нормалы).
+
+Владелец (09.12.2026): «в настройках можно переключиться, и твой драфт меняется
+на троллинг-пики… выбирать из матчей супер редкие пики и сборки для этих
+чемпионов: Эш саппорт, Джин лес, Тимо саппорт, Джин топ, Кеннен АДК… и эти
+пики всё равно должны немного подходить для драфта».
+
+Тролл-пик здесь двух видов, оба — из наших же матчей:
+
+- **role** — чемпион не на своей роли: на ней меньше ROLE_MAX_CHAMP_SHARE его
+  игр, и сама роль его почти не видит (меньше ROLE_MAX_ROLE_SHARE её игр — это
+  ниже порога, с которым движок вообще считает чемпиона кандидатом роли). Игр
+  хватает на руны и сборку, побеждают не совсем безнадёжно. Сборка — та, что
+  на этой роли и собирают (у Тимо саппорта — Злоба и Мучения Лиандри): файл
+  связки и так лежит на сайте, в troll.json — только ссылка.
+- **build** — чемпион на своей роли, но со сборкой не своего класса (AP-Твич,
+  летальный Дариус, крит-Кейл): класс предметов, который у него на роли
+  меньше BUILD_MAX_CLASS_SHARE, а игр с такой сборкой не меньше
+  BUILD_MIN_GAMES. Файл связки с этой сборкой вместо ходовой — прямо в
+  troll.json.
+
+Движок программы берёт тролл-пики своей роли кандидатами и ставит их по
+тому же счёту, что обычные (матчапы, синергия, дыры состава), — так они
+«немного подходят драфту».
+
+Зовётся из export_runes.main по той же выжимке (export_snapshot): второй
+проход по рабочей базе на коллекторе стоил бы ещё минуты чтения с диска.
+Файл — <out>/v1/troll.json, рядом с manifest.json; сайт отдаёт его тем же
+маршрутом /api/stats/v1/…
+"""
+import json
+import math
+from collections import defaultdict
+
+# ── Пороги. Числа на глаз по выжимке 16.22–16.23 (3,5 млн матчей), журнал
+# 2026-12-09-troll-picks: ~70 пиков вида role и ~40 вида build на роль-другую.
+ROLE_MIN_GAMES = 300          # игр связки за окно патчей: на меньшем руны и сборка — шум
+ROLE_MAX_CHAMP_SHARE = 0.15   # доля игр чемпиона на этой роли: выше — это его роль
+ROLE_MAX_ROLE_SHARE = 0.003   # доля игр роли: выше — пик уже просто непопулярный, не тролль
+# Классика тролля из сообщества — разрешено чуть чаще (до CLASSIC_MAX_ROLE_SHARE):
+# Эш и Тимо саппорты, Тимо в лесу, Мальфит на миде и саппорте берут
+# в 0,35–0,55% игр роли, а для игроков это и есть «тролл-пик» (Эш и Тимо
+# саппортов владелец назвал первыми).
+CLASSIC = {
+    (22, 'support'),   # Эш
+    (17, 'support'),   # Тимо
+    (17, 'jungle'),
+    (54, 'support'),   # Мальфит
+    (54, 'mid'),
+    (45, 'support'),   # Вейгар
+    (35, 'support'),   # Шако
+    (517, 'support'),  # Сайлас
+}
+CLASSIC_MAX_ROLE_SHARE = 0.008
+MIN_WR = 42.0                 # % побед: тролль, но не подарок врагу (Джин в лесу — 41,7…42)
+SMITE = 11                    # Кара: в лесу без неё — не лес, а разметка Riot ошиблась
+JUNGLE_MIN_SMITE = 0.9
+LANE_MAX_SMITE = 0.1
+
+BUILD_MIN_ROLE_GAMES = 3000   # своя роль: игр столько, что «необычная сборка» отличима от шума
+BUILD_MAX_CLASS_SHARE = 0.08  # класс предметов, который чемпион на роли почти не собирает
+BUILD_MIN_GAMES = 150         # игр со сборкой этого класса
+BUILD_CLASS_MAJORITY = 0.66   # сборка «этого класса» — две трети её легендарных предметов
+BUILD_MIN_ITEMS = 3           # и их не меньше трёх (короче — обрывок игры)
+
+# Класс предмета — по характеристикам из Data Dragon. «Чародей» — лечение и
+# щиты союзникам. Предметы поддержки всей команды (Медальон, Клятва рыцаря,
+# Зик, Бандл-трубы) не в счёт ни одному классу: их берут саппорты любого
+# склада, и у Лулу с Нами они выходили «необычной танк-сборкой».
+CLASS_NAMES = ('ap', 'ad', 'mk', 'tank', 'ench')
+TEAM_UTILITY = {3050, 3109, 3190, 2524}
+
+
+def item_classes(items: dict) -> dict[int, str]:
+    """id → класс для завершённых легендарных предметов Ущелья.
+
+    items — раздел data из item.json Data Dragon. ap — сила умений, ad —
+    атака (брузеры и летальность вместе), mk — стрелок (крит и скорость
+    атаки), tank — здоровье и защита, ench — лечение и щиты. hybrid (атака
+    и сила умений сразу: Гинсу, Штык) и util (поддержка команды) классом
+    сборки не считаются."""
+    out = {}
+    for k, v in items.items():
+        if not v.get('maps', {}).get('11') or v.get('into'):
+            continue
+        gold = v.get('gold', {})
+        if not gold.get('purchasable') or gold.get('total', 0) < 2000:
+            continue
+        tags = set(v.get('tags', []))
+        if 'Boots' in tags:
+            continue
+        s = v.get('stats', {})
+        ap = s.get('FlatMagicDamageMod', 0)
+        ad = s.get('FlatPhysicalDamageMod', 0)
+        crit = s.get('FlatCritChanceMod', 0)
+        asp = s.get('PercentAttackSpeedMod', 0)
+        hp = s.get('FlatHPPoolMod', 0) + s.get('FlatArmorMod', 0) + s.get('FlatSpellBlockMod', 0)
+        base = int(k) % 10000    # 32xxxx — те же предметы с другим номером
+        if base in TEAM_UTILITY:
+            c = 'util'
+        elif 'Damage' in tags and ap and ad:
+            c = 'hybrid'
+        elif crit:
+            c = 'mk'
+        elif ap >= 40 or ('SpellDamage' in tags and ap and 'ManaRegen' not in tags):
+            c = 'ap'
+        elif 'ManaRegen' in tags or base == 3222:   # Благословение Микаэля — без маны
+            c = 'ench'
+        elif ad or 'Damage' in tags:
+            c = 'mk' if asp >= 0.3 else 'ad'
+        elif asp >= 0.3:
+            c = 'mk'
+        elif hp:
+            c = 'tank'
+        else:
+            continue
+        out[int(k)] = c
+    return out
+
+
+def load_item_classes() -> dict[int, str]:
+    """Классы предметов свежего Data Dragon. Нет сети — пусто: тогда тролл-
+    сборок в выгрузке нет, тролл-роли остаются."""
+    try:
+        import urllib.request
+        ver = json.load(urllib.request.urlopen(
+            'https://ddragon.leagueoflegends.com/api/versions.json', timeout=15))[0]
+        data = json.load(urllib.request.urlopen(
+            f'https://ddragon.leagueoflegends.com/cdn/{ver}/data/en_US/item.json',
+            timeout=20))['data']
+        return item_classes(data)
+    except Exception as e:
+        print(f'тролл-пики: классы предметов не загрузились ({e}) — без тролл-сборок', flush=True)
+        return {}
+
+
+def wr(games: int, wins: int) -> float:
+    return 100.0 * wins / games if games else 50.0
+
+
+def build_class(ids: list[int], cls: dict[int, str]) -> str | None:
+    """Класс сборки: тот, что у двух третей её легендарных предметов."""
+    cs = [cls[i] for i in ids if cls.get(i) in CLASS_NAMES]
+    if len(cs) < BUILD_MIN_ITEMS:
+        return None
+    top = max(set(cs), key=cs.count)
+    return top if cs.count(top) / len(cs) >= BUILD_CLASS_MAJORITY else None
+
+
+def role_picks(con, ps: list[str], available: set[str]) -> list[dict]:
+    """Чемпионы не на своей роли (вид role). available — связки, чьи файлы
+    уже выгружены: сборку и руны программа берёт из них."""
+    ph = ','.join('?' * len(ps))
+    rows = con.execute(f"""SELECT champion_id, role, SUM(games), SUM(wins) FROM base_wr
+                           WHERE patch IN ({ph}) GROUP BY champion_id, role""", ps).fetchall()
+    champ_total, role_total, main_role = defaultdict(int), defaultdict(int), {}
+    for c, r, g, _ in rows:
+        champ_total[c] += g
+        role_total[r] += g
+        if g > main_role.get(c, ('', -1))[1]:
+            main_role[c] = (r, g)
+    smite = defaultdict(lambda: [0, 0])
+    for c, r, sp, g in con.execute(f"""SELECT champion_id, role, spells, SUM(games) FROM spell_wr
+                                        WHERE patch IN ({ph}) GROUP BY champion_id, role, spells""", ps):
+        s = smite[(c, r)]
+        s[1] += g
+        if str(SMITE) in sp.split(','):
+            s[0] += g
+
+    out = []
+    for c, r, g, w in rows:
+        if g < ROLE_MIN_GAMES or main_role[c][0] == r or f'{c}-{r}' not in available:
+            continue
+        share, role_share = g / champ_total[c], g / role_total[r]
+        cap = CLASSIC_MAX_ROLE_SHARE if (c, r) in CLASSIC else ROLE_MAX_ROLE_SHARE
+        if share > ROLE_MAX_CHAMP_SHARE or role_share > cap or wr(g, w) < MIN_WR:
+            continue
+        sm, st = smite[(c, r)]
+        sm = sm / st if st else 0.0
+        if sm < JUNGLE_MIN_SMITE if r == 'jungle' else sm > LANE_MAX_SMITE:
+            continue
+        out.append({
+            'c': c, 'r': r, 'kind': 'role',
+            'games': g, 'wr': round(wr(g, w), 1),
+            'share': round(100 * share, 2),          # % игр чемпиона
+            'roleShare': round(100 * role_share, 3), # % игр роли
+            # Насколько редко, 0…1: 1 — один из десяти тысяч на роли, 0 — у
+            # потолка доли. Движок чуть поднимает редких (TROLL_RARE).
+            'rare': round(min(1.0, max(0.0, math.log(CLASSIC_MAX_ROLE_SHARE / role_share)
+                                         / math.log(CLASSIC_MAX_ROLE_SHARE / 0.0001))), 2),
+        })
+    return out
+
+
+def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]:
+    """Своя роль, чужой класс сборки (вид build). stats_of(champ, role) —
+    файл связки из export_runes.build_champ_role; в нём ходовая сборка
+    заменяется необычной."""
+    # Импорт здесь: export_runes импортирует этот модуль, и наоборот на уровне
+    # файла получился бы круг.
+    from export_runes import (purchase_order, fill_to_six, grow_core, core_games,
+                              MIN_BUILD_ROW)
+    if not cls:
+        return []
+    ph = ','.join('?' * len(ps))
+    big = [(c, r, g) for c, r, g in con.execute(
+        f"""SELECT champion_id, role, SUM(games) g FROM base_wr WHERE patch IN ({ph})
+            GROUP BY champion_id, role HAVING g >= ?""", [*ps, BUILD_MIN_ROLE_GAMES])]
+    out = []
+    for c, r, _ in big:
+        raw, strata_g, strata_w = [], defaultdict(int), defaultdict(int)
+        for b, g, w in con.execute(f"""SELECT items, SUM(games), SUM(wins) FROM item_build
+                                       WHERE champion_id=? AND role=? AND patch IN ({ph})
+                                       GROUP BY items""", [c, r, *ps]):
+            ids = [int(x) for x in b.split(',') if x]
+            strata_g[len(ids)] += g
+            strata_w[len(ids)] += w
+            if ids and g >= MIN_BUILD_ROW:
+                raw.append((ids, g, w))
+        strata = {n: wr(strata_g[n], strata_w[n]) for n in strata_g}
+        # Доли классов на роли — по предметам всех сборок, взвешенно играми.
+        share, by_cls = defaultdict(float), defaultdict(list)
+        for ids, g, w in raw:
+            cs = [cls[i] for i in ids if cls.get(i) in CLASS_NAMES]
+            for x in cs:
+                share[x] += g / len(cs)
+            k = build_class(ids, cls)
+            if k:
+                by_cls[k].append((ids, g, w))
+        total = sum(share.values())
+        if not total:
+            continue
+        best = None
+        for k, rows in by_cls.items():
+            g = sum(x[1] for x in rows)
+            if share[k] / total >= BUILD_MAX_CLASS_SHARE or g < BUILD_MIN_GAMES:
+                continue
+            if best is None or g > best[1]:
+                best = (k, g, rows)
+        if best is None:
+            continue
+        k, g, rows = best
+        # Сборка этого класса — как ходовая у export_runes: ядро, которое
+        # покупают вместе, добитое до шести ходовыми предметами ТЕХ ЖЕ сборок,
+        # в порядке покупки.
+        it = defaultdict(int)
+        for ids, rg, _ in rows:
+            for i in ids:
+                it[i] += rg
+        popular = sorted(it, key=lambda i: -it[i])
+        core = grow_core(rows, popular)
+        if len(core) < BUILD_MIN_ITEMS:
+            continue
+        cg, cw, exp = core_games(core, rows, strata)
+        stats = stats_of(c, r)
+        if not stats:
+            continue
+        champ_wr = stats['wr']
+        delta = (100.0 * cw / cg - exp) * (cg / (cg + 800.0)) if cg else 0.0
+        stats = dict(stats)
+        stats['builds'] = [{
+            'items': purchase_order(fill_to_six(core, popular), rows, popular),
+            'core': sorted(core),
+            'games': cg,
+            'wr': round(champ_wr + delta, 1),
+            'delta': round(delta, 1),
+        }]
+        # Подбору под врагов в программе тролль не нужен, а ходовые предметы
+        # чемпиона утянули бы сборку обратно к обычной: оставляем только
+        # предметы этого класса.
+        stats['items'] = [i for i in stats.get('items', []) if cls.get(i['id']) == k]
+        # Тяжёлое и программе в тролль-режиме не нужное.
+        for heavy in ('vs', 'vsDuo', 'perkVs'):
+            stats.pop(heavy, None)
+        stats['vs'] = {}
+        out.append({
+            'c': c, 'r': r, 'kind': 'build', 'cls': k,
+            'games': g, 'wr': round(wr(g, sum(x[2] for x in rows)), 1),
+            'clsShare': round(100 * share[k] / total, 1),
+            'rare': round(min(1.0, max(0.0, 1 - share[k] / total / BUILD_MAX_CLASS_SHARE)), 2),
+            'stats': stats,
+        })
+    return out
+
+
+def export(con, ps: list[str], available: set[str], stats_of) -> dict:
+    """Всё для troll.json. con — выжимка (export_snapshot)."""
+    roles = role_picks(con, ps, available)
+    builds = build_picks(con, ps, load_item_classes(), stats_of)
+    # Одна связка — один тролль: чемпион не на своей роли важнее.
+    seen = {(p['c'], p['r']) for p in roles}
+    picks = roles + [p for p in builds if (p['c'], p['r']) not in seen]
+    return {'version': 1, 'patches': ps, 'picks': picks}

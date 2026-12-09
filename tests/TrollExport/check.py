@@ -1,0 +1,133 @@
+# -*- coding: utf-8 -*-
+"""
+TrollExport — выгрузка тролл-пиков (pipeline/export_troll.py, с 09.12.2026)
+для режима «Тролл-пики» в программе.
+
+  1. классы предметов по Data Dragon: Зуб Нашора — ap, Грань — mk, Шипованный
+     доспех — tank, Искупление — ench, Гинсу — hybrid; Медальон и Клятва
+     рыцаря (и их номера 32xxxx) — util: их берут саппорты любого склада, и
+     у Лулу с Нами они выходили «тролл-танк-сборкой»;
+  2. офф-роль попадает в список, когда редка и для чемпиона, и для роли, игр
+     хватает и побеждают не безнадёжно; не попадает основная роль, частая на
+     роли (не «классика»), слишком проигрышная, лес без Кары, линия с Карой,
+     связка без файла (её рун и сборки у программы не будет);
+  3. «классике» (Тимо саппорт) разрешена доля роли повыше.
+
+Своя маленькая база-выжимка во временной папке (таблицы как у
+export_snapshot). Сеть не нужна. Рабочих баз не трогает.
+
+    python tests/TrollExport/check.py        # 0 — всё хорошо, 1 — нет
+"""
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding='utf-8')
+
+ROOT = Path(__file__).resolve().parents[2]
+TMP = Path(tempfile.mkdtemp(prefix='cp-trollexport-'))
+sys.path.insert(0, str(ROOT / 'pipeline'))
+import export_troll as et            # noqa: E402
+
+failures: list[str] = []
+PS = ['16.22', '16.23']
+
+
+def check(ok: bool, what: str):
+    print(f'  {"ok  " if ok else "FAIL"} {what}')
+    if not ok:
+        failures.append(what)
+
+
+# ── 1. Классы предметов ────────────────────────────────────────────────────
+print('1. классы предметов')
+
+
+def item(tags, stats, total=3000):
+    return {'maps': {'11': True}, 'gold': {'purchasable': True, 'total': total},
+            'tags': tags, 'stats': stats}
+
+
+items = {
+    '3115': item(['AttackSpeed', 'SpellDamage', 'OnHit'], {'FlatMagicDamageMod': 80, 'PercentAttackSpeedMod': 0.5}),
+    '3031': item(['CriticalStrike', 'Damage'], {'FlatCritChanceMod': 0.25, 'FlatPhysicalDamageMod': 75}),
+    '3075': item(['Health', 'Armor'], {'FlatHPPoolMod': 150, 'FlatArmorMod': 75}),
+    '3107': item(['SpellDamage', 'ManaRegen'], {'FlatMagicDamageMod': 30}),
+    '3124': item(['Damage', 'AttackSpeed', 'SpellDamage'], {'FlatMagicDamageMod': 30, 'FlatPhysicalDamageMod': 30}),
+    '3190': item(['Health', 'SpellBlock', 'Armor', 'Aura'], {'FlatHPPoolMod': 200, 'FlatArmorMod': 30}),
+    '323109': item(['Health', 'Armor'], {'FlatHPPoolMod': 300, 'FlatArmorMod': 50}),
+    '3006': item(['Boots', 'AttackSpeed'], {'PercentAttackSpeedMod': 0.35}, 1100),
+    '1036': item(['Damage'], {'FlatPhysicalDamageMod': 10}, 350),
+}
+cls = et.item_classes(items)
+want = {3115: 'ap', 3031: 'mk', 3075: 'tank', 3107: 'ench', 3124: 'hybrid', 3190: 'util', 323109: 'util'}
+check(all(cls.get(k) == v for k, v in want.items()), f'классы: {cls}')
+check(3006 not in cls and 1036 not in cls, 'обувь и компоненты классов не имеют')
+check(et.build_class([3190, 323109, 3107, 3107], cls) is None,
+      'сборка из Медальона, Клятвы и двух лекарских — не «танк» (util не в счёт, на класс мало)')
+check(et.build_class([3115, 3115, 3115, 3031], cls) == 'ap', 'три AP из четырёх — AP-сборка')
+
+# ── 2–3. Офф-роли ──────────────────────────────────────────────────────────
+print('2. офф-роли')
+con = sqlite3.connect(str(TMP / 'snap.db'))
+con.execute('CREATE TABLE base_wr (champion_id, role, patch, games, wins)')
+con.execute('CREATE TABLE spell_wr (champion_id, role, spells, patch, games, wins)')
+
+FLASH_IGNITE, FLASH_SMITE = '4,14', '4,11'
+
+
+def combo(c, r, games, wr, spells=FLASH_IGNITE):
+    con.execute('INSERT INTO base_wr VALUES (?,?,?,?,?)', (c, r, '16.23', games, round(games * wr)))
+    con.execute('INSERT INTO spell_wr VALUES (?,?,?,?,?,?)', (c, r, spells, '16.23', games, round(games * wr)))
+
+
+# Наполнитель: на каждой роли — пять миллионов игр, как в выжимке двух патчей.
+for i, r in enumerate(['top', 'jungle', 'mid', 'adc', 'support']):
+    combo(900 + i, r, 5_000_000, 0.5, FLASH_SMITE if r == 'jungle' else FLASH_IGNITE)
+
+combo(202, 'adc', 150_000, 0.5)                         # Джин: основная роль
+combo(202, 'jungle', 1_800, 0.42, FLASH_SMITE)          # лес с Карой — тролль
+combo(202, 'top', 4_600, 0.459)                         # топ — тролль
+combo(202, 'mid', 1_000, 0.38)                          # проигрышный — нет
+combo(85, 'top', 12_000, 0.5)                           # Кеннен: основная
+combo(85, 'adc', 1_000, 0.488)                          # стрелок — тролль
+combo(85, 'jungle', 900, 0.47)                          # лес БЕЗ Кары — нет
+combo(85, 'support', 500, 0.5, FLASH_SMITE)             # линия С Карой — нет
+combo(17, 'top', 230_000, 0.5)                           # Тимо: основная
+combo(17, 'support', 25_000, 0.5)                       # 0,5% роли — классика, да
+combo(18, 'adc', 250_000, 0.5)                           # Тристана: основная
+combo(18, 'mid', 25_000, 0.48)                          # 0,5% роли, не классика — нет
+combo(51, 'adc', 60_000, 0.5)                           # Кейтлин
+combo(51, 'support', 400, 0.46)                         # файла связки нет — нет
+combo(99, 'mid', 2_000, 0.5)                            # Люкс
+combo(99, 'adc', 200, 0.5)                              # мало игр — нет
+con.commit()
+
+available = {'202-jungle', '202-top', '202-mid', '202-adc', '85-adc', '85-jungle', '85-support',
+             '85-top', '17-support', '17-top', '18-mid', '99-adc'}
+picks = {(p['c'], p['r']): p for p in et.role_picks(con, PS, available)}
+print('   ', sorted(picks))
+check((202, 'jungle') in picks and (202, 'top') in picks and (85, 'adc') in picks,
+      'Джин в лесу (с Карой) и на топе, Кеннен стрелком — в списке')
+check((202, 'adc') not in picks and (85, 'top') not in picks, 'основные роли — нет')
+check((202, 'mid') not in picks, 'проигрышная связка (38%) — нет')
+check((85, 'jungle') not in picks, 'лес без Кары — нет (ошибка разметки ролей)')
+check((85, 'support') not in picks, 'линия с Карой — нет')
+check((51, 'support') not in picks, 'связки без файла рун и сборки — нет')
+check((99, 'adc') not in picks, 'меньше ROLE_MIN_GAMES игр — нет')
+check((18, 'mid') not in picks, '0,5% игр роли и не классика — нет')
+print('3. классика')
+check((17, 'support') in picks, 'Тимо саппорт на 0,5% роли — классика, есть')
+p = picks.get((85, 'adc'))
+check(p is not None and p['kind'] == 'role' and 0 < p['rare'] <= 1 and p['share'] > 0 and p['roleShare'] > 0,
+      f'у пика вид, доли и редкость: {p}')
+check(picks.get((202, 'jungle'), {}).get('rare', 0) > picks.get((17, 'support'), {}).get('rare', 1),
+      'Джин в лесу реже Тимо саппорта — и редкость у него выше')
+con.close()
+
+shutil.rmtree(TMP, ignore_errors=True)
+print()
+print('ВСЁ ХОРОШО' if not failures else f'ПРОВАЛЕНО: {len(failures)}')
+sys.exit(1 if failures else 0)

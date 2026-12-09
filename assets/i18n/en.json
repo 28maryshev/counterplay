@@ -751,7 +751,9 @@
     "placeRememberHint": "Where the window stood at the end of the last draft. The first time, over the client with the champion grid visible",
     "clientSize": "Match the client size",
     "clientSizeHint": "Scales the window to the League client resolution. Auto reads the current one",
-    "sizeAuto": "Auto"
+    "sizeAuto": "Auto",
+    "draftTroll": "Troll picks (normals)",
+    "draftTrollHint": "In normal games, suggestions become rare picks and unusual builds from our match data: Teemo support, Jhin jungle, AP Twitch. They still fit the draft. Ranked games keep the usual suggestions"
   },
   "chart": {
     "noRating": "Play a few ranked games — the rank chart fills in as LP changes."
@@ -1087,6 +1089,21 @@
       "third": "third",
       "fourth": "fourth",
       "fifth": "fifth"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tagBuild": "Troll: {0}",
+    "tipRole": "{0} as {1}: {2}% of their games; only 1 in {3} games in this role has them. Win rate {4}% over {5} games (all ranks, latest patches). Runes and build appear in the panel after you lock in",
+    "tipBuild": "{0} in their usual role with an off-class build: {1}. {3}% of their {2} games use it, {4} games. Runes and build appear in the panel after you lock in",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Troll build, exactly as players build it in our matches. No adapting to enemies: that would turn it back into the usual build",
+    "cls": {
+      "ap": "AP build",
+      "ad": "AD build",
+      "mk": "crit build",
+      "tank": "tank build",
+      "ench": "enchanter build"
     }
   }
 }

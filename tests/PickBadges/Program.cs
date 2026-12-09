@@ -145,7 +145,9 @@ internal static class Program
         var ru = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo, "assets/i18n/ru.json"))).RootElement;
         var en = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo, "assets/i18n/en.json"))).RootElement;
         var icons = ru.GetProperty("pickIcon").EnumerateObject().Select(p => p.Name).Where(n => n != "common").ToList();
-        var kinds = TagKinds.Concat(icons).Concat(PairKinds.Select(k => "pair." + k)).ToList();
+        // troll — тег режима «Тролл-пики» (RecommendationEngine.Troll.cs): свои
+        // строки troll.*, не pickTag.*.
+        var kinds = TagKinds.Append("troll").Concat(icons).Concat(PairKinds.Select(k => "pair." + k)).ToList();
 
         var noGlyph = kinds.Where(k => Glyphs.Of(k) is null).ToList();
         Check($"у каждого вида есть значок ({kinds.Count})", noGlyph.Count == 0, noGlyph.Count == 0 ? "все" : string.Join(", ", noGlyph));
@@ -159,6 +161,7 @@ internal static class Program
         [
             .. TagKinds.Where(k => k != "synergy").Select(k => k == "blind" ? "pickTag.blindSafe" : $"pickTag.{k}"),
             "pickTag.blindRisky", "pickTag.synergy", "pickTag.synergyWord", "pickTag.teamTip",
+            "troll.tagRole", "troll.tagBuild", "troll.tipRole", "troll.tipBuild",
             .. icons.Select(k => $"pickIcon.{k}"), "pickIcon.common",
             .. PairKinds.Select(k => $"pairShort.{k}"),
             "reason.hardMatchups", "reason.synBad", "reason.pairBad", "reason.fewGames", "reason.patchUp",

@@ -117,6 +117,9 @@ sealed partial class SettingsWindow
             s.DraftEnabled, v => { s.DraftEnabled = v; MarkDirty(); }), "DraftEnabled"));
         body.Children.Add(Row(Loc.T("settings.draftPersonal"), Loc.T("settings.draftPersonalHint"),
             s.DraftPersonal, v => { s.DraftPersonal = v; MarkDirty(); }));
+        // Тролл-пики — тоже сам подбор, а не его вид: только в нормалах (TrollPicks).
+        body.Children.Add(Row(Loc.T("settings.draftTroll"), Loc.T("settings.draftTrollHint"),
+            s.DraftTroll, v => { s.DraftTroll = v; MarkDirty(); }));
         body.Children.Add(PreviewedChoice("DraftCount", Loc.T("settings.draftCount"), Loc.T("settings.draftCountHint"),
             [("6", "6"), ("8", "8"), ("10", "10")],
             s.DraftCount.ToString(), v => { s.DraftCount = int.Parse(v); MarkDirty(); }));
