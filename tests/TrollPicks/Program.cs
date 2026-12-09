@@ -105,6 +105,13 @@ internal static class Program
         Check("в разборе по слагаемым — надбавка за редкость, сумма слагаемых — счёт",
               troll.Zip(parts).All(x => x.Second.Any(p => p.Key == "troll" && p.Points > 0)
                                         && Math.Abs(x.Second.Sum(p => p.Points) - x.First.Score) < 1e-6), "");
+        // Сила в патче, наигранность и личный винрейт от драфта не зависят и
+        // посчитаны на обычной сборке — в тролль-режиме их в счёте нет
+        // (владелец, 09.12: «сила в патче вообще не должна влиять», «убери
+        // наигранность — хочется играть на разных чемпионах»).
+        Check("сила в патче, наигранность и личный винрейт в счёте тролля — 0",
+              parts.All(ps => ps.Where(p => p.Key is "base" or "comfort" or "personal").All(p => p.Points == 0)),
+              string.Join(" ", parts.Select(ps => ps.FirstOrDefault(p => p.Key == "base").Points.ToString("0.0"))));
         var fit = troll.Zip(parts).Select(x => x.First.Score - x.Second.Where(p => p.Key == "troll").Sum(p => p.Points)).ToList();
         Check("счёт — по драфту, а не одна редкость", fit.Distinct().Count() > 1 && fit.Any(f => Math.Abs(f) > 0.01),
               string.Join(" ", fit.Select(f => f.ToString("+0.00;−0.00"))));

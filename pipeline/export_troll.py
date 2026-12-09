@@ -34,6 +34,7 @@ export_troll.py — тролл-пики для режима «Тролл-пик�
 """
 import json
 import math
+from pathlib import Path
 from collections import defaultdict
 
 # ── Пороги. Числа на глаз по выжимке 16.22–16.23 (3,5 млн матчей), журнал
@@ -54,9 +55,11 @@ CLASSIC = {
     (45, 'support'),   # Вейгар
     (35, 'support'),   # Шако
     (517, 'support'),  # Сайлас
+    (202, 'jungle'),   # Джин — владелец назвал первым; по 4 патчам 39,8% побед
 }
 CLASSIC_MAX_ROLE_SHARE = 0.008
-MIN_WR = 41.5                 # % побед: тролль, но не подарок врагу (Джин в лесу — 41,7: владелец назвал его первым)
+MIN_WR = 41.5                 # % побед: тролль, но не подарок врагу
+MIN_WR_CLASSIC = 39.0         # классике — ниже: Джин в лесу по всем 4 патчам 39,8% (16.20 — 38%, 16.23 — 43%)
 SMITE = 11                    # Кара: в лесу без неё — не лес, а разметка Riot ошиблась
 JUNGLE_MIN_SMITE = 0.9
 LANE_MAX_SMITE = 0.1
@@ -122,20 +125,25 @@ def item_classes(items: dict) -> dict[int, str]:
     return out
 
 
-def load_item_classes() -> dict[int, str]:
-    """Классы предметов свежего Data Dragon. Нет сети — пусто: тогда тролл-
-    сборок в выгрузке нет, тролл-роли остаются."""
+def load_items() -> dict:
+    """Раздел data item.json свежего Data Dragon. Нет сети — пусто: тогда
+    тролл-сборок в выгрузке нет, тролл-роли остаются, старые предметы не
+    отсеиваются."""
     try:
         import urllib.request
         ver = json.load(urllib.request.urlopen(
             'https://ddragon.leagueoflegends.com/api/versions.json', timeout=15))[0]
-        data = json.load(urllib.request.urlopen(
+        return json.load(urllib.request.urlopen(
             f'https://ddragon.leagueoflegends.com/cdn/{ver}/data/en_US/item.json',
             timeout=20))['data']
-        return item_classes(data)
     except Exception as e:
-        print(f'тролл-пики: классы предметов не загрузились ({e}) — без тролл-сборок', flush=True)
+        print(f'тролл-пики: справочник предметов не загрузился ({e}) — без тролл-сборок', flush=True)
         return {}
+
+
+def load_item_classes() -> dict[int, str]:
+    """Классы предметов свежего Data Dragon (load_items)."""
+    return item_classes(load_items())
 
 
 def wr(games: int, wins: int) -> float:
@@ -168,12 +176,17 @@ RELAXED = {
 
 
 def slim(stats: dict) -> dict:
-    """Файл связки без того, что программе в тролл-режиме не нужно, —
-    поправок против соперников: подбора под состав у тролля нет."""
+    """Файл связки без того, что программе в тролл-режиме не нужно: подбора
+    рун и сборки под состав у тролля нет — значит, не нужны ни поправки
+    против соперников, ни доли мелких рун, ни ходовые предметы. Два
+    кейстоуна, сборки, спеллы — около полукилобайта на пик вместо десятков."""
     stats = dict(stats)
     for heavy in ('vs', 'vsDuo', 'perkVs'):
         stats.pop(heavy, None)
     stats['vs'] = {}
+    stats['items'] = []
+    stats['keystones'] = [{k: v for k, v in ks.items() if k not in ('share', 'subShare', 'subPick')}
+                          for ks in stats.get('keystones', [])[:2]]
     return stats
 
 
@@ -222,7 +235,8 @@ def role_picks(con, ps: list[str], available: set[str], own_stats=None) -> list[
             continue
         share, role_share = g / champ_total[c], g / role_total[r]
         cap = CLASSIC_MAX_ROLE_SHARE if (c, r) in CLASSIC else ROLE_MAX_ROLE_SHARE
-        if share > ROLE_MAX_CHAMP_SHARE or role_share > cap or wr(g, w) < MIN_WR:
+        floor = MIN_WR_CLASSIC if (c, r) in CLASSIC else MIN_WR
+        if share > ROLE_MAX_CHAMP_SHARE or role_share > cap or wr(g, w) < floor:
             continue
         sm, st = smite[(c, r)]
         sm = sm / st if st else 0.0
@@ -300,10 +314,8 @@ def with_class_build(stats: dict, rows, strata: dict, k: str, cls: dict[int, str
         'wr': round(stats['wr'] + delta, 1),
         'delta': round(delta, 1),
     }]
-    # Подбору под врагов в программе тролль не нужен, а ходовые предметы
-    # чемпиона утянули бы сборку обратно к обычной: оставляем только
-    # предметы этого класса.
-    stats['items'] = [i for i in stats.get('items', []) if cls.get(i['id']) == k]
+    # Ходовые предметы чемпиона (для подбора под врагов) троллю не нужны —
+    # они утянули бы сборку к обычной; slim их и убирает.
     return slim(stats)
 
 
@@ -462,10 +474,40 @@ def describe(con, ps: list[str], cls: dict[int, str], picks: list[dict], stats_o
         p['novel'] = round(novel(c, r, k), 2)
 
 
-def export(con, ps: list[str], available: set[str], stats_of) -> dict:
-    """Всё для troll.json. con — выжимка (export_snapshot)."""
-    cls = load_item_classes()
-    roles = role_picks(con, ps, available, lambda c, r: relaxed_stats(con, c, r, ps))
+def drop_removed_items(con, items: dict, log=print):
+    """Сборки с предметами, которых в игре больше нет, — вон из выжимки.
+    Окно тролль-пиков — все патчи базы (сила в патче тут ни при чём), и
+    предметы, убранные или заменённые за эти патчи, иначе попали бы в
+    сборку на карточке. Справочника нет — ничего не трогаем."""
+    if not items:
+        return
+    alive = {int(k) for k in items}
+    dead = [rid for rid, ids in con.execute('SELECT rowid, items FROM item_build')
+            if any(x and int(x) not in alive for x in ids.split(','))]
+    con.executemany('DELETE FROM item_build WHERE rowid = ?', [(r,) for r in dead])
+    con.commit()
+    log(f'тролл-пики: сборок с убранными предметами — {len(dead)}, выброшены')
+
+
+def export(con, ps: list[str], items: dict | None = None) -> dict:
+    """Всё для troll.json. con — выжимка всех патчей (export_snapshot, run);
+    items — справочник предметов (load_items), по умолчанию качается.
+
+    У каждого пика — свой файл связки по тем же патчам (stats): руны и
+    сборка тролля считаются по всем матчам, а не по двум патчам обычных
+    файлов. Связка не набирает обычных порогов — мягкие (relaxed_stats)."""
+    import export_runes as er
+    items = load_items() if items is None else items
+    cls = item_classes(items)
+    cache: dict = {}
+
+    def stats_of(c, r):
+        if (c, r) not in cache:
+            d = er.build_champ_role(con, c, r, ps)
+            cache[(c, r)] = slim(d) if d and d.get('builds') else relaxed_stats(con, c, r, ps)
+        return cache[(c, r)]
+
+    roles = role_picks(con, ps, set(), stats_of)
     builds = build_picks(con, ps, cls, stats_of)
     # Одна связка — один тролль: чемпион не на своей роли важнее.
     seen = {(p['c'], p['r']) for p in roles}
@@ -476,3 +518,68 @@ def export(con, ps: list[str], available: set[str], stats_of) -> dict:
         # панели после пика пусто (13 из 441 на 16.22–16.23).
         picks = [p for p in picks if p.get('build')]
     return {'version': 1, 'patches': ps, 'picks': picks}
+
+
+# ── Запуск из export_runes ─────────────────────────────────────────────────
+# Окно — все содержательные патчи рабочей базы (владелец, 09.12: «лучше из
+# всех матчей, тролль-сборки — это не про силу в патче»). Уборка на коллекторе
+# держит KEEP_PATCHES = 4 патча (prune_db), так что «все» — это они. Выжимка
+# четырёх патчей — минуты чтения диска рядом со сбором, поэтому файл
+# пересчитывается не чаще раза в TROLL_MAX_AGE_H часов или когда сменился
+# набор патчей; между ними export_runes кладёт прежний из кэша.
+TROLL_TABLES = {'base_wr', 'keystone_wr', 'rune_page', 'item_build', 'spell_wr'}
+TROLL_MAX_AGE_H = 20
+
+
+def all_patches(con) -> list[str]:
+    """Все содержательные патчи базы (меньше 5% объёма — мусор начала патча),
+    по возрастанию. patch — TEXT: сортировка численная."""
+    rows = [(p, g) for p, g in con.execute('SELECT patch, SUM(games) FROM base_wr GROUP BY patch')
+            if p and p[0].isdigit()]
+    if not rows:
+        return []
+    top = max(g for _, g in rows)
+    good = [p for p, g in rows if g >= top * 0.05]
+    return sorted(good, key=lambda s: tuple(int(x) for x in s.split('.')))
+
+
+def run(db: str, out_v1: Path, cache_dir: Path | None = None, log=print) -> dict | None:
+    """troll.json в out_v1 по всем патчам рабочей базы db. cache_dir —
+    прежний файл: свежий (TROLL_MAX_AGE_H) и тех же патчей — берётся он, без
+    выжимки. None — патчей нет."""
+    import sqlite3
+    import tempfile
+    import time
+    from export_snapshot import snapshot
+    src = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
+    ps = all_patches(src)
+    src.close()
+    if not ps:
+        return None
+    out = out_v1 / 'troll.json'
+    cached = cache_dir / 'troll.json' if cache_dir else None
+    if cached and cached.exists() and time.time() - cached.stat().st_mtime < TROLL_MAX_AGE_H * 3600:
+        text = cached.read_text(encoding='utf-8')
+        data = json.loads(text)
+        if data.get('patches') == ps:
+            out.write_text(text, encoding='utf-8')
+            log(f'тролл-пики: из кэша ({len(data["picks"])}, патчи {", ".join(ps)})')
+            return data
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='cp-troll-') as tmp:
+        con = snapshot(db, ps, Path(tmp) / 'snap.db', log=log, only=TROLL_TABLES)
+        try:
+            items = load_items()
+            drop_removed_items(con, items, log)
+            data = export(con, ps, items)
+        finally:
+            con.close()
+    data['patch'] = ps[-1]
+    text = json.dumps(data, separators=(',', ':'), ensure_ascii=False)
+    out.write_text(text, encoding='utf-8')
+    if cached:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_text(text, encoding='utf-8')
+    log(f'тролл-пики: {len(data["picks"])} по патчам {", ".join(ps)}, {time.monotonic() - t0:.0f} с, '
+        f'{len(text) // 1024} КБ')
+    return data

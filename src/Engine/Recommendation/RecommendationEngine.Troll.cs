@@ -23,12 +23,18 @@ public sealed partial class RecommendationEngine
             .Select(r =>
             {
                 if (TrollPicks.Find(r.ChampionId, myRole) is not { } t) return r;
-                var pts = W_TROLL_RARE * t.Rare + W_TROLL_NOVEL * t.Novel;
-                return r with
-                {
-                    Score = r.Score + pts,
-                    Facts = r.Facts is { Parts: { } parts } f ? f with { Parts = [.. parts, ("troll", pts)] } : r.Facts,
-                };
+                // Редкость — только у офф-роли (как редко чемпион на этой
+                // роли). У необычной сборки своей роли «редкость» считалась из
+                // той же доли класса, что и необычность, и шла вторым бонусом
+                // за один факт.
+                var pts = W_TROLL_RARE * (t.IsBuild ? 0 : t.Rare) + W_TROLL_NOVEL * t.Novel;
+                if (r.Facts is not { Parts: { } parts } f)
+                    return r with { Score = r.Score + pts };
+                // Не зависящее от драфта — с долей TROLL_STATIC_KEEP (Weights):
+                // сила в патче — нулём.
+                (string Key, double Points)[] kept = [.. parts.Select(p =>
+                    TROLL_STATIC_KEEP.TryGetValue(p.Key, out var k) ? (p.Key, p.Points * k) : p), ("troll", pts)];
+                return r with { Score = kept.Sum(p => p.Points), Facts = f with { Parts = kept } };
             })
             .OrderByDescending(r => r.Score)];
     }

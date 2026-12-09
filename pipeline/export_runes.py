@@ -645,6 +645,10 @@ def main():
     ap = argparse.ArgumentParser(description='Экспорт рун/билдов в статику для сервера')
     ap.add_argument('--db',  default=str(Path(__file__).with_name('data.db')))
     ap.add_argument('--out', default=str(Path(__file__).parent / 'dist' / 'stats'))
+    # Где держать прежний troll.json (export_troll.run): на коллекторе —
+    # cache/troll, чтобы тяжёлая выжимка всех патчей шла раз в сутки, а не на
+    # каждой публикации. Без него — считать каждый раз (проверки, разработка).
+    ap.add_argument('--troll-cache', default=None)
     args = ap.parse_args()
 
     src = sqlite3.connect(f'file:{args.db}?mode=ro', uri=True)
@@ -683,24 +687,18 @@ def main():
                     role_games.setdefault(champ, {})[role] = data['games']
                     written += 1
             print(f'связки посчитаны: {time.monotonic() - t0:.0f} с', flush=True)
-            # Тролл-пики (режим программы для нормалов) — по той же выжимке.
-            # Упали — руны всё равно уезжают: режим без файла просто молчит.
-            t0 = time.monotonic()
-            try:
-                troll = export_troll.export(
-                    con, ps, set(manifest_entries),
-                    lambda c, r: json.loads((out / f'{c}-{r}.json').read_text(encoding='utf-8')))
-                troll['patch'] = patch
-                (Path(args.out) / 'v1' / 'troll.json').write_text(
-                    json.dumps(troll, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
-                kinds = defaultdict(int)
-                for p in troll['picks']:
-                    kinds[p['kind']] += 1
-                print(f'тролл-пики: {dict(kinds)}, {time.monotonic() - t0:.0f} с', flush=True)
-            except Exception as e:
-                print(f'тролл-пики НЕ выгружены: {e!r}', flush=True)
         finally:
             con.close()
+
+    # Тролл-пики (режим программы для нормалов) — своей выжимкой по ВСЕМ
+    # патчам базы, не по окну рун (export_troll.run). Упали — руны всё равно
+    # уезжают: режим без файла просто молчит.
+    try:
+        export_troll.run(args.db, Path(args.out) / 'v1',
+                         Path(args.troll_cache) if args.troll_cache else None,
+                         log=lambda m: print(m, flush=True))
+    except Exception as e:
+        print(f'тролл-пики НЕ выгружены: {e!r}', flush=True)
 
     # Основная роль каждого чемпиона (где больше игр). Нужна там, где клиент не
     # раскрывает позицию: custom games, блайнд — руны всё равно показываем.

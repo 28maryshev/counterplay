@@ -45,7 +45,9 @@ mkdir -p "$TMP/draft" "$TMP/stats"
 # Тир-лист: общий — в сборку, по серверам — в том (сайт берёт при выборе сервера).
 python3 "$HERE/export_tiers.py" --db "$DB" --out "$TMP/draft" --regions-out "$TMP/stats/tiers"
 python3 "$HERE/export_draft.py" --db "$DB" --out "$TMP/draft"
-python3 "$HERE/export_runes.py" --db "$DB" --out "$TMP/stats"
+# Тролл-пики (export_troll) считаются по всем патчам базы — раз в сутки, между
+# пересчётами прежний файл из кэша.
+python3 "$HERE/export_runes.py" --db "$DB" --out "$TMP/stats" --troll-cache "$HOME/counterplay-collector/cache/troll"
 # Умения чемпионов на страницах контрпиков — свежий Data Dragon, как в программе
 # (до 02.12 сайт показывал июльский снимок). Кэш по версии: внутри патча Data
 # Dragon не трогаем. Не вышло — выкладка идёт дальше, на сайте остаётся прежний

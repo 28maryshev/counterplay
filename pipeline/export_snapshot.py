@@ -54,8 +54,12 @@ def snapshot_sql(table: str, ps: list[str]) -> str:
             f'GROUP BY {cols}, patch ORDER BY {cols}, patch')
 
 
-def snapshot(db: str, ps: list[str], path: Path, log=print) -> sqlite3.Connection:
-    """Маленькая база с патчами ps из db; возвращает соединение с ней."""
+def snapshot(db: str, ps: list[str], path: Path, log=print, only=None) -> sqlite3.Connection:
+    """Маленькая база с патчами ps из db; возвращает соединение с ней.
+    only — переливать только эти таблицы (прочие из SNAPSHOT создаются
+    пустыми, чтобы запросы build_champ_role к ним не падали): тролл-пикам
+    (export_troll) поправки против соперников не нужны, а за все патчи они
+    самые тяжёлые."""
     con = sqlite3.connect(str(path), uri=True)
     # Выжимка одноразовая: журнал и сброс на диск ей не нужны. Память под
     # сортировку GROUP BY — 64 МБ, больше SQLite сам уносит во временные файлы.
@@ -69,7 +73,7 @@ def snapshot(db: str, ps: list[str], path: Path, log=print) -> sqlite3.Connectio
         cols = ', '.join(key)
         con.execute(f'CREATE TABLE main.{table} ({cols}, patch, games, wins)')
         # rune_matchup собирается с 19.11: в базе старше её нет — пустая.
-        if table in have:
+        if table in have and (only is None or table in only):
             con.execute(snapshot_sql(table, ps), ps)
         idx = ', '.join(key[:SNAPSHOT_INDEX.get(table, 2)])
         con.execute(f'CREATE INDEX main.ix_{table} ON {table} ({idx})')

@@ -14,7 +14,9 @@ TrollExport — выгрузка тролл-пиков (pipeline/export_troll.py
   3. «классике» (Тимо саппорт) разрешена доля роли повыше;
   4. офф-роль без обычного файла связки (страницы рун раздроблены: AP-Рэйкан
      на миде) получает свой файл по мягким порогам, и пороги обычной
-     выгрузки после этого возвращаются.
+     выгрузки после этого возвращаются;
+  5. окно — все содержательные патчи, сборки с убранными из игры
+     предметами выбрасываются.
 
 Своя маленькая база-выжимка во временной папке (таблицы как у
 export_snapshot). Сеть не нужна. Рабочих баз не трогает.
@@ -178,6 +180,16 @@ check(own is not None and own['keystones'] and own['keystones'][0]['id'] == ELEC
 check(own is not None and own.get('vs') == {} and 'perkVs' not in own, 'поправок против соперников в ней нет')
 check((er.MIN_PAGE, er.MIN_KEYSTONE, er.MIN_GAMES, er.MIN_PAGE_SHARE, er.MIN_BUILD, er.MIN_ITEM) == limits,
       f'пороги обычной выгрузки после неё на месте: {limits}')
+
+print('5. все патчи и убранные предметы')
+check(et.all_patches(work) == [P], f'патчи выгрузки — все содержательные: {et.all_patches(work)}')
+rakan_mid('item_build', '3020,9999,4645', 50, 25)          # 9999 — предмета больше нет
+work.commit()
+before = work.execute('SELECT COUNT(*) FROM item_build').fetchone()[0]
+et.drop_removed_items(work, {str(i): {} for i in (3020, 4645, 4646, 6653, 3089, 3118)}, log=lambda m: None)
+after = work.execute('SELECT COUNT(*) FROM item_build').fetchone()[0]
+check(before - after == 1 and not work.execute("SELECT 1 FROM item_build WHERE items LIKE '%9999%'").fetchone(),
+      f'сборка с убранным предметом выброшена, прочие на месте: {before} → {after}')
 work.close()
 
 shutil.rmtree(TMP, ignore_errors=True)
