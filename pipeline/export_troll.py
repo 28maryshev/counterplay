@@ -14,7 +14,9 @@ export_troll.py — тролл-пики для режима «Тролл-пик�
   ниже порога, с которым движок вообще считает чемпиона кандидатом роли). Игр
   хватает на руны и сборку, побеждают не совсем безнадёжно. Сборка — та, что
   на этой роли и собирают (у Тимо саппорта — Злоба и Мучения Лиандри): файл
-  связки и так лежит на сайте, в troll.json — только ссылка.
+  связки и так лежит на сайте, в troll.json — только ссылка. Нет файла (игр
+  мало, страницы рун дробятся — AP-Рэйкан на миде) — свой файл по порогам
+  RELAXED прямо в troll.json.
 - **build** — чемпион на своей роли, но со сборкой не своего класса (AP-Твич,
   летальный Дариус, крит-Кейл): класс предметов, который у него на роли
   меньше BUILD_MAX_CLASS_SHARE, а игр с такой сборкой не меньше
@@ -149,9 +151,54 @@ def build_class(ids: list[int], cls: dict[int, str]) -> str | None:
     return top if cs.count(top) / len(cs) >= BUILD_CLASS_MAJORITY else None
 
 
-def role_picks(con, ps: list[str], available: set[str]) -> list[dict]:
+# Пороги export_runes для связки, у которой обычного файла нет (own_stats):
+# игр мало, и страницы рун дробятся — у Рэйкана на миде 565 игр с
+# Электрокутом, а ни одна страница не набирала MIN_PAGE = 40, и связка с
+# чистым AP-Рэйканом выпадала из тролл-пиков (владелец спросил о нём 09.12;
+# так выпадали 6 из 402: ещё Удир на миде, Тарик и Релл на топе, Ког'Мао в
+# лесу, Рэйкан на топе). Для тролля лучшая страница из редких лучше никакой.
+RELAXED = {
+    'MIN_GAMES': ROLE_MIN_GAMES,
+    'MIN_KEYSTONE': 15,
+    'MIN_PAGE': 8,
+    'MIN_PAGE_SHARE': 0.0,
+    'MIN_BUILD': 10,
+    'MIN_ITEM': 15,
+}
+
+
+def slim(stats: dict) -> dict:
+    """Файл связки без того, что программе в тролл-режиме не нужно, —
+    поправок против соперников: подбора под состав у тролля нет."""
+    stats = dict(stats)
+    for heavy in ('vs', 'vsDuo', 'perkVs'):
+        stats.pop(heavy, None)
+    stats['vs'] = {}
+    return stats
+
+
+def relaxed_stats(con, champ: int, role: str, ps: list[str]) -> dict | None:
+    """Файл связки по порогам RELAXED — для офф-роли, у которой обычного
+    файла нет. Пороги export_runes подменяются на время одного вызова и
+    возвращаются в любом случае: следом по тем же функциям считаются
+    обычные связки."""
+    import export_runes as er
+    old = {k: getattr(er, k) for k in RELAXED}
+    try:
+        for k, v in RELAXED.items():
+            setattr(er, k, v)
+        data = er.build_champ_role(con, champ, role, ps)
+    finally:
+        for k, v in old.items():
+            setattr(er, k, v)
+    return slim(data) if data and data.get('builds') else None
+
+
+def role_picks(con, ps: list[str], available: set[str], own_stats=None) -> list[dict]:
     """Чемпионы не на своей роли (вид role). available — связки, чьи файлы
-    уже выгружены: сборку и руны программа берёт из них."""
+    уже выгружены: сборку и руны программа берёт из них. Связке без файла
+    own_stats(champ, role) собирает свой (relaxed_stats) — он едет в
+    troll.json полем stats; не собрал или own_stats нет — связки в списке нет."""
     ph = ','.join('?' * len(ps))
     rows = con.execute(f"""SELECT champion_id, role, SUM(games), SUM(wins) FROM base_wr
                            WHERE patch IN ({ph}) GROUP BY champion_id, role""", ps).fetchall()
@@ -171,7 +218,7 @@ def role_picks(con, ps: list[str], available: set[str]) -> list[dict]:
 
     out = []
     for c, r, g, w in rows:
-        if g < ROLE_MIN_GAMES or main_role[c][0] == r or f'{c}-{r}' not in available:
+        if g < ROLE_MIN_GAMES or main_role[c][0] == r:
             continue
         share, role_share = g / champ_total[c], g / role_total[r]
         cap = CLASSIC_MAX_ROLE_SHARE if (c, r) in CLASSIC else ROLE_MAX_ROLE_SHARE
@@ -181,6 +228,11 @@ def role_picks(con, ps: list[str], available: set[str]) -> list[dict]:
         sm = sm / st if st else 0.0
         if sm < JUNGLE_MIN_SMITE if r == 'jungle' else sm > LANE_MAX_SMITE:
             continue
+        own = None
+        if f'{c}-{r}' not in available:
+            own = own_stats(c, r) if own_stats else None
+            if own is None:
+                continue
         out.append({
             'c': c, 'r': r, 'kind': 'role',
             'games': g, 'wr': round(wr(g, w), 1),
@@ -190,6 +242,7 @@ def role_picks(con, ps: list[str], available: set[str]) -> list[dict]:
             # потолка доли. Движок чуть поднимает редких (TROLL_RARE).
             'rare': round(min(1.0, max(0.0, math.log(CLASSIC_MAX_ROLE_SHARE / role_share)
                                          / math.log(CLASSIC_MAX_ROLE_SHARE / 0.0001))), 2),
+            **({'stats': own} if own else {}),
         })
     return out
 
@@ -271,10 +324,7 @@ def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]
         # чемпиона утянули бы сборку обратно к обычной: оставляем только
         # предметы этого класса.
         stats['items'] = [i for i in stats.get('items', []) if cls.get(i['id']) == k]
-        # Тяжёлое и программе в тролль-режиме не нужное.
-        for heavy in ('vs', 'vsDuo', 'perkVs'):
-            stats.pop(heavy, None)
-        stats['vs'] = {}
+        stats = slim(stats)
         out.append({
             'c': c, 'r': r, 'kind': 'build', 'cls': k,
             'games': g, 'wr': round(wr(g, sum(x[2] for x in rows)), 1),
@@ -287,7 +337,7 @@ def build_picks(con, ps: list[str], cls: dict[int, str], stats_of) -> list[dict]
 
 def export(con, ps: list[str], available: set[str], stats_of) -> dict:
     """Всё для troll.json. con — выжимка (export_snapshot)."""
-    roles = role_picks(con, ps, available)
+    roles = role_picks(con, ps, available, lambda c, r: relaxed_stats(con, c, r, ps))
     builds = build_picks(con, ps, load_item_classes(), stats_of)
     # Одна связка — один тролль: чемпион не на своей роли важнее.
     seen = {(p['c'], p['r']) for p in roles}

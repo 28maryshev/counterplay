@@ -11,7 +11,10 @@ TrollExport — выгрузка тролл-пиков (pipeline/export_troll.py
      хватает и побеждают не безнадёжно; не попадает основная роль, частая на
      роли (не «классика»), слишком проигрышная, лес без Кары, линия с Карой,
      связка без файла (её рун и сборки у программы не будет);
-  3. «классике» (Тимо саппорт) разрешена доля роли повыше.
+  3. «классике» (Тимо саппорт) разрешена доля роли повыше;
+  4. офф-роль без обычного файла связки (страницы рун раздроблены: AP-Рэйкан
+     на миде) получает свой файл по мягким порогам, и пороги обычной
+     выгрузки после этого возвращаются.
 
 Своя маленькая база-выжимка во временной папке (таблицы как у
 export_snapshot). Сеть не нужна. Рабочих баз не трогает.
@@ -126,6 +129,45 @@ check(p is not None and p['kind'] == 'role' and 0 < p['rare'] <= 1 and p['share'
 check(picks.get((202, 'jungle'), {}).get('rare', 0) > picks.get((17, 'support'), {}).get('rare', 1),
       'Джин в лесу реже Тимо саппорта — и редкость у него выше')
 con.close()
+
+# ── 4. Своя сборка, когда обычного файла нет ───────────────────────────────
+print('4. офф-роль без обычного файла — свой файл в troll.json')
+import collect                       # noqa: E402
+import export_runes as er            # noqa: E402
+RAKAN, ELECTRO = 497, 8112
+work = collect.init_db(str(TMP / 'data.db'))
+T, P = 'emerald', '16.23'
+
+
+def rakan_mid(table, *vals):
+    work.execute(f'INSERT INTO {table} VALUES ({",".join("?" * (len(vals) + 4))})',
+                 (RAKAN, 'mid', *vals[:-2], T, P, *vals[-2:]))
+
+
+rakan_mid('base_wr', 700, 355)
+rakan_mid('keystone_wr', ELECTRO, 565, 290)
+# Как у Рэйкана на миде: игры Электрокута раздроблены по страницам, ни одна
+# не набирает MIN_PAGE = 40 — обычная выгрузка связку выбрасывает.
+for n in range(20):
+    rakan_mid('rune_page', ELECTRO, 8100, 8200, f'8112,8139,8138,{8105 + n % 3}|8226,{8210 + n}',
+              '5008,5008,5011', 28, 14 + n % 3)
+for items, g in (('3020,4645,4646', 34), ('3020,4645,4646,6653', 26), ('3020,3089,4645,4646', 13),
+                 ('3020,3089,4645,4646,3118', 13)):
+    rakan_mid('item_build', items, g, g // 2)
+rakan_mid('spell_wr', '4,14', 600, 300)
+work.commit()
+
+limits = (er.MIN_PAGE, er.MIN_KEYSTONE, er.MIN_GAMES, er.MIN_PAGE_SHARE, er.MIN_BUILD, er.MIN_ITEM)
+plain = er.build_champ_role(work, RAKAN, 'mid', [P])
+own = et.relaxed_stats(work, RAKAN, 'mid', [P])
+check(plain is None, 'обычная выгрузка AP-Рэйкана на миде не берёт (страницы по 28 игр)')
+check(own is not None and own['keystones'] and own['keystones'][0]['id'] == ELECTRO and own['builds'],
+      f'своя — с Электрокутом и сборкой: {own and [k["id"] for k in own["keystones"]]}, '
+      f'{own and own["builds"] and own["builds"][0]["items"]}')
+check(own is not None and own.get('vs') == {} and 'perkVs' not in own, 'поправок против соперников в ней нет')
+check((er.MIN_PAGE, er.MIN_KEYSTONE, er.MIN_GAMES, er.MIN_PAGE_SHARE, er.MIN_BUILD, er.MIN_ITEM) == limits,
+      f'пороги обычной выгрузки после неё на месте: {limits}')
+work.close()
 
 shutil.rmtree(TMP, ignore_errors=True)
 print()
