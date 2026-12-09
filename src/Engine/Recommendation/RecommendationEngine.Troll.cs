@@ -65,6 +65,8 @@ public sealed partial class RecommendationEngine
         var text = cls is null ? Loc.T("troll.tagRole", role) : Upper(Loc.T($"troll.cls.{cls}"));
 
         var tip = new List<string>();
+        // Известная тролль-сборка сообщества — первой строкой.
+        if (t.Meme) tip.Add(Loc.T("troll.tipMeme"));
         // Чем необычна: класс сборки на этой роли у всех и у самого чемпиона.
         if (cls is not null && t.Build.Count > 0)
             tip.Add(Loc.T("troll.tipNovel", champ, Loc.T($"troll.cls.{cls}"), role,

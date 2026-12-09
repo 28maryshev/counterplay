@@ -16,7 +16,10 @@ TrollExport — выгрузка тролл-пиков (pipeline/export_troll.py
      на миде) получает свой файл по мягким порогам, и пороги обычной
      выгрузки после этого возвращаются;
   5. окно — все содержательные патчи, сборки с убранными из игры
-     предметами выбрасываются.
+     предметами выбрасываются;
+  6. сборка сообщества (COMMUNITY) собирается из наших игр даже из
+     уникальных наборов, становится главной у пика, прежняя — второй
+     строкой; связки нет в наших матчах — ничего не выдумываем.
 
 Своя маленькая база-выжимка во временной папке (таблицы как у
 export_snapshot). Сеть не нужна. Рабочих баз не трогает.
@@ -181,12 +184,36 @@ check(own is not None and own.get('vs') == {} and 'perkVs' not in own, 'попр
 check((er.MIN_PAGE, er.MIN_KEYSTONE, er.MIN_GAMES, er.MIN_PAGE_SHARE, er.MIN_BUILD, er.MIN_ITEM) == limits,
       f'пороги обычной выгрузки после неё на месте: {limits}')
 
+print('6. сборки сообщества')
+# Известная тролль-сборка (COMMUNITY) — танк-Рэйкан на миде: 25 игр, и все
+# наборы уникальные (по игре) — обычный разбор такие отбрасывает.
+TANK = [3075, 3143, 3065, 3068, 3742, 2502]
+ccls = {**{i: 'ap' for i in (3020, 4645, 4646, 6653, 3089, 3118)}, **{i: 'tank' for i in TANK}}
+import itertools
+# Как в жизни: ядро из трёх танк-предметов, к нему разные довески, и почти
+# каждый набор — одна-две игры.
+extra = [list(t) for k in range(4) for t in itertools.combinations([3068, 3742, 2502, 3020], k)]
+for n, more in enumerate(extra):
+    rakan_mid('item_build', ','.join(map(str, sorted(TANK[:3] + more))), 2 if n < 9 else 1, n % 2)
+work.commit()
+et.COMMUNITY = [(RAKAN, 'mid', 'tank', 3)]
+prev = {'c': RAKAN, 'r': 'mid', 'kind': 'role', 'cls': 'ap', 'stats': own, 'games': 699, 'wr': 50.6}
+picks = et.apply_community(work, [P], ccls, [prev], lambda c, r: own)
+b = picks[0]['stats']['builds']
+check(len(picks) == 1 and picks[0].get('meme') and picks[0]['cls'] == 'tank',
+      f'офф-роль с известной сборкой — тот же пик, помечен и с её классом: {picks[0].get("cls")}')
+check(sum(ccls.get(i) == 'tank' for i in b[0]['items']) >= 3 and len(b) == 2 and b[1].get('alt'),
+      f'главная сборка — танк из наших игр, прежняя AP — второй строкой: {b[0]["items"]} / {len(b)}')
+et.COMMUNITY = [(RAKAN, 'top', 'tank', 3)]
+check(et.apply_community(work, [P], ccls, [], lambda c, r: own) == [],
+      'связки нет в наших матчах — известную сборку не выдумываем')
+
 print('5. все патчи и убранные предметы')
 check(et.all_patches(work) == [P], f'патчи выгрузки — все содержательные: {et.all_patches(work)}')
 rakan_mid('item_build', '3020,9999,4645', 50, 25)          # 9999 — предмета больше нет
 work.commit()
 before = work.execute('SELECT COUNT(*) FROM item_build').fetchone()[0]
-et.drop_removed_items(work, {str(i): {} for i in (3020, 4645, 4646, 6653, 3089, 3118)}, log=lambda m: None)
+et.drop_removed_items(work, {str(i): {} for i in (3020, 4645, 4646, 6653, 3089, 3118, *TANK)}, log=lambda m: None)
 after = work.execute('SELECT COUNT(*) FROM item_build').fetchone()[0]
 check(before - after == 1 and not work.execute("SELECT 1 FROM item_build WHERE items LIKE '%9999%'").fetchone(),
       f'сборка с убранным предметом выброшена, прочие на месте: {before} → {after}')

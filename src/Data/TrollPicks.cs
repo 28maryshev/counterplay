@@ -48,6 +48,10 @@ public sealed record TrollPick(
     /// на его основной роли, % — для подсказки «чем необычна».
     public double RoleClassShare { get; init; }
     public double ChampClassShare { get; init; }
+
+    /// Известная тролль-сборка сообщества (выгрузка COMMUNITY): в подсказке
+    /// тега — строка об этом.
+    public bool Meme { get; init; }
 }
 
 /// <summary>
@@ -161,6 +165,7 @@ public static class TrollPicks
                 Novel = D("novel"),
                 RoleClassShare = D("roleCls"),
                 ChampClassShare = D("champCls"),
+                Meme = p.TryGetProperty("meme", out var mm) && mm.ValueKind == JsonValueKind.True,
             });
         }
         _byRole = list.GroupBy(p => p.Role)

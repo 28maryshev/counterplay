@@ -95,6 +95,9 @@ internal static class Program
               kt is { Text: "Крит-сборка", KeyItems.Count: 3, Items.Count: 6, Keystone: 8229 },
               kt is null ? "Кеннена нет" : $"{kt.Text}, {kt.KeyItems.Count}/{kt.Items.Count}, {kt.Keystone}");
         Check("в подсказке — чем сборка необычна", kt?.Tip.Contains("1,9%") == true, kt?.Tip ?? "");
+        Check("известная сборка сообщества — первой строкой подсказки, у прочих её нет",
+              kt?.Tip.StartsWith(Loc.T("troll.tipMeme")) == true
+              && TagOf(Teemo)?.Tip.Contains(Loc.T("troll.tipMeme")) == false, kt?.Tip.Split('\n')[0] ?? "");
         Check("без сборки в файле — «Тролль: саппорт»", TagOf(Veigar)?.Text == "Тролль: саппорт",
               TagOf(Veigar)?.Text ?? "Вейгара нет");
         double Pts(int c) => all.FirstOrDefault(r => r.ChampionId == c)?.Facts?.Parts?
@@ -203,7 +206,8 @@ internal static class Program
         string Build(int c, int i) => c == Veigar ? "" :
             $",\"build\":[3020,3118,6653,4645,3089,3157],\"key\":[3118,6653,4645],\"ks\":8229," +
             $"\"bcls\":\"{(c == Kennen ? "mk" : "ap")}\",\"roleCls\":{(c == Kennen ? "1.9" : "44.8")}," +
-            $"\"champCls\":{(c == Kennen ? "1.1" : "98.0")},\"novel\":{(c == Kennen ? "1.0" : "0.0")}";
+            $"\"champCls\":{(c == Kennen ? "1.1" : "98.0")},\"novel\":{(c == Kennen ? "1.0" : "0.0")}" +
+            (c == Kennen ? ",\"meme\":true" : "");
         var support = string.Join(",", SupportPool.Select((c, i) =>
             $"{{\"c\":{c},\"r\":\"support\",\"kind\":\"role\",\"games\":{1000 + i * 300},\"wr\":46.5," +
             $"\"share\":2.5,\"roleShare\":0.04,\"rare\":{(c == Kennen ? "0.5" : rare[i].ToString(System.Globalization.CultureInfo.InvariantCulture))}" +
