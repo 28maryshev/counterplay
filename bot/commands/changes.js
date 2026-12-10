@@ -1,10 +1,12 @@
-// /changes — что Riot изменил в патче: цены и характеристики предметов, пути
-// сборки, кулдауны и числа умений, базовые статы, тексты описаний предметов и
-// рун.
+// /changes — что Riot изменил в патче.
 //
-// Всё считается сравнением официальных данных игры, а не пересказом патчноута,
-// поэтому числа здесь ровно те, что опубликовал Riot. Чего тут нет — влияния на
-// винрейты: оно считается по матчам, а сразу после выхода патча их ещё нет.
+// Сначала — официальный патчноут, разобранный без модели (lib/patchNotes.js):
+// по карточке с иконкой на каждого чемпиона и предмет Ущелья, числа ровно те,
+// что напечатал Riot. Нет патчноута или спросили сравнение с другим патчем
+// («from») — сводка сравнением данных игры (lib/patchDiff.js): цены и
+// характеристики предметов, пути сборки, кулдауны и числа умений, базовые
+// статы, тексты описаний. Чего нет нигде — влияния на винрейты: оно считается
+// по матчам, а сразу после выхода патча их ещё нет.
 //
 // Патч называется так, как его видит игрок в клиенте («26.18»); номер в виде
 // данных Riot тоже принимается.
@@ -12,6 +14,8 @@ const { SlashCommandBuilder } = require('discord.js');
 const { COLORS, embed } = require('../lib/embeds');
 const patchDiff = require('../lib/patchDiff');
 const patchContext = require('../lib/patchContext');
+const patchNotes = require('../lib/patchNotes');
+const freshness = require('../lib/freshness');
 const logger = require('../lib/logger');
 const { displayPatch: dp, dataPatch } = require('../lib/patch');
 
@@ -21,7 +25,7 @@ const PAGES = 4;
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('changes')
-    .setDescription('What Riot changed in a patch, measured from the game data')
+    .setDescription('What Riot changed in a patch: the official notes, a card per champion and item')
     .addStringOption((o) =>
       o.setName('patch').setDescription('Patch to show, e.g. 26.18 (default: the live one)')
     )
@@ -31,7 +35,7 @@ module.exports = {
     // По умолчанию выключено: за пояснениями идёт запрос с поиском, он и
     // медленный, и платный, а список изменений полон и без него.
     .addBooleanOption((o) =>
-      o.setName('notes').setDescription('Also add context from the official patch notes (slower)')
+      o.setName('notes').setDescription('With "from": also add context from the official patch notes (slower)')
     ),
 
   async execute(interaction, ctx) {
@@ -47,6 +51,9 @@ module.exports = {
       }
       asked[key] = parsed;
     }
+
+    // Патчноут — про один патч; сравнение с произвольным другим он не заменит.
+    if (!asked.from && (await replyWithNotes(interaction, asked.to))) return;
 
     let report;
     try {
@@ -113,3 +120,20 @@ module.exports = {
     await interaction.followUp({ embeds: [e] });
   }
 };
+
+/**
+ * Официальный патчноут в ответ на команду. false — его нет (Riot ещё не
+ * выложил, патч не найден или не разобрался): тогда отвечает сводка из данных.
+ */
+async function replyWithNotes(interaction, dataPatchNo) {
+  let official = dataPatchNo;
+  if (!official) official = await freshness.officialPatch().catch(() => null);
+  if (!official) return false;
+  const patch = dp(official);
+  const notes = await patchNotes.forPatch(patch).catch(() => null);
+  const posts = notes && patchNotes.posts(notes, patch);
+  if (!posts) return false;
+  await interaction.editReply(posts[0]);
+  for (const p of posts.slice(1)) await interaction.followUp(p);
+  return true;
+}

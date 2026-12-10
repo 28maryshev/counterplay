@@ -1,7 +1,9 @@
 // patchWatch — раз в час сверяет официальный патч (Data Dragon) и готовность
 // нашей базы, и постит в #announcements ключевые переходы:
 //   • вышел новый патч LoL → «собираем данные, тир-лист держим на старом»;
-//   • следом — что именно Riot в этом патче изменил;
+//   • следом — патчноут Riot: по карточке с иконкой на каждого чемпиона и
+//     предмет Ущелья (lib/patchNotes.js); пока Riot его не выложил — ждём до
+//     суток, потом показываем сводку из данных игры (lib/patchDiff.js);
 //   • по новому патчу набралось достаточно данных → «готово, переходим».
 // Руками ничего делать не нужно: после каждой публикации базы коллектор сам
 // обновляет и программу (data.db), и сайт (тир-лист, контрпики, руны).
@@ -11,19 +13,27 @@ const { kvGet, kvSet } = require('../db/botDb');
 const freshness = require('../lib/freshness');
 const patchDiff = require('../lib/patchDiff');
 const patchContext = require('../lib/patchContext');
+const patchNotes = require('../lib/patchNotes');
 const logger = require('../lib/logger');
 const {displayPatch: dp} = require('../lib/patch');
 
 const KV_OFFICIAL = 'patchwatch_last_official';
 const KV_READY = 'patchwatch_last_ready';
-// Отметка о сводке изменений ведётся отдельно от отметки о самом патче: номер
-// версии появляется на CDN раньше её файлов, и тогда сводку надо переспросить
-// через час, а сообщение о выходе патча повторять не надо.
+// Отметка о посте изменений (патчноут или сводка) ведётся отдельно от отметки
+// о самом патче: номер версии появляется на CDN раньше её файлов, а патчноут
+// Riot — когда как, и тогда пост надо переспросить через час, а сообщение о
+// выходе патча повторять не надо.
 const KV_DIFF = 'patchwatch_last_diff';
 
 // Разом сводку не шлём: у Discord есть предел на длину сообщения, а на крупном
 // патче правок бывает под сотню.
 const DIFF_PAGES = 4;
+
+// Патчноут Riot обычно выходит раньше, чем версия появляется в Data Dragon, но
+// бывает и позже. Сутки ждём его, а не выкладываем сводку сразу: сводка из
+// данных видит лишь часть правок, и второй пост про тот же патч был бы лишним.
+const KV_NOTES_WAIT = 'patchwatch_notes_wait';
+const NOTES_WAIT_MS = 24 * 3600 * 1000;
 
 async function run(ctx, { force = false } = {}) {
   const s = await freshness.status();
@@ -85,9 +95,10 @@ async function run(ctx, { force = false } = {}) {
 /**
  * Что Riot изменил в этом патче — отдельным постом.
  *
- * Сводка считается по данным самой игры, а не по тексту патчноута: пересказ
- * ошибся бы в числе молча, и отличить его ошибку от наших измерений было бы
- * уже нельзя. Поэтому здесь только то, что Riot опубликовал сам.
+ * Первым делом — официальный патчноут, разобранный без модели: каждое число в
+ * нём напечатал сам Riot. Нет патчноута сутки — сводка сравнением данных игры
+ * и пересказ, как раньше. Пересказ при патчноуте не нужен: слово разработчиков
+ * и так стоит в каждой карточке.
  */
 async function announceChanges(ctx, chId, official, lastOfficial, force) {
   const done = kvGet(KV_DIFF);
@@ -105,6 +116,14 @@ async function announceChanges(ctx, chId, official, lastOfficial, force) {
     // patchDiff. Иначе проверить сводку можно было бы только дождавшись патча.
     from = undefined;
   }
+
+  const channel = await ctx.client.channels.fetch(chId);
+  const officialResult = await postOfficialNotes(channel, official);
+  if (officialResult === 'posted') {
+    kvSet(KV_DIFF, official);
+    return;
+  }
+  if (officialResult === 'missing' && !force && waitForNotes(official)) return;
 
   let report;
   try {
@@ -129,7 +148,6 @@ async function announceChanges(ctx, chId, official, lastOfficial, force) {
   if (pages.length > shown.length)
     shown[shown.length - 1] += `\n\n…and ${pages.length - shown.length} more part(s) of the list.`;
 
-  const channel = await ctx.client.channels.fetch(chId);
   for (let i = 0; i < shown.length; i++) {
     const e = embed(COLORS.blue).setDescription(shown[i]);
     if (i === 0) e.setTitle(`🧾 What changed in patch ${dp(report.to)}`);
@@ -145,6 +163,56 @@ async function announceChanges(ctx, chId, official, lastOfficial, force) {
   // пересказ, и стоять рядом с измерениями он не должен. Не вышло — молчим,
   // сводка и без них полная.
   await postNotes(ctx, channel, report);
+}
+
+/**
+ * Официальный патчноут в канал: 'posted', 'missing' (Riot ещё не выложил или
+ * правок Ущелья не нашлось) или 'failed' (Discord не принял первое сообщение —
+ * тогда сразу сводка из данных, ждать тут нечего).
+ *
+ * Если оборвалось посередине, пост считается вышедшим: повтор через час
+ * продублировал бы уже отправленные карточки, и так каждый час.
+ */
+async function postOfficialNotes(channel, official) {
+  const patch = dp(official);
+  const notes = await patchNotes.forPatch(patch);
+  const posts = notes && patchNotes.posts(notes, patch);
+  if (!posts) {
+    logger.info(`patchWatch: official notes for ${patch} — ${notes ? 'no Summoner’s Rift sections found' : 'not published yet'}`);
+    return 'missing';
+  }
+  let sent = 0;
+  try {
+    for (const p of posts) {
+      await channel.send(p);
+      sent++;
+    }
+  } catch (e) {
+    logger.error(`patchWatch: official notes ${patch} — message ${sent + 1}/${posts.length} failed: ${e.message}`);
+    if (!sent) return 'failed';
+  }
+  const cards = posts.reduce((n, p) => n + p.embeds.length, 0) - 1;
+  logger.info(`patchWatch: official notes ${patch} posted (${cards} card(s), ${sent}/${posts.length} message(s))`);
+  return 'posted';
+}
+
+/** Ждать ли ещё патчноута: true — первые сутки после того, как его не нашли. */
+function waitForNotes(official) {
+  const now = Date.now();
+  let since = null;
+  try {
+    const v = JSON.parse(kvGet(KV_NOTES_WAIT) || 'null');
+    if (v && v.patch === official) since = v.since;
+  } catch {
+    /* испорченная отметка — начнём отсчёт заново */
+  }
+  if (since == null) {
+    since = now;
+    kvSet(KV_NOTES_WAIT, JSON.stringify({ patch: official, since }));
+  }
+  if (now - since < NOTES_WAIT_MS) return true;
+  logger.warn(`patchWatch: no official notes for ${dp(official)} after a day — posting the game-data list instead`);
+  return false;
 }
 
 /** Что сравнение сочло изменённым — подсказка модели, куда смотреть. */

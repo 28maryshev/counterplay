@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('../config');
 const logger = require('./logger');
+const { decode } = require('./html');
 
 const VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 const CDN = 'https://ddragon.leagueoflegends.com/cdn';
@@ -119,15 +120,6 @@ async function resolvePair({ from, to } = {}) {
 }
 
 // ─── разметка Riot → обычный текст ──────────────────────────────────────────
-
-const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
-
-function decode(s) {
-  return s.replace(/&(#\d+|[a-z]+);/gi, (m, e) => {
-    if (e[0] === '#') return String.fromCharCode(Number(e.slice(1)));
-    return ENTITIES[e.toLowerCase()] ?? m;
-  });
-}
 
 /**
  * Описания Riot отдаёт разметкой: <stats>, <passive>, <magicDamage>, <br>.

@@ -21,6 +21,7 @@
 const anthropic = require('./anthropic');
 const { kvGet, kvSet } = require('../db/botDb');
 const logger = require('./logger');
+const { noteUrls } = require('./patchNotes');
 
 // Sonnet хватает: задача — прочитать страницу и пересказать три предложения.
 // Раз в патч это копейки, но дороже, чем нужно, платить незачем.
@@ -39,15 +40,7 @@ const TOOLS = [
   { type: 'web_search_20260209', name: 'web_search', max_uses: 1, allowed_domains: ['leagueoflegends.com'] }
 ];
 
-/** Адреса патчноута. Riot менял схему, поэтому их два — какой живой, увидит модель. */
-function noteUrls(patch) {
-  const slug = String(patch).replace('.', '-');
-  return [
-    `https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-${slug}-notes/`,
-    `https://www.leagueoflegends.com/en-us/news/game-updates/patch-${slug}-notes/`
-  ];
-}
-
+// Адресов патчноута два (Riot менял схему) — какой живой, увидит модель.
 // Поиск с чтением страниц идёт долго — это не интерактивный запрос.
 const TIMEOUT_MS = 240000;
 const MAX_LINES = 3;
