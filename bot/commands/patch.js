@@ -6,10 +6,20 @@ const { COLORS, embed } = require('../lib/embeds');
 const freshness = require('../lib/freshness');
 const { displayPatch: dp } = require('../lib/patch');
 
-// ✅ совпадает с основным готовым патчем, ⚠️ отстал, ❔ неизвестно.
+// Отстала ли часть от основного готового патча. Впереди — не отстала: база
+// программы несёт матчи нового патча с первого дня, а основной программа
+// выбирает сама, с тем же удержанием (раньше сравнение на равенство всю первую
+// неделю патча писало игрокам «Behind: program — needs an update»). Основной
+// неизвестен («?») — тогда только равенство.
+function behind(pub, primary) {
+  if (!/^\d+\.\d+$/.test(primary)) return pub !== primary;
+  return freshness.cmpPatch(pub, primary) < 0;
+}
+
+// ✅ на основном патче или впереди, ⚠️ отстал, ❔ неизвестно.
 function mark(pub, primary) {
   if (!pub) return '❔';
-  return pub === primary ? '✅' : '⚠️';
+  return behind(pub, primary) ? '⚠️' : '✅';
 }
 
 module.exports = {
@@ -41,7 +51,7 @@ module.exports = {
       );
 
     const stale = ['site', 'program', 'runes'].filter(
-      (k) => s.published[k] && s.published[k] !== primary
+      (k) => s.published[k] && behind(s.published[k], primary)
     );
     e.setDescription(
       stale.length

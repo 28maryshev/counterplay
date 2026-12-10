@@ -59,6 +59,20 @@ async function run(state) {
     assert.ok(out.includes('Behind: **site**'), out);
   });
 
+  // Так выглядит каждая первая неделя патча: база программы уже несёт матчи
+  // нового патча, а основной держится на прошлом. Раньше это было «Behind:
+  // program — needs an update» — неправда, программа впереди и выберет патч сама.
+  await check('программа впереди основного патча — не «отстала»', async () => {
+    const out = await run({
+      official: '16.24',
+      db: { patches: ['16.23', '16.24'], newest: '16.24', primary: '16.23', ready: false, fraction: 0.28 },
+      published: { site: '16.23', program: '16.24', runes: '16.23' }
+    });
+    assert.ok(!out.includes('Behind'), out);
+    assert.ok(!out.includes('⚠️'), out);
+    assert.ok(out.includes('Everything is on'), out);
+  });
+
   await check('нет ни базы, ни Data Dragon — ответ всё равно есть', async () => {
     const out = await run({ official: null, db: null, published: {} });
     assert.ok(out.includes('no data'), out);
