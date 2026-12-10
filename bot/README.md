@@ -104,6 +104,7 @@ ssh $SERVER 'docker logs -f counterplay-bot'   # проверить старт
 ```bash
 node test/patchdiff.js   # правила сравнения патчей, без сети и базы
 node test/patchnotes.js  # разбор патчноута Riot и пределы Discord, без сети
+node test/patchcmd.js    # команда /patch на подставном состоянии
 node lib/patchNotes.js 26.24   # что ушло бы в Discord по настоящему патчноуту
 node test/offline.js     # прогон по локальному снимку data/data.db
 ```

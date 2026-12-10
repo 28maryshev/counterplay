@@ -4,6 +4,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { COLORS, embed } = require('../lib/embeds');
 const freshness = require('../lib/freshness');
+const { displayPatch: dp } = require('../lib/patch');
 
 // ✅ совпадает с основным готовым патчем, ⚠️ отстал, ❔ неизвестно.
 function mark(pub, primary) {
