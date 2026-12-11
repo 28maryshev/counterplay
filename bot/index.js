@@ -95,6 +95,9 @@ async function main() {
     cron.schedule('15 * * * *', job('dataSync', null, () => dataSync.sync()), tz);
     cron.schedule('30 * * * *', job('releaseWatch', 'announcements', require('./cron/releaseWatch').run), tz);
     cron.schedule('45 * * * *', job('patchWatch', 'announcements', require('./cron/patchWatch').run), tz);
+    // Отложенные посты (control/scheduled-posts.json) — каждую минуту: время
+    // публикации назначает владелец, и опоздание на час тут заметно.
+    cron.schedule('* * * * *', job('scheduledPosts', null, require('./cron/scheduledPosts').run), tz);
     // Итоги дня по установкам — в полночь по Киеву (не UTC: «конец дня» должен
     // совпадать с календарным днём владельца). Каждую установку отдельно бот не
     // объявляет: о ней сообщает сам сайт вебхуком в момент первого выхода
@@ -103,7 +106,7 @@ async function main() {
     cron.schedule('0 0 * * *', job('installsDaily', 'installs', require('./cron/installsDaily').run), {
       timezone: 'Europe/Kyiv'
     });
-    logger.info('cron scheduled (UTC): radar 10:00 every 2 days, duel 12:00 every 3 days, reveal 22:00, board Sun 20:00, SEO reminder Mon 09:20, sync+releases+patch hourly; installs summary at 00:00 Europe/Kyiv (live feed is pushed by the site)');
+    logger.info('cron scheduled (UTC): radar 10:00 every 2 days, duel 12:00 every 3 days, reveal 22:00, board Sun 20:00, SEO reminder Mon 09:20, sync+releases+patch hourly; scheduled posts every minute; installs summary at 00:00 Europe/Kyiv (live feed is pushed by the site)');
   });
 
   await client.login(config.token);
