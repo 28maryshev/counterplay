@@ -216,12 +216,35 @@ _state: dict = {'state': 'starting'}
 _state_lock = threading.Lock()
 
 
+# Вне круга сбора пульс пересчитывает матчи не чаще этого. COUNT(*) проходит
+# индекс match_id целиком (15.12.2026: 349 МБ — больше всего файлового кэша
+# контейнера), и раз в 30 секунд он выталкивал из кэша рабочие страницы базы.
+# Во время круга число берётся из его счётчика в памяти (collect.live_count).
+COUNT_EVERY = 600
+_counted = (float('-inf'), None)     # (когда считали, сколько было)
+
+
+def status_matches() -> int | None:
+    """Матчей в базе для статуса и снимков: во время круга — счётчик круга,
+    иначе COUNT(*), но не чаще раза в COUNT_EVERY."""
+    global _counted
+    n = collect.live_count()
+    if n is not None:
+        _counted = (time.monotonic(), n)
+        return n
+    at, n = _counted
+    if n is None or time.monotonic() - at >= COUNT_EVERY:
+        n = db_matches()
+        _counted = (time.monotonic(), n)
+    return n
+
+
 def _write_status():
     with _state_lock:
         data = dict(_state)
         base = _state.get('base_matches')
     data['at'] = datetime.now(timezone.utc).isoformat()
-    n = db_matches()                 # всегда живое число из рабочей базы
+    n = status_matches()
     data['matches'] = n
     data['db_mb'] = db_size_mb()
     d = disk()

@@ -36,6 +36,8 @@ from pathlib import Path
 
 import requests  # зависимость riotwatcher — для перехвата сетевых обрывов
 
+import patch_focus  # окно сбора: пока новый патч не готов — только его игры
+
 try:
     from riotwatcher import LolWatcher, ApiError
 except ImportError:
@@ -406,6 +408,8 @@ def init_db(path: str) -> sqlite3.Connection:
     # стоявшая на втором его тире (emerald → DIAMOND), переезжает на этот тир.
     con.execute('UPDATE OR IGNORE collect_cursor SET bucket = lower(tier) '
                 'WHERE bucket <> lower(tier)')
+    # Начало каждого патча по играм (15.12.2026) — для окна сбора, patch_focus.
+    con.execute(patch_focus.SCHEMA)
     con.commit()
 
     # Разрез по серверу и тиру появился 28.10. Создание и заполнение из drafts —
@@ -480,10 +484,11 @@ def is_processed(con: sqlite3.Connection, match_id: str) -> bool:
         ).fetchone() is not None
 
 
-def mark_processed(con: sqlite3.Connection, match_id: str):
+def mark_processed(con: sqlite3.Connection, match_id: str) -> bool:
+    """True — отметка новая (её и считает счётчик круга, _live)."""
     # ts нужен уборке (prune_db): по нему видно, что матч уже вне окна сбора.
-    con.execute("INSERT OR IGNORE INTO processed_matches (match_id, ts) "
-                "VALUES (?, strftime('%s','now'))", (match_id,))
+    return con.execute("INSERT OR IGNORE INTO processed_matches (match_id, ts) "
+                       "VALUES (?, strftime('%s','now'))", (match_id,)).rowcount == 1
 
 
 # Колонки линии в matchup (с 14.11.2026). Их же publish_data пока не кладёт в
@@ -626,14 +631,15 @@ def parse_items(p: dict) -> list[int]:
     return sorted({i for i in ids if i and i in COMPLETED_ITEMS})
 
 
-def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: str = ''):
-    """tier — тир игрока, через которого найден матч (идёт только в region_*)."""
+def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: str = '') -> bool:
+    """tier — тир игрока, через которого найден матч (идёт только в region_*).
+    True — матч записан и отмечен разобранным впервые."""
     info  = match.get('info', {})
     patch = patch_of(info.get('gameVersion', '0.0'))
     region = match['metadata']['matchId'].split('_', 1)[0].lower()
 
     if info.get('queueId') != QUEUE_RANKED:
-        return  # пропускаем не-ранкед
+        return False  # пропускаем не-ранкед
 
     participants = info.get('participants', [])
 
@@ -647,7 +653,9 @@ def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: 
 
     team_ids = list(teams.keys())
     if len(team_ids) != 2:
-        return
+        return False
+
+    patch_focus.record(con, patch, info.get('gameCreation'))
 
     # Баны команд → presence в тир-листе. championId = -1, если бан не сделан.
     for team in info.get('teams', []):
@@ -807,7 +815,7 @@ def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: 
             "VALUES (?, ?, ?, ?, ?)",
             (match['metadata']['matchId'], tier_bucket, patch, win_team, json.dumps(slots)))
 
-    mark_processed(con, match['metadata']['matchId'])
+    return mark_processed(con, match['metadata']['matchId'])
 
 
 # ---------- API-вызов с retry ----------
@@ -1096,28 +1104,58 @@ SAT_WINDOW = 250
 SAT_MIN_NEW = 12  # < ~5% новых на окне → считаем бакет исчерпанным
 
 
+def _pruned(con) -> int:
+    """Сколько отметок разобранных матчей удалила уборка (prune_db)."""
+    try:
+        row = con.execute(
+            "SELECT value FROM prune_meta WHERE key='matches_pruned'").fetchone()
+        return row[0] if row else 0
+    except sqlite3.OperationalError:
+        return 0    # уборка ещё ни разу не запускалась — таблицы нет
+
+
 def db_total(con) -> int:
     """Сколько матчей собрано всего. Уборка (prune_db) удаляет записи о старых
     матчах — они уже не могут прийти повторно, — поэтому к живым строкам
     прибавляем счётчик удалённых: иначе показанное людям число падало бы после
-    каждой чистки, будто часть работы пропала."""
+    каждой чистки, будто часть работы пропала.
+
+    Дорого: COUNT(*) проходит весь индекс match_id. Внутри круга не звать — там
+    live_total() (см. _live)."""
     with DB_LOCK:
-        n = con.execute('SELECT COUNT(*) FROM processed_matches').fetchone()[0]
-        try:
-            row = con.execute(
-                "SELECT value FROM prune_meta WHERE key='matches_pruned'").fetchone()
-            if row:
-                n += row[0]
-        except sqlite3.OperationalError:
-            pass    # уборка ещё ни разу не запускалась — таблицы нет
-        return n
+        return con.execute('SELECT COUNT(*) FROM processed_matches').fetchone()[0] + _pruned(con)
+
+
+# Счёт матчей, пока идёт круг, — в памяти: COUNT(*) на старте круга плюс каждая
+# новая отметка «разобран». До 15.12.2026 круг звал COUNT(*) каждые 10 матчей в
+# каждом из 15 потоков, а пульс статуса — раз в 30 секунд. COUNT(*) проходит
+# индекс match_id целиком: на 15 млн отметок это 349 МБ при файловом кэше
+# контейнера 334 МБ. Проход раз в несколько секунд вытеснял из кэша всё, что
+# нужно записи матчей, и она шла с диска: сбор упёрся в диск и с ноября, по
+# мере роста индекса, замедлился вдвое (~205 → ~100 тыс. матчей в сутки).
+_live: dict | None = None     # {'count': отметок, 'pruned': удалено уборкой}
+
+
+def live_count() -> int | None:
+    """Строк в processed_matches сейчас, без запроса к базе, — пока идёт круг
+    сбора (то же число, что дал бы COUNT(*)). Вне круга — None: считать самому."""
+    live = _live
+    return live['count'] if live else None
+
+
+def live_total() -> int:
+    """Как db_total, но из счётчика круга — для строк лога внутри круга."""
+    live = _live
+    return live['count'] + live['pruned'] if live else 0
 
 
 def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
-                   start_time: int, cap: int, session_total: int,
+                   window: 'patch_focus.Window', cap: int, session_total: int,
                    quota: int = 0) -> tuple[int, bool]:
     """Собирает матчи бакета, пока: не кончатся игроки / не просядет частота /
     не достигнут общий лимит / не набрана норма круга quota (0 — без нормы).
+    Начало окна matchlist спрашивается у window на каждом игроке: пока новый
+    патч не готов, окно — с его начала (patch_focus).
     Возвращает (НОВЫХ матчей за бакет, вычерпан ли он): после нормы круга
     бакет не вычерпан — регион вернётся к нему следующим кругом.
     KeyboardInterrupt пробрасывается наверх (обрабатывается в run_continuous)."""
@@ -1133,7 +1171,7 @@ def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
 
         match_ids = api_call(
             watcher.match.matchlist_by_puuid,
-            regional, puuid, queue=QUEUE_RANKED, count=30, start_time=start_time
+            regional, puuid, queue=QUEUE_RANKED, count=30, start_time=window.start()
         )
         mark_player_seen(con, puuid)   # матчлист прочитан — пропустим его N дней
         for mid in (match_ids or []):
@@ -1146,12 +1184,13 @@ def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
             check_disk()   # предохранитель: не забиваем диск до отказа
             # Разбор+запись матча — под локом: пишем из нескольких потоков-регионов.
             with DB_LOCK:
-                process_match(con, match, bucket, tier)
+                if process_match(con, match, bucket, tier) and _live:
+                    _live['count'] += 1
                 con.commit()
             collected += 1
             recent.append(1)
             if collected % 10 == 0:
-                print(f'    +{collected} (всего в базе: {db_total(con)})', flush=True)
+                print(f'    +{collected} (всего в базе: {live_total()})', flush=True)
             # WAL при непрерывной записи растёт, пока его не сбросят в базу; у нас
             # он доходил до 1.7 ГБ и съедал диск. Периодически сбрасываем и УСЕКАЕМ
             # файл. Если базу в этот момент кто-то читает (экспорт/публикация),
@@ -1187,26 +1226,31 @@ def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
 
 def run_continuous(api_key: str, db_path: str, regions: list, buckets: list,
                    days: int, cap: int):
-    import datetime
-    global COMPLETED_ITEMS, _db_file
+    global COMPLETED_ITEMS, _db_file, _live
     COMPLETED_ITEMS = load_completed_items()  # без него предметы не собираем
     _db_file = db_path                        # для check_disk
 
     watcher = LolWatcher(api_key, timeout=REQUEST_TIMEOUT)
     con     = init_db(db_path)
-    start_time = int((datetime.datetime.now(datetime.timezone.utc)
-                      - datetime.timedelta(days=days)).timestamp())
+    # Окно matchlist: days дней, а пока новейший патч не готов — с его начала.
+    window  = patch_focus.Window(con, days, DB_LOCK)
 
-    print(f'Старт. В базе сейчас: {db_total(con)} матчей.')
-    print(f'Регионы: {", ".join(regions)} | Бакеты: {", ".join(buckets)}')
-    print(f'Фильтр: последние {days} дней | пауза {RATE_DELAY}s (~{int(60/RATE_DELAY)} req/min)')
-    print(f'Лимит за сессию: {"без лимита" if not cap else cap}. Ctrl+C — остановка с сохранением.\n')
-
-    session_total = 0
+    # Единственный COUNT(*) за круг (второй — в конце): дальше счёт в памяти.
+    with DB_LOCK:
+        _live = {'count': con.execute('SELECT COUNT(*) FROM processed_matches').fetchone()[0],
+                 'pruned': _pruned(con)}
     # Точка отсчёта по базе: session_total прибавляется только на ЗАВЕРШЁННЫХ
     # бакетах, а при истечении ключа они прерываются исключением — собранное в
     # них терялось для отчёта. Прирост базы это учитывает.
-    start_total = db_total(con)
+    start_total = live_total()
+
+    print(f'Старт. В базе сейчас: {start_total} матчей.')
+    print(f'Регионы: {", ".join(regions)} | Бакеты: {", ".join(buckets)}')
+    print(f'Фильтр: последние {days} дней (пока новый патч не готов — только он) | '
+          f'пауза {RATE_DELAY}s (~{int(60/RATE_DELAY)} req/min)')
+    print(f'Лимит за сессию: {"без лимита" if not cap else cap}. Ctrl+C — остановка с сохранением.\n')
+
+    session_total = 0
     # Ключ протух или кончился диск — пробросим ПОСЛЕ штатного сохранения базы.
     expired: KeyExpired | DiskLow | None = None
     total_lock = threading.Lock()
@@ -1229,19 +1273,19 @@ def run_continuous(api_key: str, db_path: str, regions: list, buckets: list,
                     break
                 quota = ROUND_QUOTA.get(bucket, 0)
                 print(f'\n==== [{region}] бакет {bucket} -> {regional} | '
-                      f'норма {quota or "до вычерпания"} | в базе: {db_total(con)} ====',
+                      f'норма {quota or "до вычерпания"} | в базе: {live_total()} ====',
                       flush=True)
                 with total_lock:
                     so_far = session_total
                 got, finished = collect_bucket(watcher, con, region, regional, bucket,
-                                               start_time, cap, so_far, quota)
+                                               window, cap, so_far, quota)
                 if finished:
                     done.add(bucket)
                 with total_lock:
                     session_total += got
                     reached = cap and session_total >= cap
                 got_region += got
-                print(f'---- [{region}] {bucket}: +{got} | в базе: {db_total(con)} | '
+                print(f'---- [{region}] {bucket}: +{got} | в базе: {live_total()} | '
                       f'за сессию: {session_total} ----', flush=True)
                 if reached:
                     stop.set()
@@ -1288,6 +1332,7 @@ def run_continuous(api_key: str, db_path: str, regions: list, buckets: list,
     # Сбрасываем WAL в основной файл — иначе C# в ReadOnly не увидит данные.
     # TRUNCATE (а не FULL): помимо сброса ещё и обнуляет файл WAL, освобождая диск.
     con.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    _live = None            # круг кончился — статус снова считает сам
     final = db_total(con)
     con.close()
 
