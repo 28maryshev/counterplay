@@ -16,10 +16,14 @@
   </PropertyGroup>
 
   <!-- Папка проверок собирается отдельным проектом (tests/PoolBias): если не
-       исключить, её Main попадает в приложение вторым входом. -->
+       исключить, её Main попадает в приложение вторым входом. seo/ — то же:
+       там свои утилиты со своим Main (seo/catalogs/photographer, снимки для
+       каталогов), папка приезжает через brain-sync и в git её нет. -->
   <ItemGroup>
     <Compile Remove="tests\**" />
     <None Remove="tests\**" />
+    <Compile Remove="seo\**" />
+    <None Remove="seo\**" />
   </ItemGroup>
 
   <!-- Логотип кладём рядом с приложением для окна/трея (если есть) -->
