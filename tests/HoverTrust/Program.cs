@@ -190,8 +190,13 @@ internal static class Program
 
         // Шаблон тега переносит текст на ту же ширину, а не режет его краем колонки.
         var xaml = File.ReadAllText(Path.Combine(dir, "src", "Ui", "Overlay", "OverlayResources.xaml"));
-        var m = Regex.Match(xaml, @"x:Key=""TagTemplate"".*?</DataTemplate>", RegexOptions.Singleline);
-        var text = m.Success ? Regex.Match(m.Value, @"<TextBlock Text=""\{Binding Text\}""[^>]*>", RegexOptions.Singleline).Value : "";
+        // Шаблон — до следующего ресурса, а не до первого </DataTemplate>: с
+        // 09.12.2026 в подсказке и на теге тролл-пика свои вложенные шаблоны
+        // (сборка, три предмета), и на первом же из них текст тега терялся.
+        var at   = xaml.IndexOf(@"x:Key=""TagTemplate""", StringComparison.Ordinal);
+        var next = at < 0 ? -1 : xaml.IndexOf("x:Key=", at + 1, StringComparison.Ordinal);
+        var body = at < 0 ? "" : next < 0 ? xaml[at..] : xaml[at..next];
+        var text = Regex.Match(body, @"<TextBlock Text=""\{Binding Text\}""[^>]*>", RegexOptions.Singleline).Value;
         Check("в TagTemplate текст переносится на ширине места",
               text.Contains(@"TextWrapping=""Wrap""") && text.Contains($@"MaxWidth=""{TagTextRoom:F0}"""),
               text.Length == 0 ? "TextBlock тега не найден" : Regex.Replace(text, @"\s+", " "));
