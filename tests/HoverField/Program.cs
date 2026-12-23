@@ -64,10 +64,11 @@ internal static class Program
               $"{t:+0.000;-0.000} и {h:+0.000;-0.000}");
 
         // Строка пула вне подбора (BlindFor, фаза объявления) — по тому же правилу.
+        // Их бот не выбран — у саппорта вся линия (BlindBot, с 22.12.2026).
         var luxTaken = new HashSet<int> { Lux };
         var pool = engine.BlindFor(Draft(mid with { PickIntentId = Lux }), x, "support").Value;
-        var want = engine.Blind(x, "support", "support", luxTaken, [], luxTaken).Value;
-        var full = engine.Blind(x, "support", "support", luxTaken).Value;
+        var want = engine.BlindBot(x, "support", "adc", luxTaken, [], luxTaken).Value;
+        var full = engine.BlindBot(x, "support", "adc", luxTaken).Value;
         Check("строка пула (BlindFor) — наведённая долей, как в подборе",
               Math.Abs(pool - want) < 1e-12 && Math.Abs(pool - full) > 1e-6,
               $"{pool:+0.000;-0.000}, долей {want:+0.000;-0.000}, целиком {full:+0.000;-0.000}");

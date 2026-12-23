@@ -12,9 +12,14 @@ namespace Counterplay;
 /// разброс матчапов, пп. Counters — самые частые из доступных контр, по пикрейту.
 /// Verdict — вывод для игрока: +1 надёжен вслепую, −1 рискован, 0 — как все
 /// (пороги — в движке, один раз на карточку подбора и на строку пула).
+/// У всей линии бота (RecommendationEngine.BlindBot) всё это — про обоих
+/// соперников разом, а Parts — половины: против их соперника моей роли и
+/// против их дуо. У одного соперника Parts пусто.
 /// </summary>
 public sealed record BlindRisk(double Value, double Chance, double Typical, double Spread,
                                IReadOnlyList<int> Counters, int Verdict, double Face, double TypicalFace)
 {
     public static readonly BlindRisk None = new(0, 0, 0, 0, [], 0, 0, 0);
+
+    public IReadOnlyList<BlindRisk> Parts { get; init; } = [];
 }

@@ -19,7 +19,10 @@ namespace Counterplay.Tests;
 /// Проверяется на живой базе (только чтение), по всем ролям: у каждой
 /// карточки с тегом вслепую число на теге и в подсказке — шанс нарваться,
 /// посчитанный из шанса в пуле (q восстанавливается обратно из 1 − (1 − q)^7),
-/// и оно ниже шанса в пуле.
+/// и оно ниже шанса в пуле. У АДК и саппорта, пока их бот не выбран, тег — про
+/// всю линию (с 22.12.2026): шанс нарваться хотя бы на одну контру из двух,
+/// 1 − (1 − против своей роли)(1 − против дуо), каждая половина — из своего
+/// шанса в пуле.
 /// </summary>
 internal static class Program
 {
@@ -49,7 +52,7 @@ internal static class Program
         Console.WriteLine($"бакет {engine.TierBucket}, патчи {engine.PatchDisplay}\n");
 
         int[] bans = [117, 246, 235, 412, 54, 11, 25, 910, 157, 39];
-        int seen = 0;
+        int seen = 0, botSeen = 0;
         foreach (var (role, pos) in new[] { ("top", "top"), ("jungle", "jungle"), ("mid", "middle"),
                                             ("adc", "bottom"), ("support", "utility") })
         {
@@ -62,8 +65,12 @@ internal static class Program
                 var tag = r.Badges?.Tags.FirstOrDefault(t => t.Kind == "blind");
                 if (tag is null) continue;
                 seen++;
-                var b = engine.Blind(r.ChampionId, role, role, taken);
-                var want = 100 * Face(b.Chance);
+                var b = engine.BlindWholeLane(r.ChampionId, role, taken);
+                var duo = role == "adc" ? "support" : role == "support" ? "adc" : null;
+                var want = 100 * (duo is null ? Face(b.Chance)
+                    : Both(Face(engine.Blind(r.ChampionId, role, role, taken).Chance),
+                           Face(engine.Blind(r.ChampionId, role, duo, taken).Chance)));
+                if (duo is not null) botSeen++;
                 double? onTag = Pct(tag.Text), onTip = Pct(tag.Tip);
                 // Подсказка строки плана берёт Face и TypicalFace прямо из BlindRisk.
                 if (Math.Abs(100 * b.Face - want) > 1e-6 || b.TypicalFace >= b.Typical || b.TypicalFace <= 0)
@@ -78,6 +85,7 @@ internal static class Program
                   wrong.Count == 0 ? "да" : string.Join(", ", wrong.Take(3)));
         }
         Check("тегов вслепую на живой базе хватает, чтобы было что сверять", seen >= 10, $"{seen}");
+        Check("   и у АДК с саппортом (вся линия бота) — тоже", botSeen >= 4, $"{botSeen}");
 
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? "ИТОГ: вслепую показан шанс нарваться на контру"
@@ -91,6 +99,9 @@ internal static class Program
         var q = 1 - Math.Pow(1 - inPool, 1.0 / Pool);
         return Rate * inPool + (1 - Rate) * q;
     }
+
+    // Хотя бы одна из двух независимых контр.
+    private static double Both(double a, double b) => 1 - (1 - a) * (1 - b);
 
     private static double? Pct(string s)
     {

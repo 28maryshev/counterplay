@@ -488,18 +488,46 @@ internal static class Program
         // Правило целиком, по всем ролям с банами песочницы: шанс на 10 пунктов
         // (где типичный ниже 20% — на половину типичного) ниже типичного и
         // ожидание в плюсе — «надёжен»; на столько же выше и не в плюсе —
-        // «рискован»; тег стоит ровно у тех.
+        // «рискован»; тег стоит ровно у тех. У АДК и саппорта врагов нет, их
+        // бот не выбран — и тег про всю линию: их АДК и их саппорт разом
+        // (BlindWholeLane). До 22.12.2026 тег смотрел только на соперника своей
+        // роли: Люциан «надёжен, 0%» при 18% от их саппорта (Наутилус).
         int[] bans = [117, 246, 235, Thresh, 54, 11, 25, 910, Yasuo, 39];
         var taken = bans.ToHashSet();
-        int safeSeen = 0, riskySeen = 0, cardsSeen = 0;
+        int safeSeen = 0, riskySeen = 0, cardsSeen = 0, botDiffers = 0;
+        string? botSample = null;
         foreach (var (role, pos) in new[] { ("top", "top"), ("jungle", "jungle"), ("mid", "middle"),
                                             ("adc", "bottom"), ("support", "utility") })
         {
             var cards = engine.Recommend(Draft(pos, bans: [.. bans]), 200);
             var wrong = new List<string>();
+            var whole = new List<string>();
             foreach (var r in cards)
             {
-                var b = engine.Blind(r.ChampionId, role, role, taken);
+                var b = engine.BlindWholeLane(r.ChampionId, role, taken);
+                if (role is "adc" or "support")
+                {
+                    // Вся линия — из двух половин: хотя бы одна контра из двух,
+                    // ожидаемое — сумма; половины — те же, что у одного соперника.
+                    var lane = engine.Blind(r.ChampionId, role, role, taken);
+                    var duo  = engine.Blind(r.ChampionId, role, role == "adc" ? "support" : "adc", taken);
+                    static double Both(double x, double y) => 1 - (1 - x) * (1 - y);
+                    if (b.Parts.Count != 2 || Math.Abs(b.Chance - Both(lane.Chance, duo.Chance)) > 1e-9
+                        || Math.Abs(b.Face - Both(lane.Face, duo.Face)) > 1e-9
+                        || Math.Abs(b.Value - (lane.Value + duo.Value)) > 1e-9
+                        || b.Typical < Math.Max(lane.Typical, duo.Typical) - 1e-9)
+                        whole.Add($"{DataDragon.Name(r.ChampionId)} (шанс {100 * b.Chance:F1} из {100 * lane.Chance:F1} и {100 * duo.Chance:F1})");
+                    var gapL = Math.Min(0.10, 0.5 * lane.Typical);
+                    var laneOnly = gapL <= 0 ? 0
+                                 : lane.Value > 0 && lane.Chance <= lane.Typical - gapL ? 1
+                                 : lane.Value <= 0 && lane.Chance >= lane.Typical + gapL ? -1 : 0;
+                    if (laneOnly != b.Verdict)
+                    {
+                        botDiffers++;
+                        botSample ??= $"{DataDragon.Name(r.ChampionId)}: по одному их {(role == "adc" ? "АДК" : "саппорту")} {laneOnly:+0;-0;0} " +
+                                      $"({100 * lane.Face:F0}%), по всей линии {b.Verdict:+0;-0;0} ({100 * b.Face:F0}%)";
+                    }
+                }
                 var gap = Math.Min(0.10, 0.5 * b.Typical);
                 var want = gap <= 0 ? 0
                          : b.Value > 0 && b.Chance <= b.Typical - gap ? 1
@@ -513,7 +541,14 @@ internal static class Program
             Check($"{role}: «надёжен» и «рискован вслепую» — ровно у тех, кому это даёт правило",
                   cards.Count > 0 && wrong.Count == 0,
                   wrong.Count == 0 ? $"карточек {cards.Count}" : string.Join(", ", wrong.Take(4)));
+            if (role is "adc" or "support")
+                Check($"{role}: вслепую — вся линия: шанс 1 − (1 − против своей роли)(1 − против дуо), ожидаемое — сумма",
+                      whole.Count == 0, whole.Count == 0 ? "да" : string.Join(", ", whole.Take(3)));
         }
+        // Без расхождений сверка выше не отличит тег по всей линии от тега по
+        // одному сопернику: тот, кто вернёт старое, прошёл бы её.
+        Check("бот: вся линия меняет вывод хоть у одной карточки (иначе сверка не отличит её от одного соперника)",
+              botDiffers > 0, $"{botDiffers}; {botSample}");
         // Без единого тега сверка выше пройдёт и на сломанном выводе.
         Check("на живой базе есть и «надёжные», и «рискованные»", safeSeen > 0 && riskySeen > 0,
               $"надёжных {safeSeen}, рискованных {riskySeen} из {cardsSeen}");
@@ -561,15 +596,17 @@ internal static class Program
               Math.Abs(engine.BlindFor(st, Thresh, "support").Value - cond.Value) < 1e-12, "");
     }
 
-    // Самые надёжные и самые рискованные вслепую — чтобы глянуть глазами.
+    // Самые надёжные и самые рискованные вслепую — чтобы глянуть глазами. Как
+    // видит игрок: у АДК и саппорта — вся линия бота.
     private static void Print(RecommendationEngine engine, string role, IReadOnlyList<Recommendation> recs)
     {
         var none = new HashSet<int>();
-        var rows = recs.Select(r => (r, b: engine.Blind(r.ChampionId, role, role, none)))
+        var rows = recs.Select(r => (r, b: engine.BlindWholeLane(r.ChampionId, role, none)))
                        .OrderByDescending(x => x.b.Value).ToList();
-        Console.WriteLine($"  {role}: надёжные вслепую сверху, рискованные снизу (ожидаемое, шанс контры, разброс); типичный шанс {100 * rows[0].b.Typical:F0}%");
+        Console.WriteLine($"  {role}: надёжные вслепую сверху, рискованные снизу (ожидаемое, шанс контры в пуле, нарваться, разброс); " +
+                          $"типичный шанс {100 * rows[0].b.Typical:F0}%, нарваться {100 * rows[0].b.TypicalFace:F0}%");
         foreach (var (r, b) in rows.Take(5).Concat(rows.TakeLast(5)))
-            Console.WriteLine($"     {DataDragon.Name(r.ChampionId),-14} {b.Value,6:+0.00;-0.00}  {100 * b.Chance,3:F0}%  {b.Spread:F2}  "
+            Console.WriteLine($"     {DataDragon.Name(r.ChampionId),-14} {b.Value,6:+0.00;-0.00}  {100 * b.Chance,3:F0}%  {100 * b.Face,3:F0}%  {b.Spread:F2}  "
                               + string.Join(", ", b.Counters.Select(DataDragon.Name)));
     }
 

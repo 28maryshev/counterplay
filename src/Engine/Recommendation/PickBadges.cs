@@ -41,7 +41,7 @@ public sealed record PickFacts(
     int ChampId, string Role,
     // Линия: показанное число (на боте — с их дуо), сама линия и бот по отдельности.
     double Lane, double LaneOnly, int LaneOppId, double Duo, int DuoOppId, bool DuoBlind,
-    bool LaneBlind, BlindRisk Risk,
+    bool LaneBlind, BlindRisk Risk,    // Risk — что показано вслепую: у бота при невыбранном их дуо — вся линия
     double Team, IReadOnlyList<(int Id, double Delta)> ByEnemy,
     double Synergy, IReadOnlyList<(int Id, string Role, double Delta)> ByAlly,
     IReadOnlyList<int> AllyIds,        // союзники без меня — по ним дыры состава и темп

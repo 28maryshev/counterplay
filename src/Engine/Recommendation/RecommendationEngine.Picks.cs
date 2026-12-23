@@ -89,7 +89,7 @@ public sealed partial class RecommendationEngine
         // Бот — это 2v2: при адк/саппорте контрим и вражеского дуо-партнёра.
         // Пример: вражеский Эзреаль (адк) контрит Блицкранга (саппорт) — он сблинкуется
         // с хука, поэтому Блиц получит штраф против такого бота.
-        var duoRole = myRole == "adc" ? "support" : myRole == "support" ? "adc" : null;
+        var duoRole = DuoRoleOf(myRole);
         var enemyDuoId = duoRole == null ? 0 : state.TheirTeam
             .Where(p => p.EffectiveChampionId != 0 && LcuToDbRole(p.Position) == duoRole)
             .Select(p => p.EffectiveChampionId).FirstOrDefault();
@@ -324,7 +324,12 @@ public sealed partial class RecommendationEngine
                 // У линии ожидание — сценарий «соперник ещё не выбран» выше.
                 var duoRisk  = duoBlind  ? Blind(champId, myRole, duoRole!, taken, known, hovered) : BlindRisk.None;
                 if (duoBlind)  botlaneDelta = duoRisk.Value;
-                if (laneBlind && BlindReason(laneRisk) is { } blindLine) draftReasons.Add(blindLine);
+                // Строка и тег вслепую — про всю линию: у бота, пока их дуо тоже
+                // не выбран, и про него (BlindBot). Счёт обе половины брал и
+                // раньше, а строка до 22.12.2026 смотрела только на соперника
+                // моей роли: Люциан «надёжен, 0%» при 18% от их саппорта.
+                var shownRisk = laneBlind && duoBlind ? BlindBot(champId, myRole, duoRole!, taken, known, hovered) : laneRisk;
+                if (laneBlind && BlindReason(shownRisk) is { } blindLine) draftReasons.Add(blindLine);
 
                 // Строки про их бот — только про настоящего, выбранного дуо.
                 if (!duoBlind && botlaneDelta >= 0.8)
@@ -401,7 +406,7 @@ public sealed partial class RecommendationEngine
                 var shownDirect = directDelta + botlaneDelta;
                 var grade = PickGrade(champId, myRole);
                 var facts = new PickFacts(champId, myRole,
-                    shownDirect, directDelta, directOppId, botlaneDelta, enemyDuoId, duoBlind, laneBlind, laneRisk,
+                    shownDirect, directDelta, directOppId, botlaneDelta, enemyDuoId, duoBlind, laneBlind, shownRisk,
                     teamDelta, otherByEnemy, synDelta, synByAlly, vulnAllyIds, allEnemyIds, gaps, needBonus,
                     grade, baseDelta, comfortDelta, personalDelta,
                     enemyStyle, dmg, vuln, exploitBy, structReasons, allies.ShownPartners, parts);

@@ -243,6 +243,21 @@ public sealed partial class RecommendationEngine
         return _blindCenter[key] = (raw, chance, face);
     }
 
+    // Сторона расчёта вслепую — роль соперника, ключи кэшей и доли её поля
+    // по уже взятым врагам.
+    private readonly record struct BlindSide(string Role, string Tk, string Kk, Dictionary<int, double> Weights);
+
+    private BlindSide SideOf(string vsRole, IReadOnlySet<int> taken, IReadOnlyList<(int Id, string Role)> known,
+                             IReadOnlySet<int> hovered)
+    {
+        var kk = KnownKey(known, vsRole);
+        return new BlindSide(vsRole, TakenKey(taken, hovered), kk, FieldWeights(vsRole, known, kk));
+    }
+
+    private (double Raw, double Chance, double Face, List<(int Id, double Share, BlindMath.Est Pair)> Field) RawOf(
+        int champId, string myRole, BlindSide s, IReadOnlySet<int> taken, IReadOnlySet<int> hovered) =>
+        BlindRaw(champId, myRole, s.Role, taken, hovered, s.Tk, s.Weights, s.Kk);
+
     /// <summary>
     /// Чем грозит взять чемпиона вслепую против ещё не выбранного соперника
     /// роли vsRole (своей линии или, у бота, вражеского дуо). taken — кого
@@ -259,24 +274,113 @@ public sealed partial class RecommendationEngine
         if (champId == 0 || RoleField(vsRole).Count == 0) return BlindRisk.None;
         known ??= [];
         hovered ??= NoHover;
-        var tk = TakenKey(taken, hovered);
-        var kk = KnownKey(known, vsRole);
-        var weights = FieldWeights(vsRole, known, kk);
-        var (raw, chance, face, field) = BlindRaw(champId, myRole, vsRole, taken, hovered, tk, weights, kk);
-        // Назвать можно только уверенные контры: пара в среднем хуже порога.
-        var counters = field.Where(f => f.Pair.Mean <= -BlindMath.COUNTER_PP)
-                            .OrderByDescending(f => f.Share).Select(f => f.Id).Take(2).ToList();
-        var center = BlindCenter(myRole, vsRole, taken, hovered, tk, weights, kk);
+        var side = SideOf(vsRole, taken, known, hovered);
+        var (raw, chance, face, field) = RawOf(champId, myRole, side, taken, hovered);
+        var center = BlindCenter(myRole, vsRole, taken, hovered, side.Tk, side.Weights, side.Kk);
         var value  = raw - center.Raw;
         return new BlindRisk(value, chance, center.Chance, BlindProfile(champId, myRole, vsRole).True,
-                             counters, Verdict(value, chance, center.Chance), face, center.Face);
+                             Counters(field), Verdict(value, chance, center.Chance), face, center.Face);
     }
 
-    /// Вслепую против своей линии в этом драфте — для строк пула вне подбора
-    /// (фаза объявления): кто уже недоступен, считается как в подборе.
-    public BlindRisk BlindFor(DraftState state, int champId, string role) =>
-        Blind(champId, role, role, TakenBy(state), KnownEnemies(state),
-              HoveredBy(state, Party.MateChampion(state, PoolStore.ActiveDuo())));
+    /// <summary>
+    /// Вслепую против всей линии бота: ни их АДК, ни их саппорт ещё не выбраны.
+    /// Это и видит игрок у АДК и саппорта: шанс нарваться хотя бы на одну
+    /// контру — 1 − (1 − против своей роли)(1 − против дуо), так же шанс в
+    /// пуле; ожидаемое — сумма половин (в счёте у обеих один вес W_BLIND), по
+    /// ней знак вывода; контры — самые частые из обеих половин. Типичный —
+    /// тот же шанс, усреднённый по полю роли, а не собранный из типичных
+    /// половин: у рискованных чемпионов опасны обе половины разом, и
+    /// произведение средних типичный завысило бы.
+    /// До 22.12.2026 строка и тег у бота смотрели только на соперника своей
+    /// роли: Люциан «надёжен вслепую, 0%», хотя их саппорт (Наутилус) контрит
+    /// его в 18% драфтов, Смолдер «надёжен» при 24% от саппорта.
+    /// </summary>
+    public BlindRisk BlindBot(int champId, string myRole, string duoRole, IReadOnlySet<int> taken,
+                              IReadOnlyList<(int Id, string Role)>? known = null, IReadOnlySet<int>? hovered = null)
+    {
+        known ??= [];
+        hovered ??= NoHover;
+        var lane = Blind(champId, myRole, myRole, taken, known, hovered);
+        var duo  = Blind(champId, myRole, duoRole, taken, known, hovered);
+        if (champId == 0 || RoleField(duoRole).Count == 0) return lane;
+        if (RoleField(myRole).Count == 0) return duo;
+
+        var a = SideOf(myRole, taken, known, hovered);
+        var b = SideOf(duoRole, taken, known, hovered);
+        var typical = BotCenter(myRole, a, b, taken, hovered);
+        var value   = lane.Value + duo.Value;
+        var chance  = Both(lane.Chance, duo.Chance);
+        return new BlindRisk(value, chance, typical.Chance,
+                             Math.Sqrt(lane.Spread * lane.Spread + duo.Spread * duo.Spread),
+                             Counters(RawOf(champId, myRole, a, taken, hovered).Field,
+                                      RawOf(champId, myRole, b, taken, hovered).Field),
+                             Verdict(value, chance, typical.Chance), Both(lane.Face, duo.Face), typical.Face)
+               { Parts = [lane, duo] };
+    }
+
+    /// Что показывает строка вслепую, пока никого из линии врага нет: у АДК и
+    /// саппорта — вся линия бота (BlindBot), у прочих — свой соперник.
+    public BlindRisk BlindWholeLane(int champId, string role, IReadOnlySet<int> taken,
+                                    IReadOnlyList<(int Id, string Role)>? known = null, IReadOnlySet<int>? hovered = null) =>
+        DuoRoleOf(role) is { } duo
+            ? BlindBot(champId, role, duo, taken, known, hovered)
+            : Blind(champId, role, role, taken, known, hovered);
+
+    /// Второй на линии бота: у АДК — саппорт, у саппорта — АДК; у прочих нет.
+    internal static string? DuoRoleOf(string role) =>
+        role == "adc" ? "support" : role == "support" ? "adc" : null;
+
+    // Хотя бы одна из двух независимых контр.
+    private static double Both(double a, double b) => 1 - (1 - a) * (1 - b);
+
+    // Назвать можно только уверенные контры: пара в среднем хуже порога. Самые
+    // частые — по доле в пиках своей роли; у всей линии бота — из обеих
+    // половин, каждая по доле в своём поле.
+    private static List<int> Counters(params List<(int Id, double Share, BlindMath.Est Pair)>[] fields) =>
+        [.. fields.SelectMany(f =>
+            {
+                var w = f.Sum(x => x.Share);
+                return f.Where(x => x.Pair.Mean <= -BlindMath.COUNTER_PP).Select(x => (x.Id, P: w > 0 ? x.Share / w : 0));
+            })
+            .OrderByDescending(x => x.P).Select(x => x.Id).Distinct().Take(2)];
+
+    // Типичный шанс по всей линии бота — среднее по полю роли (по пикрейту)
+    // от шансов каждого чемпиона. Половины уже посчитаны BlindCenter обеих
+    // сторон и лежат в кэше BlindRaw.
+    private readonly Dictionary<string, (double Chance, double Face)> _botCenter = new();
+
+    private (double Chance, double Face) BotCenter(string myRole, BlindSide a, BlindSide b,
+                                                   IReadOnlySet<int> taken, IReadOnlySet<int> hovered)
+    {
+        var key = $"{myRole}|{a.Role}|{b.Role}|{a.Tk}|{a.Kk}|{b.Kk}";
+        if (_botCenter.TryGetValue(key, out var c)) return c;
+        if (_botCenter.Count > 64) _botCenter.Clear();
+        var mine = RoleField(myRole);
+        var w    = mine.Sum(x => x.Share);
+        if (w <= 0) return _botCenter[key] = (0, 0);
+        double chance = 0, face = 0;
+        foreach (var x in mine)
+        {
+            var ra = RawOf(x.Id, myRole, a, taken, hovered);
+            var rb = RawOf(x.Id, myRole, b, taken, hovered);
+            chance += x.Share * Both(ra.Chance, rb.Chance) / w;
+            face   += x.Share * Both(ra.Face, rb.Face) / w;
+        }
+        return _botCenter[key] = (chance, face);
+    }
+
+    /// Вслепую в этом драфте — для строк пула вне подбора (фаза объявления):
+    /// кто уже недоступен, считается как в подборе. У бота — вся линия, пока
+    /// их дуо не взят (как duoBlind в подборе); взят — только свой соперник.
+    public BlindRisk BlindFor(DraftState state, int champId, string role)
+    {
+        var known   = KnownEnemies(state);
+        var taken   = TakenBy(state);
+        var hovered = HoveredBy(state, Party.MateChampion(state, PoolStore.ActiveDuo()));
+        return DuoRoleOf(role) is { } duo && !known.Any(k => k.Role == duo)
+            ? BlindBot(champId, role, duo, taken, known, hovered)
+            : Blind(champId, role, role, taken, known, hovered);
+    }
 
     private static readonly IReadOnlySet<int> NoHover = new HashSet<int>();
 
