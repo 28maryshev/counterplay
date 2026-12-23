@@ -751,7 +751,9 @@
     "placeCenter": "Üstünde, şampiyon ızgarası görünür",
     "placeCenterHint": "Sol yarısı açık kalır — seçimler ve şampiyon ızgarası",
     "placeRemember": "Bıraktığın yerde",
-    "placeRememberHint": "Geçen draftın sonunda pencerenin durduğu yer. İlk seferde şampiyon ızgarası açık kalacak şekilde istemcinin üstünde"
+    "placeRememberHint": "Geçen draftın sonunda pencerenin durduğu yer. İlk seferde şampiyon ızgarası açık kalacak şekilde istemcinin üstünde",
+    "draftTroll": "Trol seçimler (normal)",
+    "draftTrollHint": "Normal oyunlarda öneriler, maç verilerimizden nadir seçimlere ve alışılmadık build'lere dönüşür: destek Teemo, ormanda Jhin, AP Twitch. Yine de drafta uyar. Dereceli oyunlarda öneriler her zamanki gibi kalır"
   },
   "chart": {
     "noRating": "Birkaç dereceli maç oyna — LP değiştikçe rank grafiği dolacak."
@@ -1087,6 +1089,33 @@
       "third": "üçüncü",
       "fourth": "dördüncü",
       "fifth": "beşinci"
+    }
+  },
+  "troll": {
+    "tagRole": "Trol: {0}",
+    "tipRole": "{0}, {1} rolünde: şampiyonun oyunlarının %{2} kadarı, bu rolde {3} oyunda bir. Kazanma oranı %{4}, {5} oyun (tüm ligler, son yamalar)",
+    "tipBuild": "Şampiyonun her zamanki rolü, ama build'lerinin yalnızca %{0} kadarı böyle: {1} oyun",
+    "runesTitle": "Trol: {0} — {1}",
+    "buildTip": "Trol build, oyuncuların maçlarımızda kurduğu haliyle. Düşmanlara göre uyarlama yok: bu onu yeniden sıradan build'e çevirirdi",
+    "cls": {
+      "ap": "AP build",
+      "ad": "AD build",
+      "mk": "kritik build",
+      "tank": "tank build",
+      "ench": "enchanter build"
+    },
+    "tipNovel": "{0}, {2} rolünde {1}: bu roldeki build'lerin %{3} kadarı böyle, şampiyon kendi rolünde bunu %{4} oranında kurar",
+    "buildHead": "Satın alma sırasına göre build",
+    "keystone": "Ana rün",
+    "tipFoot": "Seçimini kilitleyince rünler ve build panele gelir",
+    "tipMeme": "Oyuncuların bilerek, eğlence için kurduğu ünlü bir trol build",
+    "poolTitle": "{0} için trol seçimler",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Krit",
+      "tank": "Tank",
+      "ench": "Şifa"
     }
   }
 }

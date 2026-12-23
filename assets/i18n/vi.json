@@ -751,7 +751,9 @@
     "placeCenter": "Đè lên, thấy bảng tướng",
     "placeCenterHint": "Chừa trống nửa trái — các lượt chọn và bảng chọn tướng",
     "placeRemember": "Nơi bạn để lần trước",
-    "placeRememberHint": "Đúng chỗ cửa sổ đứng ở cuối draft trước. Lần đầu thì đè lên client và chừa bảng tướng"
+    "placeRememberHint": "Đúng chỗ cửa sổ đứng ở cuối draft trước. Lần đầu thì đè lên client và chừa bảng tướng",
+    "draftTroll": "Pick troll (đấu thường)",
+    "draftTrollHint": "Trong trận thường, gợi ý chuyển thành pick hiếm và build lạ từ dữ liệu trận đấu của chúng tôi: Teemo hỗ trợ, Jhin đi rừng, Twitch AP. Vẫn hợp với đội hình. Trận xếp hạng vẫn gợi ý như bình thường"
   },
   "chart": {
     "noRating": "Chơi vài trận xếp hạng — biểu đồ rank sẽ hiện dần theo thay đổi LP."
@@ -1087,6 +1089,33 @@
       "third": "thứ ba",
       "fourth": "thứ tư",
       "fifth": "thứ năm"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} ở vị trí {1}: {2}% số trận của tướng, cứ {3} trận ở vị trí này có 1 trận. Tỉ lệ thắng {4}% qua {5} trận (mọi rank, các bản gần nhất)",
+    "tipBuild": "Vị trí quen thuộc của tướng, nhưng chỉ {0}% số build của tướng đi theo hướng này: {1} trận",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Build troll, đúng như người chơi lên trong các trận của chúng tôi. Không chỉnh theo đối thủ: làm vậy sẽ biến nó lại thành build thường",
+    "cls": {
+      "ap": "build AP",
+      "ad": "build AD",
+      "mk": "build chí mạng",
+      "tank": "build đỡ đòn",
+      "ench": "build enchanter"
+    },
+    "tipNovel": "{0}, {1} ở vị trí {2}: {3}% số build ở vị trí này đi theo hướng này, còn tướng này lên như vậy {4}% số lần ở vị trí của mình",
+    "buildHead": "Build theo thứ tự mua",
+    "keystone": "Ngọc chính",
+    "tipFoot": "Ngọc và build sẽ vào bảng sau khi bạn khóa tướng",
+    "tipMeme": "Một build troll nổi tiếng mà người chơi cố tình lên, cho vui",
+    "poolTitle": "Pick troll cho {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crit",
+      "tank": "Tank",
+      "ench": "Hồi máu"
     }
   }
 }

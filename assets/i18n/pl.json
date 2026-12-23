@@ -751,7 +751,9 @@
     "placeCenter": "Na wierzchu, widać siatkę bohaterów",
     "placeCenterHint": "Zostawia wolną lewą połowę — picki i wybór bohatera",
     "placeRemember": "Tam, gdzie zostawisz",
-    "placeRememberHint": "Tam, gdzie okno stało na koniec poprzedniego draftu. Za pierwszym razem — na wierzchu z widoczną siatką bohaterów"
+    "placeRememberHint": "Tam, gdzie okno stało na koniec poprzedniego draftu. Za pierwszym razem — na wierzchu z widoczną siatką bohaterów",
+    "draftTroll": "Trollowe picki (normalne)",
+    "draftTrollHint": "W grach normalnych podpowiedzi zamieniają się w rzadkie picki i nietypowe buildy z naszych danych meczowych: Teemo support, Jhin w dżungli, AP Twitch. Nadal pasują do draftu. W grach rankingowych podpowiedzi zostają zwykłe"
   },
   "chart": {
     "noRating": "Zagraj kilka gier rankingowych — wykres rangi wypełni się wraz ze zmianami LP."
@@ -1087,6 +1089,33 @@
       "third": "trzeci",
       "fourth": "czwarty",
       "fifth": "piąty"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} jako {1}: {2}% gier bohatera, 1 na {3} gier na tej roli. Wygrane {4}% w {5} grach (wszystkie rangi, ostatnie patche)",
+    "tipBuild": "Zwykła rola bohatera, ale tylko {0}% jego buildów wygląda tak: {1} gier",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Trollowy build, dokładnie taki, jaki gracze składają w naszych meczach. Bez dopasowania do wrogów: to zamieniłoby go z powrotem w zwykły build",
+    "cls": {
+      "ap": "build AP",
+      "ad": "build AD",
+      "mk": "build na kryty",
+      "tank": "build tankowy",
+      "ench": "build enchantera"
+    },
+    "tipNovel": "{0}, {1} jako {2}: {3}% buildów na tej roli wygląda tak, a sam bohater składa go na swojej roli w {4}% przypadków",
+    "buildHead": "Build w kolejności zakupu",
+    "keystone": "Runa kluczowa",
+    "tipFoot": "Runy i build trafią do panelu po zatwierdzeniu wyboru",
+    "tipMeme": "Znany trollowy build, który gracze składają celowo, dla zabawy",
+    "poolTitle": "Trollowe picki na {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Kryt",
+      "tank": "Tank",
+      "ench": "Healer"
     }
   }
 }

@@ -751,7 +751,9 @@
     "placeCenter": "Über dem Client, Raster sichtbar",
     "placeCenterHint": "Lässt die linke Hälfte frei — Picks und Championauswahl",
     "placeRemember": "Wo du es zuletzt hattest",
-    "placeRememberHint": "Dort, wo das Fenster am Ende des letzten Drafts stand. Beim ersten Mal über dem Client mit sichtbarem Raster"
+    "placeRememberHint": "Dort, wo das Fenster am Ende des letzten Drafts stand. Beim ersten Mal über dem Client mit sichtbarem Raster",
+    "draftTroll": "Troll-Picks (Normals)",
+    "draftTrollHint": "In normalen Spielen werden die Vorschläge zu seltenen Picks und ungewöhnlichen Builds aus unseren Matchdaten: Teemo als Support, Jhin im Jungle, AP-Twitch. Sie passen trotzdem zum Draft. In Ranglistenspielen bleiben die üblichen Vorschläge"
   },
   "chart": {
     "noRating": "Spiel ein paar Ranked-Spiele — der Rang-Graph füllt sich mit jeder LP-Änderung."
@@ -1087,6 +1089,33 @@
       "third": "Dritter",
       "fourth": "Vierter",
       "fifth": "Fünfter"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} als {1}: {2}% der Spiele des Champions, 1 von {3} Spielen auf dieser Rolle. Siegrate {4}% in {5} Spielen (alle Ränge, letzte Patches)",
+    "tipBuild": "Die übliche Rolle des Champions, aber nur {0}% seiner Builds sehen so aus: {1} Spiele",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Troll-Build, genau so, wie Spieler ihn in unseren Matches bauen. Keine Anpassung an die Gegner: Das würde wieder den üblichen Build daraus machen",
+    "cls": {
+      "ap": "AP-Build",
+      "ad": "AD-Build",
+      "mk": "Crit-Build",
+      "tank": "Tank-Build",
+      "ench": "Enchanter-Build"
+    },
+    "tipNovel": "{0}, {1} als {2}: {3}% der Builds auf dieser Rolle sehen so aus, und auf seiner eigenen Rolle baut der Champion ihn in {4}% der Fälle",
+    "buildHead": "Build in Kaufreihenfolge",
+    "keystone": "Schlüsselrune",
+    "tipFoot": "Runen und Build landen nach dem Lock-in im Panel",
+    "tipMeme": "Ein bekannter Troll-Build, den Spieler absichtlich spielen, aus Spaß",
+    "poolTitle": "Troll-Picks für {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crit",
+      "tank": "Tank",
+      "ench": "Heiler"
     }
   }
 }

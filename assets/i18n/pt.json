@@ -751,7 +751,9 @@
     "placeCenter": "Sobre o cliente, grade de campeões",
     "placeCenterHint": "Deixa livre a metade esquerda — os picks e a grade de campeões",
     "placeRemember": "Onde você deixou",
-    "placeRememberHint": "Onde ficou no fim do último draft. Na primeira vez, sobre o cliente com a grade visível"
+    "placeRememberHint": "Onde ficou no fim do último draft. Na primeira vez, sobre o cliente com a grade visível",
+    "draftTroll": "Picks troll (normais)",
+    "draftTrollHint": "Em partidas normais, as sugestões viram picks raros e builds incomuns dos nossos dados de partidas: Teemo suporte, Jhin na selva, Twitch AP. Elas continuam combinando com o draft. Nas ranqueadas, as sugestões seguem as de sempre"
   },
   "chart": {
     "noRating": "Jogue algumas partidas ranqueadas — o gráfico de elo se preenche a cada mudança de LP."
@@ -1087,6 +1089,33 @@
       "third": "terceiro",
       "fourth": "quarto",
       "fifth": "quinto"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} como {1}: {2}% das partidas do campeão, 1 a cada {3} partidas nesta função. Taxa de vitória {4}% em {5} partidas (todos os elos, patches recentes)",
+    "tipBuild": "A função de sempre do campeão, mas só {0}% das builds dele vão assim: {1} partidas",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Build troll, exatamente como os jogadores montam nas nossas partidas. Sem adaptar aos inimigos: isso a transformaria de volta na build de sempre",
+    "cls": {
+      "ap": "build AP",
+      "ad": "build AD",
+      "mk": "build crítico",
+      "tank": "build tanque",
+      "ench": "build encantador"
+    },
+    "tipNovel": "{0}, {1} como {2}: {3}% das builds nesta função vão assim, e o campeão monta isso {4}% das vezes na própria função",
+    "buildHead": "Build na ordem de compra",
+    "keystone": "Runa fundamental",
+    "tipFoot": "Runas e build vão para o painel depois que você confirmar",
+    "tipMeme": "Uma build troll famosa que os jogadores fazem de propósito, por diversão",
+    "poolTitle": "Picks troll para {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crít",
+      "tank": "Tanque",
+      "ench": "Cura"
     }
   }
 }

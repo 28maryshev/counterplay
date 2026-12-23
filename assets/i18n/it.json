@@ -751,7 +751,9 @@
     "placeCenter": "Sopra il client, griglia dei campioni",
     "placeCenterHint": "Lascia libera la metà sinistra — i pick e la griglia dei campioni",
     "placeRemember": "Dove l'hai lasciata",
-    "placeRememberHint": "Dov'era alla fine dell'ultimo draft. La prima volta, sopra il client con la griglia visibile"
+    "placeRememberHint": "Dov'era alla fine dell'ultimo draft. La prima volta, sopra il client con la griglia visibile",
+    "draftTroll": "Pick troll (normali)",
+    "draftTrollHint": "Nelle partite normali i suggerimenti diventano pick rari e build insolite dai nostri dati delle partite: Teemo support, Jhin in giungla, Twitch AP. Restano comunque adatti al draft. Nelle classificate restano i suggerimenti soliti"
   },
   "chart": {
     "noRating": "Gioca qualche partita classificata — il grafico del rango si riempie a ogni cambio di PL."
@@ -1087,6 +1089,33 @@
       "third": "terzo",
       "fourth": "quarto",
       "fifth": "quinto"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} come {1}: {2}% delle partite del campione, 1 partita su {3} in questo ruolo. Tasso di vittoria {4}% su {5} partite (tutti i ranghi, ultime patch)",
+    "tipBuild": "Il ruolo solito del campione, ma solo il {0}% delle sue build va così: {1} partite",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Build troll, esattamente come la fanno i giocatori nelle nostre partite. Nessun adattamento ai nemici: la riporterebbe alla build solita",
+    "cls": {
+      "ap": "build AP",
+      "ad": "build AD",
+      "mk": "build critico",
+      "tank": "build tank",
+      "ench": "build enchanter"
+    },
+    "tipNovel": "{0}, {1} come {2}: il {3}% delle build in questo ruolo va così, e il campione la fa il {4}% delle volte nel proprio ruolo",
+    "buildHead": "Build in ordine di acquisto",
+    "keystone": "Runa chiave",
+    "tipFoot": "Rune e build vanno nel pannello dopo che hai confermato",
+    "tipMeme": "Una build troll famosa che i giocatori fanno apposta, per divertimento",
+    "poolTitle": "Pick troll per {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crit",
+      "tank": "Tank",
+      "ench": "Cura"
     }
   }
 }

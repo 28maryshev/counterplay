@@ -751,7 +751,9 @@
     "placeCenter": "Sobre el cliente, rejilla de campeones",
     "placeCenterHint": "Deja libre la mitad izquierda — los picks y la rejilla de campeones",
     "placeRemember": "Donde la dejaste",
-    "placeRememberHint": "Donde quedó al final del último draft. La primera vez, sobre el cliente con la rejilla visible"
+    "placeRememberHint": "Donde quedó al final del último draft. La primera vez, sobre el cliente con la rejilla visible",
+    "draftTroll": "Picks troll (normales)",
+    "draftTrollHint": "En partidas normales, las sugerencias pasan a ser picks raros y builds inusuales de nuestros datos de partidas: Teemo support, Jhin en la jungla, Twitch AP. Siguen encajando en el draft. En clasificatorias se mantienen las sugerencias habituales"
   },
   "chart": {
     "noRating": "Juega unas partidas clasificatorias — la gráfica de rango se llenará con los cambios de LP."
@@ -1087,6 +1089,33 @@
       "third": "tercero",
       "fourth": "cuarto",
       "fifth": "quinto"
+    }
+  },
+  "troll": {
+    "tagRole": "Troll: {0}",
+    "tipRole": "{0} como {1}: {2}% de las partidas del campeón, 1 de cada {3} partidas en este rol. Tasa de victorias {4}% en {5} partidas (todos los rangos, últimos parches)",
+    "tipBuild": "El rol habitual del campeón, pero solo el {0}% de sus builds va así: {1} partidas",
+    "runesTitle": "Troll: {0} — {1}",
+    "buildTip": "Build troll, tal cual la arman los jugadores en nuestras partidas. Sin adaptarla a los enemigos: eso la volvería la build habitual",
+    "cls": {
+      "ap": "build AP",
+      "ad": "build AD",
+      "mk": "build crítico",
+      "tank": "build tanque",
+      "ench": "build encantador"
+    },
+    "tipNovel": "{0}, {1} como {2}: el {3}% de las builds en este rol va así, y el campeón la arma el {4}% de las veces en su propio rol",
+    "buildHead": "Build en orden de compra",
+    "keystone": "Runa clave",
+    "tipFoot": "Las runas y la build pasan al panel cuando fijes tu campeón",
+    "tipMeme": "Una build troll conocida que los jugadores eligen a propósito, por diversión",
+    "poolTitle": "Picks troll para {0}",
+    "short": {
+      "ap": "AP",
+      "ad": "AD",
+      "mk": "Crít",
+      "tank": "Tanque",
+      "ench": "Sanador"
     }
   }
 }
