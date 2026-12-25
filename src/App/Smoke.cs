@@ -130,14 +130,18 @@ internal static class Smoke
         await Step("экран ожидания", () => w.ShowReady(Loc.T("status.readyIdle")));
         await Step("кнопка «Поддержать»", async () =>
         {
-            // На экране ожидания видны кнопки Ko-fi и Patreon, и каждая ведёт
-            // на свою страницу. Адрес перехватываем — настоящий браузер не
+            // На экране ожидания видны кнопки Donatello и Patreon, и каждая ведёт
+            // на свою страницу. Ko-fi видна, только если включена (KofiShown),
+            // но адрес у неё верный всегда: включают её одной строкой. Адрес перехватываем — настоящий браузер не
             // открывается.
             await Settle();
             var btn = (System.Windows.Controls.Button)w.FindName("DonateBtn");
             if (!btn.IsVisible) throw new InvalidOperationException("на экране ожидания нет кнопки «Поддержать»");
             var patreon = (System.Windows.Controls.Button)w.FindName("PatreonBtn");
             if (!patreon.IsVisible) throw new InvalidOperationException("рядом нет кнопки Patreon");
+            var kofi = (System.Windows.Controls.Button)w.FindName("KofiBtn");
+            if (kofi.IsVisible != OverlayWindow.KofiShown)
+                throw new InvalidOperationException($"кнопка Ko-fi видна: {kofi.IsVisible}, а включена: {OverlayWindow.KofiShown}");
             string? opened = null;
             var open = OverlayWindow.OpenUrl;
             OverlayWindow.OpenUrl = u => opened = u;
@@ -146,6 +150,12 @@ internal static class Smoke
                 btn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 if (opened != OverlayWindow.DonateUrl)
                     throw new InvalidOperationException($"кнопка открыла «{opened}» вместо {OverlayWindow.DonateUrl}");
+                if (!OverlayWindow.DonateUrl.StartsWith("https://donatello.to/"))
+                    throw new InvalidOperationException($"главная кнопка ведёт не на Donatello: {OverlayWindow.DonateUrl}");
+                opened = null;
+                kofi.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                if (opened != OverlayWindow.KofiUrl)
+                    throw new InvalidOperationException($"кнопка Ko-fi открыла «{opened}» вместо {OverlayWindow.KofiUrl}");
                 opened = null;
                 patreon.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 if (opened != OverlayWindow.PatreonUrl)

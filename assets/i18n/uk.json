@@ -43,13 +43,15 @@
     "draftOff": "Підбір чемпіонів вимкнено — у драфті вікно не з'явиться. Увімкнути можна в налаштуваннях.",
     "alert": "УВАГА",
     "donate": "Пригости нас кавою",
-    "donateWhy": "Завжди безкоштовно · $3 — на розвиток Counterplay",
-    "donateTip": "Відкриється ko-fi.com/counterplay. Картка або PayPal, без реєстрації",
+    "donateWhy": "Завжди безкоштовно · €5 — на розвиток Counterplay",
+    "donateTip": "Відкриється donatello.to/CounterPlay. Visa і Mastercard країн ЄС або криптовалюта, від €5",
+    "donateKofi": "Ko-fi",
+    "donateKofiTip": "Відкриється ko-fi.com/counterplay. Картка або PayPal, без реєстрації",
     "donatePatreon": "Patreon",
     "donatePatreonTip": "Підписка $3 на місяць. Відкриється patreon.com/Counterplay",
     "donateRaised": "{0} з {1}",
     "donateReached": "Зібрано — дякуємо!",
-    "donateGoalTip": "Донати з Ko-fi та Patreon. Оновлюється раз на пів години"
+    "donateGoalTip": "Донати з Donatello та Patreon. Оновлюється раз на пів години"
   },
   "tip": {
     "pin": "Приколоти до правого краю клієнта",
@@ -656,7 +658,7 @@
     "readyPhase": "Рядок стану",
     "readyPhaseHint": "Готово, Лобі чи Драфт — що відбувається зараз",
     "readyDonate": "Кнопка підтримки",
-    "readyDonateHint": "Кнопки Ko-fi і Patreon та смуга збору. Усі функції залишаються безкоштовними",
+    "readyDonateHint": "Кнопки Donatello і Patreon та смуга збору. Усі функції залишаються безкоштовними",
     "readyBeta": "Інформаційне поле",
     "readyBetaHint": "Новини, поради, оновлення та повідомлення про збої",
     "draftRolePool": "Усі чемпіони ролі",

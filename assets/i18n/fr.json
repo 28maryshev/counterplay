@@ -42,13 +42,15 @@
     "draftOff": "Les suggestions de pick sont désactivées — la fenêtre reste cachée au draft. Tu peux les réactiver dans les Réglages.",
     "alert": "ATTENTION",
     "donate": "Offre-nous un café",
-    "donateWhy": "Toujours gratuit · $3 aident Counterplay à grandir",
-    "donateTip": "Ouvre ko-fi.com/counterplay. Carte ou PayPal, sans inscription",
+    "donateWhy": "Toujours gratuit · €5 aident Counterplay à grandir",
+    "donateTip": "Ouvre donatello.to/CounterPlay. Visa ou Mastercard de l'UE, ou crypto, dès €5",
+    "donateKofi": "Ko-fi",
+    "donateKofiTip": "Ouvre ko-fi.com/counterplay. Carte ou PayPal, sans inscription",
     "donatePatreon": "Patreon",
     "donatePatreonTip": "$3 par mois. Ouvre patreon.com/Counterplay",
     "donateRaised": "{0} sur {1}",
     "donateReached": "Atteint — merci !",
-    "donateGoalTip": "Dons via Ko-fi et Patreon. Mis à jour toutes les 30 minutes"
+    "donateGoalTip": "Dons via Donatello et Patreon. Mis à jour toutes les 30 minutes"
   },
   "tip": {
     "pin": "Épingler au bord droit du client",
@@ -656,7 +658,7 @@
     "readyPhase": "Ligne d'état",
     "readyPhaseHint": "Prêt, Salon ou Draft — ce qui se passe en ce moment",
     "readyDonate": "Bouton de soutien",
-    "readyDonateHint": "Boutons Ko-fi et Patreon et barre de collecte. Toutes les fonctions restent gratuites",
+    "readyDonateHint": "Boutons Donatello et Patreon et barre de collecte. Toutes les fonctions restent gratuites",
     "readyBeta": "Panneau d'infos",
     "readyBetaHint": "Actus, astuces, mises à jour et alertes de panne",
     "draftRolePool": "Tous les champions de ton rôle",

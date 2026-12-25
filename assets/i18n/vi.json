@@ -43,13 +43,15 @@
     "draftOff": "Gợi ý chọn tướng đang tắt — cửa sổ sẽ không hiện khi chọn tướng. Bạn có thể bật lại trong Cài đặt.",
     "alert": "CHÚ Ý",
     "donate": "Mời chúng tôi một ly cà phê",
-    "donateWhy": "Luôn miễn phí · $3 giúp Counterplay phát triển",
-    "donateTip": "Mở ko-fi.com/counterplay. Thẻ hoặc PayPal, không cần đăng ký",
+    "donateWhy": "Luôn miễn phí · €5 giúp Counterplay phát triển",
+    "donateTip": "Mở donatello.to/CounterPlay. Thẻ Visa hoặc Mastercard của EU, hoặc tiền mã hóa, từ €5",
+    "donateKofi": "Ko-fi",
+    "donateKofiTip": "Mở ko-fi.com/counterplay. Thẻ hoặc PayPal, không cần đăng ký",
     "donatePatreon": "Patreon",
     "donatePatreonTip": "$3 mỗi tháng. Mở patreon.com/Counterplay",
     "donateRaised": "{0} / {1}",
     "donateReached": "Đã đủ — cảm ơn!",
-    "donateGoalTip": "Ủng hộ qua Ko-fi và Patreon. Cập nhật mỗi 30 phút"
+    "donateGoalTip": "Ủng hộ qua Donatello và Patreon. Cập nhật mỗi 30 phút"
   },
   "tip": {
     "pin": "Ghim vào mép phải của client",
@@ -656,7 +658,7 @@
     "readyPhase": "Dòng trạng thái",
     "readyPhaseHint": "Sẵn sàng, Sảnh chờ hay Draft — đang diễn ra điều gì",
     "readyDonate": "Nút ủng hộ",
-    "readyDonateHint": "Nút Ko-fi, Patreon và thanh gây quỹ. Mọi tính năng vẫn miễn phí",
+    "readyDonateHint": "Nút Donatello, Patreon và thanh gây quỹ. Mọi tính năng vẫn miễn phí",
     "readyBeta": "Bảng thông tin",
     "readyBetaHint": "Tin tức, mẹo, cập nhật và thông báo sự cố",
     "draftRolePool": "Mọi tướng cho vị trí của bạn",

@@ -22,13 +22,15 @@
     "draftOff": "Şampiyon önerileri kapalı — şampiyon seçiminde pencere açılmaz. Ayarlar'dan tekrar açabilirsin.",
     "alert": "DİKKAT",
     "donate": "Bize bir kahve ısmarla",
-    "donateWhy": "Her zaman ücretsiz · $3, Counterplay'in büyümesine destek olur",
-    "donateTip": "ko-fi.com/counterplay açılır. Kart veya PayPal, kayıt gerekmez",
+    "donateWhy": "Her zaman ücretsiz · €5, Counterplay'in büyümesine destek olur",
+    "donateTip": "donatello.to/CounterPlay açılır. AB Visa veya Mastercard kartları ya da kripto, en az €5",
+    "donateKofi": "Ko-fi",
+    "donateKofiTip": "ko-fi.com/counterplay açılır. Kart veya PayPal, kayıt gerekmez",
     "donatePatreon": "Patreon",
     "donatePatreonTip": "Aylık $3. patreon.com/Counterplay açılır",
     "donateRaised": "{0} / {1}",
     "donateReached": "Toplandı — teşekkürler!",
-    "donateGoalTip": "Ko-fi ve Patreon bağışları. 30 dakikada bir güncellenir"
+    "donateGoalTip": "Donatello ve Patreon bağışları. 30 dakikada bir güncellenir"
   },
   "tips": [
     "A lane counter against your direct opponent matters more than a champion's overall win rate.",
@@ -656,7 +658,7 @@
     "readyPhase": "Durum satırı",
     "readyPhaseHint": "Hazır, Lobi ya da Seçim — şu an ne oluyor",
     "readyDonate": "Bağış düğmesi",
-    "readyDonateHint": "Ko-fi ve Patreon düğmeleri ile bağış çubuğu. Tüm özellikler ücretsiz kalır",
+    "readyDonateHint": "Donatello ve Patreon düğmeleri ile bağış çubuğu. Tüm özellikler ücretsiz kalır",
     "readyBeta": "Bilgi paneli",
     "readyBetaHint": "Haberler, ipuçları, güncellemeler ve arıza bildirimleri",
     "draftRolePool": "Rolündeki tüm şampiyonlar",

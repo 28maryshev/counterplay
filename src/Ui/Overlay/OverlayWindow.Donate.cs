@@ -6,13 +6,15 @@ using Color = System.Windows.Media.Color;
 
 namespace Counterplay;
 
-// Донаты на экране ожидания: в одном ряду кнопка «Угости нас кофе» (Ko-fi,
-// главная, красная) и кнопка «Patreon» (подписка, нейтральная).
+// Донаты на экране ожидания: в одном ряду кнопка «Угости нас кофе»
+// (Donatello, главная, красная) и кнопка «Patreon» (подписка, нейтральная).
+// Между ними может стоять Ko-fi — сейчас выключена, см. KofiShown.
 //
 // Донаты — только просьба: все функции бесплатны, донатеру ничего не
 // открывается. Блок живёт лишь на экране ожидания, в драфте и в игре его нет.
-// Ko-fi — разово: 0% с разовых донатов, платят картой или PayPal без
-// регистрации. Patreon — каждый месяц: разовых донатов у него нет, зато его
+// Donatello — разово, от €5: карты Visa и Mastercard стран ЕС и криптовалюта
+// (так на 25.12.2026; откроются карты других стран — поправить подсказку
+// ready.donateTip). Patreon — каждый месяц: разовых донатов у него нет, зато его
 // знают все и карту он принимает сам. Выбор — журнал 2026-12-01-donations.
 //
 // Над кнопками — полоса сбора на цель из админки сайта (DonateGoal): заголовок,
@@ -20,8 +22,13 @@ namespace Counterplay;
 // сообщения на плашке.
 public partial class OverlayWindow
 {
-    public const string DonateUrl = "https://ko-fi.com/counterplay";
+    public const string DonateUrl = "https://donatello.to/CounterPlay";
+    public const string KofiUrl = "https://ko-fi.com/counterplay";
     public const string PatreonUrl = "https://www.patreon.com/cw/Counterplay";
+
+    /// Показывать ли кнопку Ko-fi рядом с Donatello. Вернуть её — поставить
+    /// true: кнопка, адрес, подсказка на 15 языках и проверка уже на месте.
+    internal static readonly bool KofiShown = false;
 
     /// Чем открыть адрес в браузере. Дымовая проверка подменяет, чтобы нажать
     /// кнопку и не открыть настоящий браузер.
@@ -43,6 +50,12 @@ public partial class OverlayWindow
     {
         Log.Write("донат: открыта страница поддержки");
         OpenUrl(DonateUrl);
+    }
+
+    private void Kofi_Click(object sender, RoutedEventArgs e)
+    {
+        Log.Write("донат: открыт Ko-fi");
+        OpenUrl(KofiUrl);
     }
 
     private void Patreon_Click(object sender, RoutedEventArgs e)
@@ -67,6 +80,8 @@ public partial class OverlayWindow
 
     private void StartDonateGoalWatch()
     {
+        KofiBtn.Visibility = KofiShown ? Visibility.Visible : Visibility.Collapsed;
+
         DonateGoal.LoadCached();   // полоса на месте ещё до ответа сети
         ApplyDonateGoal();
         _ = RefreshDonateGoalAsync();
