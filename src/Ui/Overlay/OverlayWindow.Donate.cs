@@ -7,14 +7,14 @@ using Color = System.Windows.Media.Color;
 namespace Counterplay;
 
 // Донаты на экране ожидания: в одном ряду кнопка «Угости нас кофе»
-// (Donatello, главная, красная) и кнопка «Patreon» (подписка, нейтральная).
-// Между ними может стоять Ko-fi — сейчас выключена, см. KofiShown.
+// (Ko-fi или Donatello по стране игрока, главная, красная) и кнопка «Patreon» (подписка, нейтральная).
 //
 // Донаты — только просьба: все функции бесплатны, донатеру ничего не
 // открывается. Блок живёт лишь на экране ожидания, в драфте и в игре его нет.
-// Donatello — разово, от €5: карты Visa и Mastercard стран ЕС и криптовалюта
-// (так на 25.12.2026; откроются карты других стран — поправить подсказку
-// ready.donateTip). Patreon — каждый месяц: разовых донатов у него нет, зато его
+// Разовые донаты: ЕС — Donatello, остальные — Ko-fi (владелец 25.12.2026).
+// Donatello берёт от €5, карты только стран ЕС и криптовалюту. Страну знает
+// сайт (DonatePage); не ответил — Ko-fi. Ko-fi: 0% с разовых донатов, платят картой или PayPal без
+// регистрации. Patreon — каждый месяц: разовых донатов у него нет, зато его
 // знают все и карту он принимает сам. Выбор — журнал 2026-12-01-donations.
 //
 // Над кнопками — полоса сбора на цель из админки сайта (DonateGoal): заголовок,
@@ -22,13 +22,9 @@ namespace Counterplay;
 // сообщения на плашке.
 public partial class OverlayWindow
 {
-    public const string DonateUrl = "https://donatello.to/CounterPlay";
     public const string KofiUrl = "https://ko-fi.com/counterplay";
+    public const string DonatelloUrl = "https://donatello.to/CounterPlay";
     public const string PatreonUrl = "https://www.patreon.com/cw/Counterplay";
-
-    /// Показывать ли кнопку Ko-fi рядом с Donatello. Вернуть её — поставить
-    /// true: кнопка, адрес, подсказка на 15 языках и проверка уже на месте.
-    internal static readonly bool KofiShown = false;
 
     /// Чем открыть адрес в браузере. Дымовая проверка подменяет, чтобы нажать
     /// кнопку и не открыть настоящий браузер.
@@ -48,14 +44,17 @@ public partial class OverlayWindow
 
     private void Donate_Click(object sender, RoutedEventArgs e)
     {
-        Log.Write("донат: открыта страница поддержки");
-        OpenUrl(DonateUrl);
+        Log.Write($"донат: открыт {(DonatePage.Donatello ? "Donatello" : "Ko-fi")}");
+        OpenUrl(DonatePage.Donatello ? DonatelloUrl : KofiUrl);
     }
 
-    private void Kofi_Click(object sender, RoutedEventArgs e)
+    /// Подсказка и подпись кнопки — под сервис: у них разные способы оплаты и
+    /// наименьшая сумма. Зовётся и при смене языка (из ApplyDonateGoal).
+    public void ApplyDonatePage()
     {
-        Log.Write("донат: открыт Ko-fi");
-        OpenUrl(KofiUrl);
+        var d = DonatePage.Donatello;
+        DonateBtn.ToolTip = Loc.T(d ? "ready.donatelloTip" : "ready.donateTip");
+        DonateWhyText.Text = Loc.T(d ? "ready.donatelloWhy" : "ready.donateWhy");
     }
 
     private void Patreon_Click(object sender, RoutedEventArgs e)
@@ -80,14 +79,17 @@ public partial class OverlayWindow
 
     private void StartDonateGoalWatch()
     {
-        KofiBtn.Visibility = KofiShown ? Visibility.Visible : Visibility.Collapsed;
-
         DonateGoal.LoadCached();   // полоса на месте ещё до ответа сети
         ApplyDonateGoal();
         _ = RefreshDonateGoalAsync();
+        _ = RefreshDonatePageAsync();
 
         _donateGoalTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
-        _donateGoalTimer.Tick += async (_, _) => await RefreshDonateGoalAsync();
+        _donateGoalTimer.Tick += async (_, _) =>
+        {
+            await RefreshDonateGoalAsync();
+            await RefreshDonatePageAsync();
+        };
         _donateGoalTimer.Start();
     }
 
@@ -96,10 +98,16 @@ public partial class OverlayWindow
         if (await DonateGoal.RefreshAsync()) await Dispatcher.InvokeAsync(ApplyDonateGoal);
     }
 
+    private async Task RefreshDonatePageAsync()
+    {
+        if (await DonatePage.RefreshAsync()) await Dispatcher.InvokeAsync(ApplyDonatePage);
+    }
+
     /// Рисует полосу по текущей цели; цели нет — прячет её и возвращает
     /// обычную подпись. Зовётся и при смене языка: заголовок приходит на всех.
     public void ApplyDonateGoal()
     {
+        ApplyDonatePage();
         var g = DonateGoal.Current();
         if (g is null)
         {

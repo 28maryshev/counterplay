@@ -97,7 +97,7 @@ sealed partial class TestPanel
         Put(_donateTitle, 1);
         Put(Caption("Пояснение"), 2);
         _donateNote.Margin = new Thickness(6, 0, 0, 0);
-        _donateNote.ToolTip = "Строка под кнопками. Пусто — обычная «Всегда бесплатно · €5 — на развитие Counterplay»";
+        _donateNote.ToolTip = "Строка под кнопками. Пусто — обычная «Всегда бесплатно · $3 — на развитие Counterplay»";
         Put(_donateNote, 3);
 
         var hint = Caption("видно на экране «Лобби · Ready / пул»", 11);
