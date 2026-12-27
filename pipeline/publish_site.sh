@@ -45,6 +45,10 @@ mkdir -p "$TMP/draft" "$TMP/stats"
 # Тир-лист: общий — в сборку, по серверам — в том (сайт берёт при выборе сервера).
 python3 "$HERE/export_tiers.py" --db "$DB" --out "$TMP/draft" --regions-out "$TMP/stats/tiers"
 python3 "$HERE/export_draft.py" --db "$DB" --out "$TMP/draft"
+# Страницы патча («кто стал сильнее и слабее») — файл на патч. Прежние патчи на
+# сайте остаются: scp ниже только докладывает. Не вышло — остаются прежние файлы.
+python3 "$HERE/export_patch.py" --db "$DB" --out "$TMP/draft" \
+  || say "страницы патча не обновлены — на сайте остаются прежние"
 # Тролл-пики (export_troll) считаются по всем патчам базы — раз в сутки, между
 # пересчётами прежний файл из кэша.
 python3 "$HERE/export_runes.py" --db "$DB" --out "$TMP/stats" --troll-cache "$HOME/counterplay-collector/cache/troll"

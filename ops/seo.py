@@ -76,7 +76,7 @@ def rows(svc, start, end, dims, limit=25):
 # группам страниц за 12 недель и сам называет группы, которые просели.
 
 LANGS = "es|pt|de|fr|it|pl|ru|uk|tr|vi|th|ja|ko|zh"
-GROUPS = ["главная", "zh", "чемп.en", "чемп.ru", "чемп.копии", "хаб+тир", "блог", "прочее"]
+GROUPS = ["главная", "zh", "чемп.en", "чемп.ru", "чемп.копии", "хаб+тир", "патч", "блог", "прочее"]
 
 
 def page_group(url: str) -> str:
@@ -95,6 +95,8 @@ def page_group(url: str) -> str:
         return {"en": "чемп.en", "ru": "чемп.ru"}.get(lang, "чемп.копии")
     if rest in ("/counters", "/tier-list"):
         return "хаб+тир"
+    if rest == "/patch" or rest.startswith("/patch/"):
+        return "патч"
     if rest.startswith("/blog"):
         return "блог"
     return "прочее"
