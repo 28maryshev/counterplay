@@ -113,12 +113,14 @@ internal static partial class Program
         // Плитки каталога стоят левее страницы.
         var left = Tiles().OrderBy(t => t.PointToScreen(new()).Y).ThenBy(t => t.PointToScreen(new()).X).First(t => t.Tag is not 3068);
         var id = (int)left.Tag;
-        DragTo(left, Hole());
+        // Каталог перерисовывается, когда доезжают картинки: плитку каждый раз ищем заново.
+        FrameworkElement Left() => Tiles().Where(t => t.Tag is int i && i == id).MinBy(t => t.PointToScreen(new()).X)!;
+        DragTo(Left(), Hole());
         Check("предмет из каталога — в раздел", Sec() == $"3068 / {id}", Sec());
         FrameworkElement Right(int item) => Tiles().Where(t => t.Tag is int i && i == item).MaxBy(t => t.PointToScreen(new()).X)!;
         DragTo(Right(id), Right(3068));
         Check("из раздела в раздел", Sec().EndsWith(" / ") && Sec().Contains($"{id}"), Sec());
-        DragTo(Right(id), left);
+        DragTo(Right(id), Left());
         Check("вынесли со страницы — убран", Sec() == "3068 / ", Sec());
         p.Close();
 
