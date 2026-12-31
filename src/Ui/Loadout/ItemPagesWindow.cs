@@ -30,6 +30,7 @@ internal sealed partial class ItemPagesWindow : Window
     private bool _busy;
 
     internal Loadouts.ItemPage Page => _page;
+    internal int Champ => _champ;
 
     /// <param name="starter">Чем заполнить самую первую страницу чемпиона.</param>
     /// <param name="exported">Отпечаток страницы, которая уже в клиенте.</param>

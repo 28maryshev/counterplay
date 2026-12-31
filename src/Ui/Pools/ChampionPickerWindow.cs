@@ -37,12 +37,16 @@ sealed class ChampionPickerWindow : Window
     private readonly StackPanel _root = new();        // секции ролей сверху вниз
     private readonly TextBox _search = new() { FontSize = 13 };
     private readonly bool _multi;
+    private readonly IReadOnlyCollection<int> _first;   // отдельной секцией сверху: у кого уже есть своё
+    private readonly string? _firstTitle;
     private readonly List<int> _picked = new();       // отмеченные, порядок важен
     private readonly Button? _addBtn;
 
     public ChampionPickerWindow(List<string> names, Dictionary<string, int> idByName, IEnumerable<int> exclude,
-                                RecommendationEngine? engine = null, bool multi = false)
+                                RecommendationEngine? engine = null, bool multi = false,
+                                IReadOnlyCollection<int>? first = null, string? firstTitle = null)
     {
+        (_first, _firstTitle) = (first ?? [], firstTitle);
         _names = names; _idByName = idByName; _exclude = [.. exclude]; _engine = engine; _multi = multi;
         Title  = Loc.T("pool.pickChamp");
         Width  = 460; Height = multi ? 560 : 520;   // в множественном внизу кнопки
@@ -152,6 +156,16 @@ sealed class ChampionPickerWindow : Window
             !_exclude.Contains(_idByName[n]) &&
             (q.Length == 0 || n.IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0)).ToList();
 
+        // Эти же чемпионы остаются и в своих ролях: ищущий по роли найдёт их там.
+        var first = visible.Where(n => _first.Contains(_idByName[n])).ToList();
+        if (first.Count > 0)
+        {
+            _root.Children.Add(SectionHeader(null, _firstTitle ?? ""));
+            var top = new WrapPanel();
+            foreach (var n in first) top.Children.Add(ChampTile(n));
+            _root.Children.Add(top);
+        }
+
         // Без движка — плоский список (как раньше).
         if (_engine == null)
         {
@@ -189,7 +203,10 @@ sealed class ChampionPickerWindow : Window
     }
 
     // Заголовок секции роли: иконка роли + название (null = «Прочие»).
-    private static FrameworkElement RoleHeader(string? role)
+    private static FrameworkElement RoleHeader(string? role) => SectionHeader(role,
+        role != null ? PoolSettingsWindow.RoleNames[Array.IndexOf(PoolSettingsWindow.Roles, role)] : "—");
+
+    private static FrameworkElement SectionHeader(string? role, string text)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
         if (role != null && RoleIcons.Get(PoolSettingsWindow.DbToLcu[role]) is { } icon)
@@ -197,7 +214,7 @@ sealed class ChampionPickerWindow : Window
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         row.Children.Add(new TextBlock
         {
-            Text = role != null ? PoolSettingsWindow.RoleNames[Array.IndexOf(PoolSettingsWindow.Roles, role)] : "—",
+            Text = text,
             Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0xA0, 0xB2)),
             FontWeight = FontWeights.Bold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center
         });

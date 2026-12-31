@@ -23,6 +23,10 @@ public partial class OverlayWindow
     private QuickRunesWindow? _quick;
     private OwnRunesWindow? _ownRunes;
     private ItemPagesWindow? _itemPages;
+    private ItemPagesWindow? _anyItemPages;   // открытое из пулов или настроек: со сменой драфта не закрывается
+    private int _anyItemPagesAsk;
+
+    internal RecommendationEngine? Engine => _engine;
 
     // ── Что уже в клиенте ───────────────────────────────────────────────────
 
@@ -120,19 +124,30 @@ public partial class OverlayWindow
         OpenOwnRunes();
     }
 
-    internal OwnRunesWindow OpenOwnRunes()
+    /// <param name="over">Окно, поверх которого открыть; null — окно драфта.</param>
+    internal OwnRunesWindow OpenOwnRunes(Window? over = null)
     {
-        if (_ownRunes is { IsVisible: true }) { _ownRunes.Activate(); return _ownRunes; }
+        if (_ownRunes is { IsVisible: true }) return Raise(_ownRunes, over);
         _ownRunes = new OwnRunesWindow(Slots, [.. _runeStats?.Keystones.Select(k => k.Page) ?? []]);
         _ownRunes.Enabled += (name, page) => RunesApplied(page, name, own: true);
-        Present(_ownRunes);
+        Present(_ownRunes, over);
         return _ownRunes;
     }
 
-    private void Present(Window w)
+    private void Present(Window w, Window? over = null)
     {
-        if (IsVisible) w.Owner = this;
+        if (over is { IsVisible: true }) w.Owner = over;
+        else if (IsVisible) w.Owner = this;
         ShowLoadoutWindow(w);
+    }
+
+    /// Уже открыто — вперёд. Настройки всегда поверх остальных окон, и окно,
+    /// принадлежащее драфту, осталось бы под ними.
+    private static T Raise<T>(T w, Window? over) where T : Window
+    {
+        if (over is { IsVisible: true }) w.Owner = over;
+        w.Activate();
+        return w;
     }
 
     /// Драфт кончился или чемпион другой: окна про него закрываем. «Свои руны» с
@@ -143,7 +158,8 @@ public partial class OverlayWindow
         _itemPages?.Close();
         (_quick, _itemPages) = (null, null);
         OwnItemsPopup.IsOpen = false;
-        if (all && _ownRunes?.Board.Dirty == false) _ownRunes.Close();
+        // Открытые из пулов или настроек к драфту не относятся.
+        if (all && _ownRunes is { Owner: null or OverlayWindow, Board.Dirty: false }) _ownRunes.Close();
     }
 
     // ── Своя страница предметов ─────────────────────────────────────────────
@@ -214,7 +230,10 @@ public partial class OverlayWindow
     {
         if (_itemPages is { IsVisible: true }) { _itemPages.Activate(); return _itemPages; }
         if (_runeStats is null) return null;
-        _itemPages = new ItemPagesWindow(_runeChampId, _runeChampName, StarterPage(), ExportPageAsync,
+        // Две правки одной страницы сразу затирали бы друг друга.
+        if (_anyItemPages is { IsVisible: true } any && any.Champ == _runeChampId) return Raise(any, null);
+        _itemPages = new ItemPagesWindow(_runeChampId, _runeChampName,
+            StarterPage(_runeChampId, _runeRole, _runeStats), ExportPageAsync,
             _exportedItems?.StartsWith("page|") == true && Loadouts.SelectedFor(_runeChampId) is { } p
             && _exportedItems == PageKey(p) ? p.Print() : null);
         _itemPages.PageChanged += RenderOwnItems;
@@ -223,15 +242,66 @@ public partial class OverlayWindow
         return _itemPages;
     }
 
+    /// Страницы любого чемпиона — из пулов и настроек, драфт для этого не нужен.
+    internal async Task<ItemPagesWindow?> OpenItemPagesAsync(int champ, Window over)
+    {
+        if (Opened() is { } open) return Raise(open, over);
+        var ask = ++_anyItemPagesAsk;
+        // Данные нужны, только чтобы заполнить самую первую страницу.
+        var starter = Loadouts.SelectedFor(champ) ?? await StarterForAsync(champ);
+        // Пока ждали сеть, окно могли закрыть или выбрать другого чемпиона.
+        if (ask != _anyItemPagesAsk || !over.IsVisible) return null;
+        if (Opened() is { } now) return Raise(now, over);
+        _anyItemPages?.Close();
+        var name = DataDragon.Name(champ);
+        var inGame = champ == _runeChampId && Loadouts.SelectedFor(champ) is { } p && _exportedItems == PageKey(p)
+            ? p.Print() : null;
+        _anyItemPages = new ItemPagesWindow(champ, name, starter, page => ExportAnyPageAsync(champ, name, page), inGame);
+        _anyItemPages.PageChanged += RenderOwnItems;
+        Present(_anyItemPages, over);
+        RenderOwnItems();
+        return _anyItemPages;
+
+        ItemPagesWindow? Opened() => new[] { _itemPages, _anyItemPages }
+            .FirstOrDefault(w => w is { IsVisible: true } && w.Champ == champ);
+    }
+
+    private async Task<Loadouts.ItemPage> StarterForAsync(int champ)
+    {
+        ChampStats? stats = null;
+        string? role = null;
+        // Нет сети — не держим игрока: страница откроется с одними стартовыми.
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            await RunesClient.EnsureManifestAsync(limit.Token);
+            role = RunesClient.ResolveRole(champ, "");
+            if (role is not null) stats = await RunesClient.GetAsync(champ, role, limit.Token);
+        }
+        catch (OperationCanceledException) { }
+        return StarterPage(champ, role ?? _engine?.PrimaryRole(champ) ?? "", stats);
+    }
+
+    private async Task<bool> ExportAnyPageAsync(int champ, string name, Loadouts.ItemPage page)
+    {
+        if (_runeStats is not null && champ == _runeChampId) return await ExportPageAsync(page);
+        if (ExportItemPageHandler is null || !await ExportItemPageHandler(page, name)) return false;
+        // Набор в клиенте у нас один: выгруженного на панели драфта там больше нет.
+        _exportedItems = null;
+        if (_runeStats is { } stats) RenderBuilds(stats);
+        RenderOwnItems();
+        return true;
+    }
+
     /// Первая страница чемпиона — не пустая: стартовые роли, лучшая сборка и что
     /// ещё берут. С готового проще начать, чем с чистого листа.
-    private Loadouts.ItemPage StarterPage()
+    private static Loadouts.ItemPage StarterPage(int champ, string role, ChampStats? stats)
     {
-        var page = ItemPagesWindow.Blank(_runeChampId, Loc.T("own.itemsPageN", 1));
-        var best = BestBuild(_runeStats!)?.Items ?? [];
-        Fill(0, RunesImporter.StartItems(_runeRole).Take(3));
+        var page = ItemPagesWindow.Blank(champ, Loc.T("own.itemsPageN", 1));
+        var best = stats is null ? [] : BestBuild(stats)?.Items ?? [];
+        Fill(0, RunesImporter.StartItems(role).Take(3));
         Fill(1, best);
-        Fill(2, Situational(_runeStats, best));
+        Fill(2, Situational(stats, best));
         return page;
 
         void Fill(int section, IEnumerable<int> ids) =>

@@ -217,6 +217,9 @@ public static partial class Loadouts
     /// Страницы предметов чемпиона: у каждого чемпиона свои.
     public static IReadOnlyList<ItemPage> ItemsFor(int champ) => [.. Load().Items.Where(i => i.Champ == champ)];
 
+    /// Чемпионы, у которых есть хоть одна страница.
+    public static IReadOnlyList<int> ItemChampions => [.. Load().Items.Select(i => i.Champ).Distinct()];
+
     /// Выбранная страница чемпиона; выбранной нет — первая, страниц нет — null.
     public static ItemPage? SelectedFor(int champ)
     {

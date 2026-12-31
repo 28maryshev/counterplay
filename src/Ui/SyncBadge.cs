@@ -149,7 +149,7 @@ public static class SyncBadge
         // Пароль чужого для вошедшего аккаунта: пулы и настройки не едут, и без
         // этой строки было бы непонятно почему (SyncClient.OwnerOf).
         if (SyncPassword.Owner is { } owner && PoolStore.AccountPuuid is { } me && owner != me)
-            panel.Children.Add(Line(Loc.T("sync.journalOnly"), Warn, 10));
+            panel.Children.Add(Line(Loc.T("sync.partly"), Warn, 10));
         return panel;
     }
 
@@ -202,7 +202,7 @@ public static class SyncBadge
             FontSize = 11, FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 10, 0, 5)
         });
-        foreach (var item in Loc.TArray("sync.whatList"))
+        foreach (var item in Loc.TArray("sync.whatList").Append(Loc.T("sync.whatOwn")))
         {
             var line = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
             var dot = new TextBlock

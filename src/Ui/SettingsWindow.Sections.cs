@@ -58,6 +58,18 @@ sealed partial class SettingsWindow
             }
         };
         body.Children.Add(langs);
+
+        // Свои руны и предметы — общие для всех аккаунтов, поэтому рядом с
+        // синхронизацией (владелец, 31.12).
+        body.Children.Add(Section(Loc.T("own.section")));
+        body.Children.Add(new TextBlock
+        {
+            Text = Loc.T("own.sectionHint"),
+            Foreground = new SolidColorBrush(Mute),
+            FontSize = 11, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        body.Children.Add(LoadoutMenu.Row(this, text => SmallButton(text, () => { })));
     }
 
     private void AddProfile(StackPanel body, AppSettings s)

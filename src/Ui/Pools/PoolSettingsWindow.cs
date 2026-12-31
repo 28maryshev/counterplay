@@ -129,6 +129,8 @@ public sealed partial class PoolSettingsWindow : Window
     private FrameworkElement Area(string title, WrapPanel area, bool duo, int col)
     {
         var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // Название половины — крупным полупрозрачным «водяным знаком» по центру,
         // за тайлами. Текст из Loc.T → меняется вместе с языком (окно пересоздаётся).
@@ -145,6 +147,14 @@ public sealed partial class PoolSettingsWindow : Window
             Content = area, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
+        if (!duo)
+        {
+            // Свои руны и предметы — под личными пулами (владелец, 31.12).
+            var own = LoadoutMenu.Row(this, PoolUi.Btn);
+            own.Margin = new Thickness(0, 6, 0, 6);
+            Grid.SetRow(own, 1);
+            grid.Children.Add(own);
+        }
         Grid.SetColumn(grid, col);
         return grid;
     }

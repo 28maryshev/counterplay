@@ -2,6 +2,10 @@
   "own": {
     "quick": "Quick pick",
     "runes": "My runes",
+    "items": "My items",
+    "withPages": "Already have pages",
+    "section": "Runes and items",
+    "sectionHint": "Shared by all your accounts. With a sync password they move to your other computers too.",
     "export": "Export",
     "toSlot": "To slot",
     "toReserve": "To reserve",
@@ -960,7 +964,8 @@
     "gotPools": "pools",
     "gotSettings": "settings",
     "empty": "The server was empty: this is the first computer with this password",
-    "journalOnly": "Signed in to another account: only its match history syncs"
+    "partly": "Signed in to another account: only its match history and your own runes and items sync",
+    "whatOwn": "your own runes and items"
   },
   "plan": {
     "title": "My champions · {0} · last 30 days",
