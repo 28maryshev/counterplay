@@ -143,8 +143,8 @@ static partial class TestMode
             return Loadouts.Reserve.Count >= Loadouts.MaxReserve ? RunesResult.ReserveFull : RunesResult.Applied;
         };
         overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return true; };
-        overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return true; };
-        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return true; };
+        overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return ItemsResult.Applied; };
+        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return ItemsResult.Applied; };
         overlay.Slots = MockSlots.Client();
         // Наведение из оверлея ставит чемпиона в мой слот, как это делает клиент:
         // он отвечает на ховер полем championPickIntent, и сайдбар показывает

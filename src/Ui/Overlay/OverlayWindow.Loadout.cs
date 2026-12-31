@@ -15,7 +15,7 @@ public partial class OverlayWindow
     public SlotsClient? Slots { get; set; }
 
     /// (страница, имя чемпиона) → клиент принял.
-    public Func<Loadouts.ItemPage, string, Task<bool>>? ExportItemPageHandler { get; set; }
+    public Func<Loadouts.ItemPage, string, Task<ItemsResult>>? ExportItemPageHandler { get; set; }
 
     /// Как показать окна своих рун и предметов: проверки показывают их невидимыми.
     internal Action<Window> ShowLoadoutWindow { get; set; } = w => w.Show();
@@ -358,15 +358,17 @@ public partial class OverlayWindow
         return StarterPage(champ, role ?? _engine?.PrimaryRole(champ) ?? "", stats);
     }
 
-    private async Task<bool> ExportAnyPageAsync(int champ, string name, Loadouts.ItemPage page)
+    private async Task<ItemsResult> ExportAnyPageAsync(int champ, string name, Loadouts.ItemPage page)
     {
         if (_runeStats is not null && champ == _runeChampId) return await ExportPageAsync(page);
-        if (ExportItemPageHandler is null || !await ExportItemPageHandler(page, name)) return false;
+        if (ExportItemPageHandler is null) return ItemsResult.Failed;
+        var sent = await ExportItemPageHandler(page, name);
+        if (sent != ItemsResult.Applied) return sent;
         // Набор в клиенте у нас один: выгруженного на панели драфта там больше нет.
         _exportedItems = null;
         if (_runeStats is { } stats) RenderBuilds(stats);
         RenderOwnItems();
-        return true;
+        return sent;
     }
 
     /// Первая страница чемпиона — не пустая: стартовые роли, лучшая сборка и что
@@ -390,26 +392,33 @@ public partial class OverlayWindow
         if (Loadouts.SelectedFor(_runeChampId) is { } page) _ = ExportPageAsync(page);
     }
 
-    private async Task<bool> ExportPageAsync(Loadouts.ItemPage page)
+    private async Task<ItemsResult> ExportPageAsync(Loadouts.ItemPage page)
     {
-        if (ExportItemPageHandler is null) return false;
+        if (ExportItemPageHandler is null) return ItemsResult.Failed;
         var key = PageKey(page);
         var (champ, name) = (_runeChampId, _runeChampName);
-        var ok = await ExportItemPageHandler(page, name);
-        if (champ != _runeChampId) return ok;
-        if (ok) _buildSelected = -1;   // выбрана теперь своя страница, а не строка сборки
-        ItemsExported(ok ? key : null);
-        return ok;
+        var sent = await ExportItemPageHandler(page, name);
+        if (champ != _runeChampId) return sent;
+        if (sent == ItemsResult.Applied) _buildSelected = -1;   // выбрана теперь своя страница, а не строка сборки
+        ItemsExported(sent, key);
+        return sent;
     }
 
-    /// Клиент ответил на экспорт предметов; null — не принял, прежнее в силе.
-    private void ItemsExported(string? key)
+    /// Клиент ответил на экспорт предметов. Не принял — прежнее в силе.
+    private void ItemsExported(ItemsResult sent, string key)
     {
-        if (key is not null) _exportedItems = key;
-        ShowRunesStatus(key is null ? "runes.failed" : "runes.exportedToSets", key is not null);
+        if (sent == ItemsResult.Applied) _exportedItems = key;
+        ShowRunesStatus(ItemsText(sent), sent == ItemsResult.Applied);
         if (_runeStats is { } stats) RenderBuilds(stats);
         RenderOwnItems();
     }
+
+    internal static string ItemsText(ItemsResult sent) => sent switch
+    {
+        ItemsResult.Applied => "runes.exportedToSets",
+        ItemsResult.SetsUnread => "own.setsUnread",
+        _ => "runes.failed",
+    };
 
     /// Сборка с лучшим винрейтом — она на панели одна, и от неё идёт подбор.
     private static BuildData? BestBuild(ChampStats stats) => stats.Builds.MaxBy(b => b.Winrate);

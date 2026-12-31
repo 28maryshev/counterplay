@@ -41,7 +41,7 @@ public partial class OverlayWindow
     public Func<RunePage, int, string, Task<RunesResult>>? ApplyRunesHandler { get; set; }
 
     /// (core, полный билд, ситуативные, role, championId, имя) → успех.
-    public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<bool>>? ExportBuildHandler { get; set; }
+    public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<ItemsResult>>? ExportBuildHandler { get; set; }
 
     /// Выставить саммонер-спеллы: пара id по клавишам, D и F.
     public Func<IReadOnlyList<int>, Task<bool>>? ApplySpellsHandler { get; set; }

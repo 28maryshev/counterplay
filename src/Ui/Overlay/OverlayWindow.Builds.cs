@@ -548,7 +548,7 @@ public partial class OverlayWindow
         var situational = Situational(_runeStats, full);   // OverlayWindow.Loadout.cs
 
         var (key, champ) = (BuildKey(_buildIsAi[idx], full), _runeChampId);
-        var ok = await ExportBuildHandler(core, full, situational, _runeRole, _runeChampId, _runeChampName);
-        if (champ == _runeChampId) ItemsExported(ok ? key : null);
+        var sent = await ExportBuildHandler(core, full, situational, _runeRole, _runeChampId, _runeChampName);
+        if (champ == _runeChampId) ItemsExported(sent, key);
     }
 }

@@ -29,8 +29,8 @@ internal static partial class Program
         bool accepts = true, full = false;
         w.ApplyRunesHandler = (p, _, _) => { runes = p; return Task.FromResult(full ? RunesResult.ReserveFull : accepts ? RunesResult.Applied : RunesResult.Failed); };
         w.ApplySpellsHandler = x => { spells = x; return Task.FromResult(accepts); };
-        w.ExportBuildHandler = (_, full, _, _, _, _) => { items = full; return Task.FromResult(accepts); };
-        w.ExportItemPageHandler = (p, _) => { page = p; return Task.FromResult(accepts); };
+        w.ExportBuildHandler = (_, full, _, _, _, _) => { items = full; return Task.FromResult(accepts ? ItemsResult.Applied : ItemsResult.Failed); };
+        w.ExportItemPageHandler = (p, _) => { page = p; return Task.FromResult(accepts ? ItemsResult.Applied : ItemsResult.Failed); };
         w.Slots = MockSlots.Client();
         T Get<T>(string name) => (T)w.FindName(name);
         Border Apply() => Get<Border>("ApplyRunesBtn");

@@ -271,7 +271,7 @@ internal static partial class Program
         var page = Items(Shen, "Против магов", 3065);
         page.Sections[0].Items.Add(new() { Id = 2003, Count = 2 });
         page.Sections.Add(new() { Name = "Пусто" });
-        var ok = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None);
+        var ok = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None) == ItemsResult.Applied;
         var body = fake.Bodies.GetValueOrDefault($"PUT {sets}") ?? "{}";
         using var d = JsonDocument.Parse(body);
         var all = d.RootElement.TryGetProperty("itemSets", out var s) ? s.EnumerateArray().ToList() : [];
@@ -281,8 +281,18 @@ internal static partial class Program
               ours.ValueKind == JsonValueKind.Object && ours.GetProperty("blocks").GetArrayLength() == 1
               && ours.GetProperty("blocks")[0].GetProperty("type").GetString() == "Кор"
               && ours.GetProperty("blocks")[0].GetProperty("items")[1].GetProperty("count").GetInt32() == 2, body);
+        // Наборы не прочитались — не пишем: PUT кладёт список целиком и стёр бы
+        // всё, что игрок собрал сам.
+        foreach (var (code, answer, what) in new[]
+                 { (500, "{}", "клиент ответил 500"), (200, "{}", "в ответе нет списка"), (200, "[]", "ответ не тот") })
+        {
+            fake.Fixed[sets] = (code, answer);
+            fake.Bodies.Remove($"PUT {sets}", out _);
+            var sent = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None);
+            Check($"{what} — наборы игрока не трогаем", sent == ItemsResult.SetsUnread && !fake.Bodies.ContainsKey($"PUT {sets}"));
+        }
         Check("пустую страницу не отправляем",
-              !await RunesImporter.ExportItemPageAsync(http, ItemPagesWindow.Blank(Shen, "Пусто"), "Шен", CancellationToken.None));
+              await RunesImporter.ExportItemPageAsync(http, ItemPagesWindow.Blank(Shen, "Пусто"), "Шен", CancellationToken.None) == ItemsResult.Failed);
     }
 
     private static void Advice()

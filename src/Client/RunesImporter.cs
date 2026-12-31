@@ -304,7 +304,7 @@ public static class RunesImporter
         catch { return null; }
     }
 
-    public static async Task<bool> ExportItemSetAsync(
+    public static async Task<ItemsResult> ExportItemSetAsync(
         LcuHttpClient http, IReadOnlyList<int> core, IReadOnlyList<int> full,
         IReadOnlyList<int> situational, string role, int championId, string championName,
         CancellationToken ct)
@@ -351,13 +351,13 @@ public static class RunesImporter
         catch
         {
             ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
-            return false;
+            return ItemsResult.Failed;
         }
     }
 
     /// Экспортировать свою страницу предметов: разделы и количества — как игрок
     /// их расставил (окно «Настроить»).
-    public static async Task<bool> ExportItemPageAsync(
+    public static async Task<ItemsResult> ExportItemPageAsync(
         LcuHttpClient http, Loadouts.ItemPage page, string championName, CancellationToken ct)
     {
         try
@@ -367,43 +367,41 @@ public static class RunesImporter
                 type = s.Name, showIfSummonerSpell = "", hideIfSummonerSpell = "",
                 items = s.Items.Select(i => new { id = i.Id.ToString(), count = Math.Max(1, i.Count) }).ToArray(),
             }).ToList();
-            return blocks.Count > 0 && await PutSetAsync(http, page.Champ, championName, page.Name, blocks, ct);
+            return blocks.Count == 0 ? ItemsResult.Failed
+                : await PutSetAsync(http, page.Champ, championName, page.Name, blocks, ct);
         }
         catch when (!ct.IsCancellationRequested)
         {
             ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
-            return false;
+            return ItemsResult.Failed;
         }
     }
 
     /// Положить набор в клиент вместо прежнего нашего; чужие наборы остаются.
-    private static async Task<bool> PutSetAsync(LcuHttpClient http, int championId, string championName,
-                                                string pageName, List<object> blocks, CancellationToken ct)
+    private static async Task<ItemsResult> PutSetAsync(LcuHttpClient http, int championId, string championName,
+                                                       string pageName, List<object> blocks, CancellationToken ct)
     {
         var (ss, sbody) = await http.GetAsync("/lol-summoner/v1/current-summoner", ct);
         if (ss != 200)
         {
             // Без номера призывателя набор не положить — неудача на шаге «кто я».
             ClientActionStats.Record(ClientActionStats.Items, ss, "summoner");
-            return false;
+            return ItemsResult.Failed;
         }
         using var sdoc = JsonDocument.Parse(sbody);
         var summonerId = sdoc.RootElement.GetProperty("summonerId").GetInt64();
 
-        // Забираем существующие наборы, чтобы не затереть чужие.
+        // Забираем существующие наборы: PUT кладёт список целиком. Не прочитали —
+        // не пишем, иначе пропало бы всё, что игрок собрал сам.
         var (gs, gbody) = await http.GetAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", ct);
-        var existing = new List<JsonElement>();
-        if (gs == 200)
+        if (ReadSets(gs, gbody) is not { } have)
         {
-            using var gdoc = JsonDocument.Parse(gbody);
-            if (gdoc.RootElement.TryGetProperty("itemSets", out var arr))
-                foreach (var set in arr.EnumerateArray())
-                {
-                    var title = set.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
-                    if (!title.Contains(PageMark, StringComparison.Ordinal))
-                        existing.Add(set.Clone());   // свои старые наборы заменяем
-                }
+            Log.Write($"наборы предметов не прочитались ({gs}) — ничего не меняем");
+            ClientActionStats.Record(ClientActionStats.Items, gs == 200 ? ClientActionStats.NoAnswer : gs, "sets");
+            return ItemsResult.SetsUnread;
         }
+        var existing = have.Where(s => !(s.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "")
+            .Contains(PageMark, StringComparison.Ordinal));   // свои старые наборы заменяем
 
         // Имя чемпиона спрашиваем у самого клиента: он знает его на своём
         // языке точно, а наше берётся из языка программы — в английском
@@ -431,6 +429,31 @@ public static class RunesImporter
 
         var payload = JsonSerializer.Serialize(new { accountId = 0, itemSets = sets, timestamp = 0 });
         var (ps, _) = await http.PutAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", payload, ct);
-        return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Items, ps));
+        return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Items, ps))
+            ? ItemsResult.Applied : ItemsResult.Failed;
     }
+
+    /// Наборы из ответа клиента. null — ответ не тот: сколько их, мы не знаем.
+    private static List<JsonElement>? ReadSets(int status, string body)
+    {
+        if (status != 200) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                   && doc.RootElement.TryGetProperty("itemSets", out var arr) && arr.ValueKind == JsonValueKind.Array
+                ? [.. arr.EnumerateArray().Select(s => s.Clone())] : null;
+        }
+        catch (JsonException) { return null; }
+    }
+}
+
+/// Чем кончился экспорт предметов.
+public enum ItemsResult
+{
+    Failed,
+    Applied,
+
+    /// Клиент не отдал список наборов — не писали ничего.
+    SetsUnread,
 }

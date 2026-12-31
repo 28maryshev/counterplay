@@ -7,6 +7,7 @@
     "section": "Runes and items",
     "sectionHint": "Shared by all your accounts. With a sync password they move to your other computers too.",
     "export": "Export",
+    "setsUnread": "The client did not return your item sets, so nothing was changed. Press “Export” again",
     "toSlot": "To slot",
     "toReserve": "To reserve",
     "savedToSlot": "Saved to slot {0}",

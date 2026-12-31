@@ -187,10 +187,14 @@ internal static class Program
 
         fake.Fixed["/lol-summoner/v1/current-summoner"] = (200, """{"summonerId":7}""");
         fake.Fixed["/lol-item-sets/v1/item-sets/7/sets"] = (200, """{"itemSets":[]}""");
-        ok = await RunesImporter.ExportItemSetAsync(http, [], [], [], "BOTTOM", 22, "Эш", CancellationToken.None);
+        ok = await RunesImporter.ExportItemSetAsync(http, [], [], [], "BOTTOM", 22, "Эш", CancellationToken.None) == ItemsResult.Applied;
         e = Of(ClientActionStats.Take(), ClientActionStats.Items);
         Check(ok && e is { Ok: 1, Fail: 0 }, $"набор положен — удача ({Show(e)})");
         Check(fake.Requests.Contains("PUT /lol-item-sets/v1/item-sets/7/sets"), "набор ушёл PUT-ом");
+        fake.Fixed["/lol-item-sets/v1/item-sets/7/sets"] = (500, "{}");
+        await RunesImporter.ExportItemSetAsync(http, [], [], [], "BOTTOM", 22, "Эш", CancellationToken.None);
+        e = Of(ClientActionStats.Take(), ClientActionStats.Items);
+        Check(e is { Fail: 1, Code: 500, Detail: "sets" }, $"наборы не прочитались — код и шаг ({Show(e)})");
     }
 
     // Клиент не отвечает (порт закрыт) — неудача с кодом 0, без исключения.
