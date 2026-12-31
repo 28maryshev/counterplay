@@ -135,9 +135,11 @@ public partial class OverlayWindow
         var (champ, name) = (_runeChampId, _runeChampName);
         _quick = new QuickRunesWindow(name, Slots, async page =>
             {
-                if (ApplyRunesHandler is null || !await ApplyRunesHandler(page, champ, name)) return false;
-                if (champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), QuickRunesBtn);
-                return true;
+                if (ApplyRunesHandler is null) return RunesResult.Failed;
+                var result = await ApplyRunesHandler(page, champ, name);
+                if (result == RunesResult.ReserveFull) OpenOwnRunes().AskForRoom();
+                if (result == RunesResult.Applied && champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), QuickRunesBtn);
+                return result;
             });
         Present(_quick);
         return _quick;

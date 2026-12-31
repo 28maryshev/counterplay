@@ -137,7 +137,11 @@ static partial class TestMode
         // Импорт в клиент из теста не делаем (клиента может не быть) —
         // кнопки отвечают «как будто получилось», чтобы проверить сценарий.
         TestPanel? panel = null;
-        overlay.ApplyRunesHandler  = async (_, _, _) => { await Task.Delay(400, ct); return true; };
+        overlay.ApplyRunesHandler  = async (_, _, _) =>
+        {
+            await Task.Delay(400, ct);
+            return Loadouts.Reserve.Count >= Loadouts.MaxReserve ? RunesResult.ReserveFull : RunesResult.Applied;
+        };
         overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return true; };
         overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return true; };
         overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return true; };

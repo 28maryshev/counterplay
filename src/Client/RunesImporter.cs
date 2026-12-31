@@ -4,6 +4,10 @@ using System.Text.Json;
 
 namespace Counterplay;
 
+/// Чем кончилось «Применить руны». ReserveFull — странице игрока, уступающей
+/// слот, некуда уйти: в клиенте всё осталось как было.
+public enum RunesResult { Failed, Applied, ReserveFull }
+
 /// <summary>
 /// Импорт рун и набора предметов прямо в клиент LoL (через LCU).
 ///
@@ -16,8 +20,11 @@ public static class RunesImporter
     // По этой метке узнаём свои страницы (и переиспользуем их вместо засорения).
     internal const string PageMark = "Counterplay";
 
-    /// <summary>Применить страницу рун. true — получилось.</summary>
-    public static async Task<bool> ApplyRunesAsync(
+    /// <summary>
+    /// Применить страницу рун. Страница игрока ради неё не пропадает никогда: уходит в
+    /// запас, а запас полон — не применяем и просим освободить место (владелец, 31.12).
+    /// </summary>
+    public static async Task<RunesResult> ApplyRunesAsync(
         LcuHttpClient http, RunePage page, int championId, string championName, CancellationToken ct)
     {
         try
@@ -30,24 +37,27 @@ public static class RunesImporter
 
             // Свою прошлую страницу убираем (чтобы не плодить), прочие — слоты
             // игрока: понадобятся, только если места не хватит.
-            var players = new List<ClientPage>();
-            foreach (var p in pages)
-                if (p.Name.Contains(PageMark, StringComparison.Ordinal))
-                    await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
-                else players.Add(p);
+            var mine = pages.Where(p => p.Name.Contains(PageMark, StringComparison.Ordinal)).ToList();
+            var players = pages.Except(mine).ToList();
 
             // Слот игрока уступает место, только когда иначе никак. Страница при
-            // этом не пропадает — уходит в запас программы.
-            async Task FreeOneAsync()
+            // этом уходит в запас программы; не легла туда — слот не трогаем.
+            async Task<RunesResult> FreeOneAsync()
             {
                 var victim = players.FirstOrDefault(p => p.Current) ?? players[0];
-                if (!Loadouts.HasRunes(victim.Page) && !victim.Page.Perks.Contains(0)
-                    && !Loadouts.AddRunes(victim.Name, victim.Page))
-                    Log.Write($"страница рун «{victim.Name}» уступила слот, а запас полон — не сохранена");
+                if (!Loadouts.HasRunes(victim.Page) && !victim.Page.Perks.Contains(0))
+                {
+                    if (Loadouts.Reserve.Count >= Loadouts.MaxReserve) return RunesResult.ReserveFull;
+                    if (!Loadouts.AddRunes(victim.Name, victim.Page)) return RunesResult.Failed;
+                }
                 await http.DeleteAsync($"/lol-perks/v1/pages/{victim.Id}", ct);
                 players.Remove(victim);
+                return RunesResult.Applied;
             }
-            if (players.Count >= owned && players.Count > 0) await FreeOneAsync();
+            // Место — раньше удаления своей страницы: отказ не меняет в клиенте ничего.
+            if (players.Count >= owned && players.Count > 0
+                && await FreeOneAsync() is not RunesResult.Applied and var refused) return refused;
+            foreach (var p in mine) await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
 
             // Имя чемпиона и название руны спрашиваем у клиента: страницу видно
             // в его окне рун, и на его языке. Своё берётся из языка программы, а
@@ -64,15 +74,22 @@ public static class RunesImporter
             // и пробуем ещё раз.
             if (s is >= 400 and < 500 && players.Count > 0)
             {
-                await FreeOneAsync();
+                if (await FreeOneAsync() is not RunesResult.Applied and var no)
+                {
+                    // Свою прошлую страницу уже убрали — возвращаем: в клиенте всё как было.
+                    if (mine.LastOrDefault() is { } old)
+                        await http.PostAsync("/lol-perks/v1/pages", RuneSlots.Body(old.Name, old.Page, old.Current), ct);
+                    return no;
+                }
                 (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
             }
-            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Runes, s));
+            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Runes, s))
+                ? RunesResult.Applied : RunesResult.Failed;
         }
         catch
         {
             ClientActionStats.Record(ClientActionStats.Runes, ClientActionStats.NoAnswer);
-            return false;
+            return RunesResult.Failed;
         }
     }
 

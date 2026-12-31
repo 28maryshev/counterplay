@@ -12,6 +12,7 @@
     "savedToSlot": "Saved to slot {0}",
     "savedToReserve": "Saved to reserve",
     "full": "The reserve already holds 20 pages: delete one first",
+    "fullApply": "Runes not applied: the reserve already holds 20 pages. Delete one and apply again",
     "find": "Find a page",
     "new": "+ New",
     "slots": "Slots in the client",

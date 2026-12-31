@@ -26,8 +26,8 @@ internal static partial class Program
         RunePage? runes = null;
         IReadOnlyList<int>? spells = null, items = null;
         Loadouts.ItemPage? page = null;
-        var accepts = true;
-        w.ApplyRunesHandler = (p, _, _) => { runes = p; return Task.FromResult(accepts); };
+        bool accepts = true, full = false;
+        w.ApplyRunesHandler = (p, _, _) => { runes = p; return Task.FromResult(full ? RunesResult.ReserveFull : accepts ? RunesResult.Applied : RunesResult.Failed); };
         w.ApplySpellsHandler = x => { spells = x; return Task.FromResult(accepts); };
         w.ExportBuildHandler = (_, full, _, _, _, _) => { items = full; return Task.FromResult(accepts); };
         w.ExportItemPageHandler = (p, _) => { page = p; return Task.FromResult(accepts); };
@@ -81,7 +81,15 @@ internal static partial class Program
         accepts = false;
         Press(Apply()); Wait(0.2);
         Check("клиент отказал — не зелёная, рамка жёлтая", Apply().BorderBrush != Green && Gold(Cards(w)[0].BorderBrush));
+        full = true;
+        Press(Apply()); Wait(0.6);
+        var room = Open<OwnRunesWindow>();
+        Check("запас полон — просим освободить место и открываем «Свои руны»", Apply().BorderBrush != Green
+              && Get<TextBlock>("RunesStatus").Text == Loc.T("own.fullApply") && room is not null && ByText(room, Loc.T("own.fullApply")).Any());
+        Snap(w, shots, "10-full.png");
+        if (room is not null) { Snap(room, shots, "10-full-own.png"); room.Close(); }
         accepts = true;
+        full = false;
         Press(Apply()); Wait(0.2);
         var keystone = RuneIcons.NameOf(runes!.Perks[0]);
         Check("применили — зелёная, снизу — что применено", Apply().BorderBrush == Green && Note() == Loc.T("runes.inGame", keystone), Note());

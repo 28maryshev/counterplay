@@ -166,6 +166,12 @@ internal sealed partial class OwnRunesWindow : Window
         Render();
     }
 
+    /// «Применить руны» не нашло места: лишнюю страницу удаляют здесь.
+    internal void AskForRoom()
+    {
+        Say(Loc.T("own.fullApply"), LoadoutUi.Bad);
+    }
+
     private void Say(string text, Brush? brush = null)
     {
         _say.Text = text;
@@ -202,6 +208,7 @@ internal sealed partial class OwnRunesWindow : Window
         _rows.RemoveAll(r => r.Slot < 0);
         _reserveList.Children.Clear();
         _reserveCount.Text = Loc.T("own.reserveOf", _board.Reserve.Count, Loadouts.MaxReserve);
+        _reserveCount.Foreground = _board.ReserveFull ? LoadoutUi.Bad : LoadoutUi.GoldText;
         LoadoutUi.Enable(_new, !_board.ReserveFull);
         var q = _search.Text.Trim();
         var shown = _board.Reserve.Where(p => q.Length == 0

@@ -17,7 +17,7 @@ internal sealed class QuickRunesWindow : Window
     private readonly RunePicker _picker;
     private readonly SlotBoard _board;
     private readonly string _name;
-    private readonly Func<RunePage, Task<bool>> _export;
+    private readonly Func<RunePage, Task<RunesResult>> _export;
     private readonly Border _go, _toSlot;
     private readonly WrapPanel _slots = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _say = LoadoutUi.Text("", 13, LoadoutUi.Bad);
@@ -25,7 +25,7 @@ internal sealed class QuickRunesWindow : Window
 
     internal RunePicker Picker => _picker;
 
-    public QuickRunesWindow(string champion, SlotsClient? client, Func<RunePage, Task<bool>> export)
+    public QuickRunesWindow(string champion, SlotsClient? client, Func<RunePage, Task<RunesResult>> export)
     {
         _export = export;
         _name = champion;
@@ -90,11 +90,11 @@ internal sealed class QuickRunesWindow : Window
         if (_busy || !_picker.Draft.Complete) return;
         _busy = true;
         LoadoutUi.Enable(_go, false);
-        var ok = await _export(_picker.Draft.ToPage());
+        var result = await _export(_picker.Draft.ToPage());
         _busy = false;
-        if (ok) { Close(); return; }
+        if (result == RunesResult.Applied) { Close(); return; }
         LoadoutUi.Enable(_go, true);
-        Say(Loc.T("runes.failed"));
+        Say(Loc.T(result == RunesResult.ReserveFull ? "own.fullApply" : "runes.failed"));
     }
 
     private async Task ToggleSlotsAsync()

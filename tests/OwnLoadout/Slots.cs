@@ -17,6 +17,7 @@ internal static partial class Program
         public int Most, Refused;
         private int _next = 100;
         public bool Broken;   // клиент не принимает записи
+        public bool RefuseOnce;   // откажет одной новой странице
 
         public void Add(string name, RunePage p, bool current = false, bool riot = false) => Pages.Add(new JsonObject
         {
@@ -39,6 +40,7 @@ internal static partial class Program
                 if (path == "/lol-perks/v1/currentpage") { Turn(int.Parse(body)); return (201, ""); }
                 if (method == "POST")
                 {
+                    if (RefuseOnce) { RefuseOnce = false; return (400, "{}"); }
                     if (Mine.Count() >= owned) { Refused++; return (400, """{"message":"Max pages reached"}"""); }
                     var p = JsonNode.Parse(body)!.AsObject();
                     (p["id"], p["isDeletable"]) = (_next++, true);
@@ -147,6 +149,33 @@ internal static partial class Program
         Check("вытеснена одна, и она в запасе", perks.Mine.Count(p => ((string)p["name"]!).Contains("Counterplay")) == 1
               && Loadouts.Reserve.Count >= 2, perks.Names);
         Check("клиент ни разу не отказал из-за лимита", perks.Refused == 0, perks.Refused);
+
+        // Запас полон, а слоты заняты страницами игрока: терять их нельзя.
+        async Task Full(string what, bool ours)
+        {
+            foreach (var p in perks.Mine.ToList())
+                await http.DeleteAsync($"/lol-perks/v1/pages/{(int)p["id"]!}", CancellationToken.None);
+            for (var i = 0; i < (ours ? 2 : 3); i++) perks.Add($"Игрока {i}", Page with { Shards = [5001, ours ? 5002 : 5001, 5001 + i] });
+            if (ours) await RunesImporter.ApplyRunesAsync(http, With(8021), Shen, "Шен", CancellationToken.None);
+            for (var i = 0; Loadouts.Reserve.Count < Loadouts.MaxReserve; i++) Loadouts.AddRunes($"Своя {i}", Page with { Shards = [5008, 5001, 5001 + i] });
+            var names = perks.Names;
+            var got = await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None);
+            if (ours)
+                Check(what, got == RunesResult.Applied && perks.Names.Contains("Игрока 0") && perks.Names.Contains("Игрока 1"), $"{got}: {perks.Names}");
+            else
+                Check(what, got == RunesResult.ReserveFull && perks.Names == names && Loadouts.Reserve.Count == 20, $"{got}: {names} → {perks.Names}");
+        }
+        await Full("запас полон — не применяем, все страницы игрока в слотах", ours: false);
+        Loadouts.SetReserve([.. Loadouts.Reserve.Skip(1)]);
+        Check("удалили одну — применяется, вытесненная в запасе",
+              await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None) == RunesResult.Applied
+              && Loadouts.Reserve.Count == 20 && Loadouts.Reserve.Any(p => p.Name.StartsWith("Игрока")), perks.Names);
+        await Full("слот занят нашей прошлой — полный запас не мешает", ours: true);
+        var stood = perks.Names;
+        perks.RefuseOnce = true;
+        var late = await RunesImporter.ApplyRunesAsync(http, With(8010), Shen, "Шен", CancellationToken.None);
+        Check("клиент отказал, когда наша прошлая уже убрана, — она возвращается, страницы игрока целы",
+              late == RunesResult.ReserveFull && perks.Names == stood, $"{late}: {stood} → {perks.Names}");
 
         // Аккаунт с двумя слотами получает расстановку из трёх.
         var none = new SlotBoard(null);

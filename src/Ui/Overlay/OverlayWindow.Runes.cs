@@ -38,7 +38,7 @@ public partial class OverlayWindow
     private string _runeChampName = "";
 
     /// Функция импорта в клиент. Ставится из Program (в тестовом режиме — null).
-    public Func<RunePage, int, string, Task<bool>>? ApplyRunesHandler { get; set; }
+    public Func<RunePage, int, string, Task<RunesResult>>? ApplyRunesHandler { get; set; }
 
     /// (core, полный билд, ситуативные, role, championId, имя) → успех.
     public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<bool>>? ExportBuildHandler { get; set; }
@@ -299,12 +299,14 @@ public partial class OverlayWindow
         RunesStatus.Foreground = MuteBrush;
         RunesStatus.Visibility = Visibility.Visible;
 
-        var ok = await ApplyRunesHandler(page, _runeChampId, _runeChampName);
+        var result = await ApplyRunesHandler(page, _runeChampId, _runeChampName);
+        var ok = result == RunesResult.Applied;
 
         if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
 
         // Заклинания — своей кнопкой, в строке выше (OverlayWindow.Spells.cs).
-        ShowRunesStatus(ok ? "runes.applied" : "runes.failed", ok);
+        ShowRunesStatus(ok ? "runes.applied" : result == RunesResult.ReserveFull ? "own.fullApply" : "runes.failed", ok);
+        if (result == RunesResult.ReserveFull) OpenOwnRunes().AskForRoom();
         if (ok) RunesApplied(page, own?.Label ?? (ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0])), from);
     }
 
