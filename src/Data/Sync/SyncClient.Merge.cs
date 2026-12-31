@@ -450,13 +450,17 @@ public static partial class SyncClient
             var path = Path.Combine(Dir, name);
             try
             {
+                if (name == LoadoutsFile)
+                {
+                    if (TakeLoadouts(body).Wrote) changed.Add(name);
+                    continue;
+                }
                 if (only is not null)
                 {
                     if (name != "session.json") continue;
                     body = WithJournal(File.Exists(path) ? File.ReadAllText(path) : null, body, only);
                     if (body is null) continue;
                 }
-                if (data[name]?[HoldKey] is not null) { Loadouts.Hold(body); continue; }
                 if (File.Exists(path) && File.ReadAllText(path) == body) continue;
                 // Копия рядом: если слияние ошиблось, прежнее не потеряно.
                 if (File.Exists(path)) File.Copy(path, path + ".before-sync", overwrite: true);

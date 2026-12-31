@@ -19,9 +19,12 @@ public static partial class Loadouts
         try { b = Parse(theirs); } catch { return (mine, false); }
         if (b.Empty && b.Lineage != a.Lineage) return (mine, false);
         if (a.Empty && b.Lineage != a.Lineage) return (theirs, false);
-        if (a.Lineage != b.Lineage) return (theirs, true);
+        var takesTheirs = b.Absorbed.Contains(a.Lineage) && !a.Absorbed.Contains(b.Lineage);
+        if (a.Lineage != b.Lineage && !takesTheirs && !a.Absorbed.Contains(b.Lineage)) return (theirs, true);
 
         var before = JsonSerializer.Serialize(a);
+        a.Absorbed = [.. a.Absorbed.Union(b.Absorbed)];
+        if (takesTheirs) a.Lineage = b.Lineage;
         foreach (var (id, at) in b.Deleted)
             if (!a.Deleted.TryGetValue(id, out var own) || own < at) a.Deleted[id] = at;
         a.Runes = Newest(a.Runes, b.Runes, a.Deleted, r => r.Id, r => r.At);
@@ -58,6 +61,12 @@ public static partial class Loadouts
         Version++;
     }
 
+    /// Спорная копия больше не нужна: её приняли или разобрались на другом компьютере.
+    internal static void DropIncoming()
+    {
+        try { File.Delete(IncomingPath); } catch { /* занят — спросим ещё раз */ }
+    }
+
     /// С другого компьютера пришли руны и предметы, собранные отдельно от здешних.
     public static bool HasIncoming => File.Exists(IncomingPath);
 
@@ -88,8 +97,18 @@ public static partial class Loadouts
             foreach (var (puuid, acc) in a.Accounts) b.Accounts.TryAdd(puuid, acc);
             _store = b;
         }
+        // Что не взяли, помечаем убранным: старая копия лежит ещё в строках других
+        // аккаунтов, и без отметки замена вернулась бы оттуда обратно. А взятое,
+        // которое здесь когда-то убирали, — свежим, чтобы не пропало по той отметке.
+        var (now, kept) = (Now(), b.Runes.Select(r => r.Id).Concat(b.Items.Select(p => p.Id)).ToHashSet());
+        foreach (var id in a.Runes.Select(r => r.Id).Concat(a.Items.Select(p => p.Id)).Where(id => !kept.Contains(id)))
+            b.Deleted[id] = now;
+        foreach (var r in b.Runes.Where(r => a.Deleted.ContainsKey(r.Id))) r.At = now + 1;
+        foreach (var p in b.Items.Where(p => a.Deleted.ContainsKey(p.Id))) p.At = now + 1;
+        b.Absorbed = [.. b.Absorbed.Union(a.Absorbed).Append(a.Lineage).Where(l => l != b.Lineage).Distinct()];
+        if (replace) b.SlotsAt = now;
         if (!Save()) return false;
-        try { File.Delete(IncomingPath); } catch { }
+        DropIncoming();
         return true;
     }
 }

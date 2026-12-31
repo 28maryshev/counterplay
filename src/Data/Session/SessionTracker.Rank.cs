@@ -274,16 +274,19 @@ public static partial class SessionTracker
     /// По нему синхронизация решает, чей пароль, когда это не запомнено
     /// (<c>SyncClient.OwnerOf</c>).
     /// </summary>
-    public static string? BusiestAccount()
+    public static string? BusiestAccount() => KnownAccounts().FirstOrDefault();
+
+    /// Аккаунты, с которых играли, — у кого в журнале больше игр, тот первым.
+    public static IReadOnlyList<string> KnownAccounts()
     {
         Gate.Wait();
         try
         {
-            return Load().Accounts
+            return [.. Load().Accounts
                 .Select(kv => (kv.Key, Games: kv.Value.Queues.Values.Sum(q => q.Games.Count)))
                 .Where(a => a.Games > 0)
                 .OrderByDescending(a => a.Games)
-                .Select(a => a.Key).FirstOrDefault();
+                .Select(a => a.Key)];
         }
         finally { Gate.Release(); }
     }

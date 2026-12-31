@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Counterplay;
 
 // Синхронизация — чей пароль: под его хозяином едет всё, под другим аккаунтом
-// этого компьютера — только журнал игр вошедшего.
+// этого компьютера — только журнал игр вошедшего и свои руны с предметами.
 public static partial class SyncClient
 {
     /// <summary>
@@ -17,6 +17,10 @@ public static partial class SyncClient
     /// раздел у него — и, переписанная «сейчас», уехала бы и в его строку (24.10).
     /// Поэтому пулы и настройки едут только под хозяином пароля, а под другими
     /// аккаунтами — журнал игр одного вошедшего.
+    ///
+    /// Свои руны и предметы — исключение: они общие для всех аккаунтов (владелец,
+    /// 31.12) и едут под любым. Чужие со своими молча не смешаются: собранное
+    /// порознь спрашивает игрока (<see cref="Loadouts.Merge"/>).
     ///
     /// Не запомнено (пароль задан до входа в клиент или до 1.3.74) — решаем
     /// сейчас и запоминаем: аккаунт, у которого в журнале больше всего игр. У
@@ -38,12 +42,13 @@ public static partial class SyncClient
 
     /// <summary>
     /// Снимок этого компьютера или копия с сервера — только журнал аккаунта
-    /// <paramref name="puuid"/>: без пулов и настроек, в журнале одна его запись.
+    /// <paramref name="puuid"/> и общие руны: без пулов и настроек, в журнале одна его запись.
     /// Журнал не разобрался — не везём ничего.
     /// </summary>
     private static JsonObject JournalOnly(JsonObject data, string puuid)
     {
         var res = new JsonObject();
+        if (data[LoadoutsFile] is { } own) res[LoadoutsFile] = own.DeepClone();
         if (data["session.json"] is not JsonObject f || (string?)f["body"] is not { } body) return res;
         try
         {

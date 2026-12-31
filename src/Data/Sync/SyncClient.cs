@@ -66,8 +66,11 @@ public static partial class SyncClient
     /// этим паролем — или пароль набран не так, как на первом.</param>
     /// <param name="ErrorKey">Причина неудачи — ключ строки, для строки
     /// состояния (<see cref="SyncStatus"/>).</param>
+    /// <param name="Clash">Руны и предметы на сервере собраны порознь со
+    /// здешними — ждут ответа игрока.</param>
     public sealed record Result(bool Ok, string Message, IReadOnlyList<string>? Changed = null,
-                                Incoming? Got = null, bool ServerEmpty = false, string? ErrorKey = null)
+                                Incoming? Got = null, bool ServerEmpty = false, string? ErrorKey = null,
+                                bool Clash = false)
     {
         /// Сколько файлов на этом компьютере переписано.
         public int Pulled => Changed?.Count ?? 0;
@@ -102,7 +105,7 @@ public static partial class SyncClient
         var key = SyncPassword.KeyFor(puuid);
         if (key is null) return Fail("sync.noPassword");
         var id = IdFor(key);
-        // Под хозяином пароля едет всё, под другим аккаунтом — только его журнал.
+        // Под хозяином пароля едет всё, под другим аккаунтом — его журнал и руны.
         var only = OwnerOf(puuid) == puuid ? null : puuid;
 
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -111,6 +114,7 @@ public static partial class SyncClient
         // пришедшее легло на диск, следующий заход его не увидит — оно уже своё.
         var changed = new List<string>();
         var got = Incoming.None;
+        var clash = false;
         try
         {
             for (var left = tries; left > 0; left--)
@@ -131,11 +135,12 @@ public static partial class SyncClient
 
                 // Своя копия рун с чужой не слилась — на сервере остаётся
                 // прежняя, пока игрок не решит (Loadouts.Accept).
+                clash = merged[LoadoutsFile]?[HoldKey] is not null;
                 foreach (var (_, f) in merged) (f as JsonObject)?.Remove(HoldKey);
 
                 // 3. Выложить обратно.
                 if (await PushAsync(http, id, key, merged, rev, ct))
-                    return new Result(true, Loc.T("sync.done"), changed, got, empty);
+                    return new Result(true, Loc.T("sync.done"), changed, got, empty, Clash: clash);
 
                 // Пока сливали, записали с другого компьютера — проходим ещё раз
                 // с их версией.
@@ -256,7 +261,12 @@ public static partial class SyncClient
 
         SyncStatus.Started();
         Result? r = null;
-        try { r = await SyncAsync(puuid, ct); }
+        try
+        {
+            r = await SyncAsync(puuid, ct);
+            if (r.Ok && await ShareLoadoutsAsync(puuid!, r.Clash, ct))
+                r = r with { Changed = [.. (r.Changed ?? []).Union([LoadoutsFile])] };
+        }
         finally { SyncStatus.Finished(r); }
 
         // Порог — от долбёжки сервера, поэтому ставится и на неудаче. Но не

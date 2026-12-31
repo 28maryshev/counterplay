@@ -78,6 +78,9 @@ public static partial class Loadouts
         /// Чьё это хозяйство: копии одного файла на двух компьютерах сливаются
         /// молча, у чужой — спрашиваем игрока.
         public string Lineage { get; set; } = "";
+        /// Хозяйства, на которые игрок уже ответил «добавить» или «заменить»:
+        /// их старые копии в строках других аккаунтов — не повод спросить снова.
+        public List<string> Absorbed { get; set; } = [];
         public List<SavedRunes> Runes { get; set; } = [];
         public List<ItemPage> Items { get; set; } = [];
         public Dictionary<int, string> Selected { get; set; } = [];     // чемпион → страница предметов
@@ -140,6 +143,7 @@ public static partial class Loadouts
         s.Lineage ??= "";
         s.SlotsRev ??= "";
         s.Runes ??= []; s.Items ??= []; s.Slots ??= [];
+        s.Absorbed ??= [];
         s.Selected ??= []; s.Accounts ??= []; s.Deleted ??= [];
         static bool Bad(SavedRunes? r) => r?.Id is null || r.Name is null
             || r.Perks is not { Length: 4 } || r.Secondary is null || r.Shards is not { Length: 3 };

@@ -21,6 +21,8 @@ namespace Counterplay.Tests;
 /// - под другим аккаунтом — только его журнал игр: свои пулы и настройки
 ///   остаются, хотя на сервере свежее, журналы других аккаунтов не трогаются, а
 ///   строка на сервере больше не держит ни пулов, ни настроек;
+/// - свои руны и предметы общие для всех аккаунтов игрока: доезжают и туда, где
+///   играют только со второго, а собранное порознь спрашивает игрока;
 /// - пароль, заданный до 1.3.74, достаётся аккаунту с самым большим журналом,
 ///   и выбор запоминается;
 /// - догнанная из истории игра пишется временем своего конца и встаёт на своё
@@ -59,6 +61,7 @@ internal static class Program
             await LateGames();
             await OwnerSync();
             await OwnerGuess();
+            await SharedLoadouts();
         }
         finally
         {
@@ -261,6 +264,85 @@ internal static class Program
         Check("журнала нет — хозяин тот, кто вошёл", SyncPassword.Owner == Her, SyncPassword.Owner ?? "нет");
     }
 
+    /// <summary>
+    /// Свои руны и предметы — общие для аккаунтов игрока. Первый компьютер знает
+    /// оба аккаунта, на втором играют только со второго: он обязан получить руны,
+    /// а первый — его правки.
+    /// </summary>
+    private static async Task SharedLoadouts()
+    {
+        Console.WriteLine("\nсвои руны и предметы между аккаунтами:");
+        var pass = "руны-" + Guid.NewGuid().ToString("N");
+        const string Asked = "loadouts.incoming.json";
+        string Names() => string.Join(", ", Loadouts.Reserve.Select(r => r.Name).Order());
+        Dictionary<string, string?> Keep() => new[] { "session.json", "loadouts.json", Asked }.ToDictionary(f => f, Read);
+        void Back(Dictionary<string, string?> files)
+        {
+            WipeLocal();
+            foreach (var (f, body) in files) if (body is not null) Write(f, body);
+            Loadouts.Reload();
+            SessionTracker.DropCache();
+        }
+
+        HisComputer(DateTime.UtcNow.AddHours(-2));
+        SyncPassword.Set(pass, Him);
+        Loadouts.AddRunes("Первая", Rune(8437));
+        Loadouts.SaveItems(new Loadouts.ItemPage { Champ = 98, Name = "Танк" });
+        var r = await SyncClient.NowAsync(Him, "проверка");
+        var first = Keep();
+
+        // Второй компьютер: только второй аккаунт, под первым не входили ни разу.
+        WipeLocal();
+        r = await SyncClient.NowAsync(Her, "проверка");
+        Check("второй компьютер под другим аккаунтом получил руны и предметы",
+              r.Ok && Names() == "Первая" && Loadouts.ItemsFor(98).Count == 1, Names());
+        Check("а пулов и настроек — нет", Read("pools.json") is null && Read("ui.json") is null, "");
+        Loadouts.AddRunes("Со второго", Rune(8439));
+        await SyncClient.NowAsync(Her, "проверка");
+        var second = Keep();
+
+        Back(first);
+        r = await SyncClient.NowAsync(Him, "проверка");
+        Check("правка со второго аккаунта пришла на первый компьютер под первым",
+              Names() == "Первая, Со второго", Names());
+        Check("и программа знает, что файл переписан", r.Changed?.Contains("loadouts.json") == true, "");
+        var puts = await Rev(pass);
+        await SyncClient.NowAsync(Him, "проверка");
+        Check("нового нет — строку второго аккаунта не переписываем", await Rev(pass) == puts, $"{puts}");
+
+        // Третий компьютер собирал порознь: спрашиваем, а не смешиваем.
+        WipeLocal();
+        Loadouts.AddRunes("Чужая", Rune(8465));
+        await SyncClient.NowAsync(Her, "проверка");
+        Check("собранное порознь ждёт ответа, своё на месте", Loadouts.HasIncoming && Names() == "Чужая", Names());
+        Check("«заменить» принято", Loadouts.Accept(replace: true) && Names() == "Первая, Со второго", Names());
+        await SyncClient.NowAsync(Her, "проверка");
+        Check("после ответа не переспрашивает и старое не вернулось",
+              !Loadouts.HasIncoming && Names() == "Первая, Со второго", Names());
+
+        // «Добавить» на одном компьютере — остальные принимают молча.
+        WipeLocal();
+        Loadouts.AddRunes("Чужая", Rune(8465));
+        await SyncClient.NowAsync(Her, "проверка");
+        Loadouts.Accept(replace: false);
+        await SyncClient.NowAsync(Her, "проверка");
+        Back(second);
+        await SyncClient.NowAsync(Her, "проверка");
+        Check("«добавить» разошлось на остальные без вопросов",
+              !Loadouts.HasIncoming && Names() == "Первая, Со второго, Чужая", Names());
+
+        static RunePage Rune(int k) => new(8400, 8300, [k, 8446, 8429, 8451], [8345, 8347], [5008, 5008, 5001], 0, 0);
+    }
+
+    /// Номер версии строки второго аккаунта на сервере.
+    private static async Task<int> Rev(string pass)
+    {
+        SyncPassword.Set(pass, Him);
+        var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(SyncPassword.KeyFor(Her)!)).ToLowerInvariant();
+        using var http = new System.Net.Http.HttpClient();
+        return (int)JsonNode.Parse(await http.GetStringAsync(SyncClient.EndpointOverride + id))!["rev"]!;
+    }
+
     // ── данные ─────────────────────────────────────────────────────────────
 
     private const string HisPools = """{"him":{"Pools":[{"Name":"его пул"}]},"her":{"Pools":[]}}""";
@@ -333,11 +415,13 @@ internal static class Program
 
     private static void WipeLocal()
     {
-        foreach (var f in new[] { "pools.json", "ui.json", "session.json", "session.json.bak", "sync.rev" })
+        foreach (var f in new[] { "pools.json", "ui.json", "session.json", "session.json.bak", "sync.rev", "loadouts.json", "loadouts.incoming.json" })
         {
             var p = Path.Combine(Dir, f);
             if (File.Exists(p)) File.Delete(p);
         }
+        Loadouts.Reload();
+        SessionTracker.DropCache();
     }
 
     private static void Check(string what, bool ok, string detail)
