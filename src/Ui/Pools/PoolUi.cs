@@ -302,6 +302,20 @@ static class PoolUi
         return t;
     }
 
+    /// Крестик в шапке окна: под мышью краснеет. Один на все окна.
+    public static Button CloseBtn(Window w)
+    {
+        var close = new Button
+        {
+            Content = "✕", Width = 44, FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand,
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9F, 0xB3, 0xC8)),
+            Style = CloseStyle(),
+        };
+        close.Click += (_, _) => w.Close();
+        return close;
+    }
+
     // Кастомная тёмная верхушка окна: заголовок + крестик, перетаскивание, рамка.
     public static FrameworkElement Chrome(Window w, string title, FrameworkElement inner, bool resizable = false, FrameworkElement? side = null)
     {
@@ -328,15 +342,7 @@ static class PoolUi
         bar.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) w.DragMove(); };
         var barDock = new DockPanel { LastChildFill = true };
 
-        var close = new Button
-        {
-            Content = "✕", Width = 44, FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand,
-            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x9F, 0xB3, 0xC8))
-        };
-        Ensure();
-        close.Style = CloseStyle();
-        close.Click += (_, _) => w.Close();
+        var close = CloseBtn(w);
         DockPanel.SetDock(close, Dock.Right);
         barDock.Children.Add(close);
         if (side is not null)

@@ -33,7 +33,7 @@ internal static partial class Program
         // Части идут порознь и одновременно: data — хранение и клиент без окон, panel —
         // панель и три окна, send — отправка, leave — закрытие и черновики,
         // life — смена клиента и чемпиона, удаление, подписи, мониторы, drag — перетаскивание
-        // настоящей мышью. Не названа — всё подряд.
+        // настоящей мышью, buttons — кнопки настроек на всех языках. Не названа — всё подряд.
         var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
         bool Runs(string p) => part.Length == 0 || part == p;
         var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout" + part);
@@ -75,6 +75,7 @@ internal static partial class Program
                 if (Runs("send")) SendWindows(engine, args.FirstOrDefault());
                 if (Runs("leave")) Leaving(engine, args.FirstOrDefault());
                 if (Runs("life")) Life(engine, args.FirstOrDefault());
+                if (Runs("buttons")) SettingsButtons(args.FirstOrDefault());
                 if (Runs("drag")) MouseTurn(() => Dragging(engine));
             }
             else Console.WriteLine("базы нет — окно проверять нечем");

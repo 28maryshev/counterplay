@@ -69,7 +69,7 @@ sealed partial class SettingsWindow
             FontSize = 11, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 6)
         });
-        body.Children.Add(LoadoutMenu.Row(this, text => SmallButton(text, () => { })));
+        body.Children.Add(LoadoutMenu.Row(this, PoolUi.Btn));
     }
 
     private void AddProfile(StackPanel body, AppSettings s)
@@ -141,7 +141,7 @@ sealed partial class SettingsWindow
         // вне драфта вернуть чемпиона было негде. Открывается сразу, мимо
         // «Применить», — это не настройка, а список.
         body.Children.Add(Row(Loc.T("dislike.windowTitle"), Loc.T("dislike.btnTip"),
-            SmallButton(Loc.T("settings.open"), OpenHidden)));
+            RowButton(Loc.T("settings.open"), OpenHidden)));
 
         body.Children.Add(Group(Loc.T("settings.groupCard")));
         body.Children.Add(Previewed(Row(Loc.T("settings.draftReasons"),  Loc.T("settings.draftReasonsHint"),
@@ -248,13 +248,15 @@ sealed partial class SettingsWindow
     /// «Применить» и «По умолчанию» с пояснением под ними.
     private void AddButtons(StackPanel body)
     {
-        var reset = ActionButton(Loc.T("settings.reset"), "#8AA0B2", "#35485A");
+        var reset = PoolUi.Btn(Loc.T("settings.reset"));
+        reset.Padding = new Thickness(18, 6, 18, 6);
+        reset.Margin = new Thickness(8, 0, 0, 0);
         reset.Click += (_, _) => { _draft = AppSettings.Defaults(); MarkDirty(); _body.Content = Build(); };
 
-        _apply = ActionButton(Loc.T("settings.apply"), "#0E141D", "#36D6E7");
-        _apply.Background = new SolidColorBrush(Color.FromRgb(0x36, 0xD6, 0xE7));
+        // Главное действие — золотом, как «Сохранить» в окне фраз.
+        _apply = PoolUi.GoldBtn(Loc.T("settings.apply"));
+        _apply.Padding = new Thickness(18, 6, 18, 6);
         _apply.IsEnabled = _dirty;
-        _apply.Opacity = _dirty ? 1.0 : 0.45;
         _apply.Click += (_, _) =>
         {
             // Отдаём КОПИЮ, а сам _draft не подменяем: обработчики тумблеров
@@ -264,7 +266,6 @@ sealed partial class SettingsWindow
             AppSettings.Apply(_draft.Clone());
             _dirty = false;
             _apply.IsEnabled = false;
-            _apply.Opacity = 0.45;
         };
 
         var bottom = new StackPanel

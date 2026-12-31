@@ -144,16 +144,8 @@ sealed partial class SettingsWindow : Window
         };
         header.Children.Add(title);
 
-        var close = new Button
-        {
-            Content = "✕", Width = 40,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Background = System.Windows.Media.Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Gold),
-            FontSize = 13, Cursor = Cursors.Hand
-        };
-        close.Click += (_, _) => Close();
+        var close = PoolUi.CloseBtn(this);
+        close.HorizontalAlignment = HorizontalAlignment.Right;
         header.Children.Add(close);
         grid.Children.Add(header);
 
@@ -180,7 +172,6 @@ sealed partial class SettingsWindow : Window
         _dirty = true;
         if (_apply is null) return;
         _apply.IsEnabled = true;
-        _apply.Opacity = 1.0;
     }
 
     /// Всё содержимое окна. Что в каком разделе и подразделе — в части
@@ -208,18 +199,6 @@ sealed partial class SettingsWindow : Window
         string key, string title, string hint, (string Key, string Label)[] options,
         string value, Action<string> onSet) =>
         Previewed(Choice(title, hint, options, value, onSet), key, options);
-
-    private static Button ActionButton(string text, string fg, string border) => new()
-    {
-        Content = text,
-        Margin = new Thickness(0, 0, 10, 0),
-        Padding = new Thickness(16, 7, 16, 7),
-        Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
-        BorderBrush = (SolidColorBrush)new BrushConverter().ConvertFrom(border)!,
-        Foreground = (SolidColorBrush)new BrushConverter().ConvertFrom(fg)!,
-        FontWeight = FontWeights.Bold,
-        Cursor = Cursors.Hand
-    };
 
     private static TextBlock Section(string text) => new()
     {
@@ -250,12 +229,10 @@ sealed partial class SettingsWindow : Window
         return w;
     }
 
-    /// Небольшая кнопка для строки настройки — на месте тумблера.
-    private static Button SmallButton(string text, Action onClick)
+    /// Кнопка для строки настройки — на месте тумблера. Вид общий, как во всех окнах.
+    private static Button RowButton(string text, Action onClick)
     {
-        var b = ActionButton(text, "#36D6E7", "#36D6E7");
-        b.Margin = new Thickness(0);
-        b.Padding = new Thickness(12, 4, 12, 4);
+        var b = PoolUi.Btn(text);
         b.VerticalAlignment = VerticalAlignment.Center;
         b.Click += (_, _) => onClick();
         return b;

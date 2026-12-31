@@ -67,7 +67,7 @@ public sealed partial class PoolSettingsWindow
         // «?» слева, пароль синхронизации справа — одной строкой: оба про то,
         // «как этим пользоваться», а не про сами пулы.
         var helpRow = new DockPanel();
-        _syncBox = SyncBadge.Row(() => AskSyncPassword(this));
+        _syncBox = SyncBadge.Row(() => AskSyncPassword(this), low: true);
         DockPanel.SetDock(_syncBox, Dock.Right);
         helpRow.Children.Add(_syncBox);
         helpRow.Children.Add(HelpBadge());

@@ -30,24 +30,25 @@ public static class SyncBadge
     /// <summary>
     /// Ряд «кнопка + знак вопроса» и под ним строка состояния.
     /// <paramref name="ask"/> открывает окно ввода (у каждого окна свои кнопки
-    /// и стиль), <paramref name="changed"/> зовётся после смены пароля.
+    /// и стиль), <paramref name="changed"/> зовётся после смены пароля,
+    /// <paramref name="low"/> — кнопки пониже: полоса в окне пулов узкая.
     /// </summary>
-    public static FrameworkElement Row(Func<bool> ask, Action? changed = null)
+    public static FrameworkElement Row(Func<bool> ask, Action? changed = null, bool low = false)
     {
         var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        Fill(box, ask, changed);
+        Fill(box, ask, changed, low);
 
         // Синхронизация ходит и сама — после игры, при входе в аккаунт, — и
         // строка обязана меняться, пока окно открыто, а не только по кнопке.
         // Подписка живёт, пока ряд на экране: закрытое окно не держится в
         // памяти ради события.
-        void OnChanged() => box.Dispatcher.InvokeAsync(() => Fill(box, ask, changed));
+        void OnChanged() => box.Dispatcher.InvokeAsync(() => Fill(box, ask, changed, low));
         box.Loaded += (_, _) => { SyncStatus.Changed -= OnChanged; SyncStatus.Changed += OnChanged; };
         box.Unloaded += (_, _) => SyncStatus.Changed -= OnChanged;
         return box;
     }
 
-    private static void Fill(StackPanel box, Func<bool> ask, Action? changed)
+    private static void Fill(StackPanel box, Func<bool> ask, Action? changed, bool low)
     {
         box.Children.Clear();
         var row = new StackPanel
@@ -67,19 +68,19 @@ public static class SyncBadge
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
             });
-            row.Children.Add(MakeButton(Loc.T("sync.change"), box, ask, changed));
+            row.Children.Add(MakeButton(Loc.T("sync.change"), box, ask, changed, low));
 
             // Сам перенос. Только при заданном пароле: без него жать не на что.
             // На время прохода — любого, и по кнопке, и тихого — кнопка гаснет:
             // второе нажатие посреди первого всё равно ждало бы его конца.
             var running = SyncStatus.Running;
-            var now = MakeButton(Loc.T(running ? "sync.doing" : "sync.now"), box, () => false, null);
+            var now = MakeButton(Loc.T(running ? "sync.doing" : "sync.now"), box, () => false, null, low);
             now.Margin = new Thickness(6, 0, 0, 0);
             now.IsEnabled = !running;
             now.Click += (_, _) => Run("кнопка");
             row.Children.Add(now);
         }
-        else row.Children.Add(MakeButton(Loc.T("sync.add"), box, ask, changed));
+        else row.Children.Add(MakeButton(Loc.T("sync.add"), box, ask, changed, low));
 
         // «?» нужен в обоих состояниях: и тому, кто ещё не завёл пароль, и тому,
         // кто забыл, зачем он.
@@ -89,21 +90,14 @@ public static class SyncBadge
     }
 
     private static Button MakeButton(
-        string text, StackPanel box, Func<bool> ask, Action? changed)
+        string text, StackPanel box, Func<bool> ask, Action? changed, bool low)
     {
-        var b = new Button
-        {
-            Content = text, FontSize = 11, FontWeight = FontWeights.Bold,
-            Padding = new Thickness(9, 2, 9, 3),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Background = new SolidColorBrush(Color.FromArgb(0x22, 0x5A, 0x8A, 0xC8)),
-            BorderBrush = new SolidColorBrush(Blue), BorderThickness = new Thickness(1),
-            Foreground = System.Windows.Media.Brushes.White,
-        };
+        var b = PoolUi.Btn(text);
+        if (low) { b.FontSize = 11; b.Padding = new Thickness(10, 1, 10, 2); }
         b.Click += (_, _) =>
         {
             if (!ask()) return;
-            Fill(box, ask, changed);   // состояние поменялось — перерисовать
+            Fill(box, ask, changed, low);   // состояние поменялось — перерисовать
             changed?.Invoke();
             // Пароль задан — синхронизироваться сразу, а не ждать конца игры.
             if (SyncPassword.IsSet) Run("новый пароль");

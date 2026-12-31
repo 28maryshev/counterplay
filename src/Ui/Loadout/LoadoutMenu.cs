@@ -13,8 +13,8 @@ namespace Counterplay;
 /// </summary>
 internal static class LoadoutMenu
 {
-    /// Две кнопки в ряд. Окна открываются поверх <paramref name="host"/>, а как
-    /// кнопка выглядит, решает он же: у пулов и настроек свои стили.
+    /// Две кнопки в ряд. Окна открываются поверх <paramref name="host"/>, а
+    /// кнопку даёт он же (в пулах и настройках — общий вид <see cref="PoolUi.Btn"/>).
     public static StackPanel Row(Window host, Func<string, Button> make)
     {
         var runes = make(Loc.T("own.runes"));
