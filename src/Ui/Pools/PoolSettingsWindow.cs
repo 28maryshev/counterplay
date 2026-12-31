@@ -134,13 +134,15 @@ public sealed partial class PoolSettingsWindow : Window
 
         // Название половины — крупным полупрозрачным «водяным знаком» по центру,
         // за тайлами. Текст из Loc.T → меняется вместе с языком (окно пересоздаётся).
-        grid.Children.Add(new TextBlock
+        var mark = new TextBlock
         {
             Text = title, Foreground = new SolidColorBrush(Color.FromArgb(0x1C, 0xC9, 0xD2, 0xDC)),
             FontWeight = FontWeights.Bold, FontSize = 64,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
-        });
+        };
+        Grid.SetRowSpan(mark, 2);   // вровень со второй половиной, где кнопок снизу нет
+        grid.Children.Add(mark);
 
         grid.Children.Add(new ScrollViewer
         {

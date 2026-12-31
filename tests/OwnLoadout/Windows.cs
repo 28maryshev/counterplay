@@ -88,6 +88,7 @@ internal static partial class Program
         QuickRunes(w, shots, () => runes, Apply, Note);
         OwnRunes(w, shots, Apply, Note);
         ItemPages(w, shots, () => page);
+        Menu(w, shots, () => page);
 
         Snap(w, shots, "1-panel.png");
         foreach (var width in new[] { 1000.0, 1320 })
