@@ -165,7 +165,7 @@
              ограничение по высоте строки и прокручивается вместо обрезки. -->
         <Grid Grid.Row="2" x:Name="IdlePanel" Visibility="Collapsed"
               VerticalAlignment="Center" HorizontalAlignment="Center"
-              Margin="24,10,24,14">
+              Margin="24,10,24,4">
 
           <!-- ── Стадия загрузки/ожидания: точки + крупный статус + прогресс ── -->
           <StackPanel x:Name="LoadingInfo">
@@ -1797,7 +1797,10 @@
              там первая фраза, полный текст в подсказке (просьба владельца,
              03.12.2026). Из сайдбара строку не убираем, пока заявка Riot на
              рассмотрении: проверяющий может открыть программу без драфта.
-             Переключает видимость панели IdlePanel; держит tests/DraftEnter. -->
+             Переключает видимость панели IdlePanel; держит tests/DraftEnter.
+             В сайдбаре подвал прижат вплотную (владелец, 01.01.2027): зазор над
+             строкой — только нижнее поле IdlePanel, своих полей у неё нет, у
+             версии под ней поле меньше. В драфте поля прежние. -->
         <StackPanel Grid.Row="3">
           <TextBlock x:Name="Disclaimer"
                    Text="Counterplay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
@@ -1818,7 +1821,7 @@
           <TextBlock x:Name="DisclaimerShort" Text="Counterplay isn't endorsed by Riot Games"
                      Foreground="#33708090" FontFamily="{StaticResource UiFont}" FontSize="7.5"
                      TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                     HorizontalAlignment="Stretch" Margin="16,6,16,2">
+                     HorizontalAlignment="Stretch" Margin="16,0">
             <TextBlock.ToolTip>
               <TextBlock Text="{Binding Text, Source={x:Reference Disclaimer}}"
                          TextWrapping="Wrap" MaxWidth="300"/>
@@ -1838,7 +1841,19 @@
           <TextBlock x:Name="VersionText" Text="" Foreground="#4A6070"
                      FontFamily="{StaticResource UiFont}" FontSize="10"
                      TextWrapping="Wrap" TextAlignment="Center"
-                     HorizontalAlignment="Stretch" Margin="16,0,16,7"/>
+                     HorizontalAlignment="Stretch">
+            <!-- Поле только стилем: местное значение перебило бы триггер. -->
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Margin" Value="16,0,16,7"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Visibility, ElementName=IdlePanel}" Value="Visible">
+                    <Setter Property="Margin" Value="16,0,16,2"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
 
           <!-- ── Что качается прямо сейчас ──────────────────────────────
                Две полосы под версией: база и новая версия программы. Обе

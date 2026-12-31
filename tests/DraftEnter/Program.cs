@@ -140,10 +140,41 @@ internal static class Program
                   $"короткая {(brief.IsVisible ? "видна" : "нет")}, полная {(full.IsVisible ? "видна" : "нет")}");
             Check("сайдбар: в подсказке полный текст", tip == text,
                   tip.Length == 0 ? "подсказки нет" : $"{tip.Length} знаков из {text.Length}");
+            CheckTightFooter(w, brief);
         }
         else
             Check("драфт: полный текст виден", full.IsVisible && !brief.IsVisible,
                   $"полная {(full.IsVisible ? "видна" : "нет")}, короткая {(brief.IsVisible ? "видна" : "нет")}");
+    }
+
+    /// <summary>
+    /// Подвал сайдбара прижат (владелец, 01.01.2027): от панели профиля до строки
+    /// Riot и от строки до низа окна — без лишней пустоты, а сама строка целая.
+    /// Меряем на экране профиля: у экрана загрузки высоту держит фон.
+    /// </summary>
+    private static void CheckTightFooter(OverlayWindow w, System.Windows.Controls.TextBlock brief)
+    {
+        w.ShowReady("Готов");
+        w.SetVersion("1.0.0");
+        Pump();
+        var root  = (FrameworkElement)w.FindName("RootGrid");
+        var info  = (FrameworkElement)w.FindName("ReadyInfo");
+        var ver   = (FrameworkElement)w.FindName("VersionText");
+        Rect Box(FrameworkElement e) =>
+            e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
+        var above = Box(brief).Top - Box(info).Bottom;
+        var mid   = Box(ver).Top - Box(brief).Bottom;
+        var below = root.ActualHeight - Box(ver).Bottom;
+        Check("сайдбар: вокруг строки Riot нет лишней пустоты",
+              above is >= 0 and <= 6 && mid is >= 0 and <= 2 && below is >= 0 and <= 4,
+              $"сверху {above:0.#}, до версии {mid:0.#}, под версией {below:0.#}");
+        var line = new System.Windows.Media.FormattedText(brief.Text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Windows.FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(brief.FontFamily, brief.FontStyle, brief.FontWeight, brief.FontStretch),
+            brief.FontSize, System.Windows.Media.Brushes.Black, 1.0);
+        Check("сайдбар: строка Riot не обрезана",
+              brief.ActualWidth >= line.Width && brief.ActualHeight >= line.Height - 1,
+              $"место {brief.ActualWidth:0}×{brief.ActualHeight:0.#}, текст {line.Width:0}×{line.Height:0.#}");
     }
 
     private static double VisualTreeHelperDpi(Window w) =>
