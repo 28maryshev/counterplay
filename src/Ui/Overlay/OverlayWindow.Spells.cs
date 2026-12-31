@@ -8,8 +8,8 @@ using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Counterplay;
 
-// Окно драфта — строка заклинаний призывателя: три пары с лучшим винрейтом,
-// четвёртая от Counterplay AI под врагов, «Экспорт» и «D ⇄ F». Флеш стоит на той
+// Окно драфта — строка заклинаний призывателя: три самые ходовые пары,
+// четвёртая от Counterplay AI под врагов (когда по ним набралась база игр), «Экспорт» и «D ⇄ F». Флеш стоит на той
 // клавише, где был в прошлых играх (FlashSide).
 public partial class OverlayWindow
 {
@@ -20,6 +20,7 @@ public partial class OverlayWindow
     private SpellAdvisor.Advice? _spellAdvice;
 
     private int _spellSelected;
+    internal int SelectedSpells => _spellSelected;
     private bool _spellTouched;   // выбрал сам — подбор, появившись, выбор не перехватит
     private bool _spellFlip;      // «D ⇄ F» для пары без Флеша
 
@@ -67,15 +68,18 @@ public partial class OverlayWindow
         var troll = stats.Troll is not null;
         var was = _spellAdvice;
         var enemies = _lastDraft?.TheirTeam.Select(p => p.EffectiveChampionId).Where(x => x != 0).Distinct().ToList() ?? [];
-        _spellAdvice = !troll && DraftProgress().Done ? SpellAdvisor.Adapt(_spellPairs, _runeRole, enemies) : null;
+        _spellAdvice = !troll && DraftProgress().Done ? SpellAdvisor.Pick(stats.SpellVs, enemies) : null;
+        // Владелец (31.12): пара Counterplay AI появляется, «когда наберётся нужная
+        // база». Нет её — нет и места под пару; пики ещё идут — место ждёт.
+        var ai = !troll && stats.SpellVs is not null && (_spellAdvice is not null || !DraftProgress().Done);
         // Подбор пришёл и советует другое — выбираем его, как и у рун; но не
         // поверх выбора игрока и не поверх уже отправленного.
-        if (was is null && _spellAdvice is { Why.Length: > 0 } && !_spellTouched && _spellsDone is null)
+        if (was is null && _spellAdvice is { Foes.Count: > 0 } && !_spellTouched && _spellsDone is null)
             _spellSelected = AiSpells;
         if (SpellsAt(_spellSelected) is null) _spellSelected = 0;
 
         for (var i = 0; i < _spellPairs.Count; i++) SpellPairs.Children.Add(SpellCard(i, _spellPairs[i]));
-        if (!troll) SpellPairs.Children.Add(SpellCard(AiSpells, null));
+        if (ai) SpellPairs.Children.Add(SpellCard(AiSpells, null));
 
         // Выбрана ровно та пара, что уже в клиенте, — зелёная и сама кнопка
         // (владелец, 31.12). Другая пара или «D ⇄ F» — снова обычная.
@@ -120,7 +124,7 @@ public partial class OverlayWindow
         if (keys is not { } k) return Loc.T("spells.aiSoon");
         var names = $"D — {SpellIcons.NameOf(k.D)}\nF — {SpellIcons.NameOf(k.F)}";
         if (pair is not null) return $"{names}\n{Loc.T("runes.tipBase", pair.Winrate.ToString("0.0"), pair.Games.ToString("N0"))}";
-        return index == AiSpells ? $"{names}\n{(_spellAdvice is { Why.Length: > 0 } a ? a.Why : Loc.T("spells.aiSame"))}" : names;
+        return index == AiSpells ? $"{names}\n{(_spellAdvice is { Foes.Count: > 0 } a ? Loc.T("spells.aiOften", string.Join(", ", a.Foes.Select(DataDragon.Name))) : Loc.T("spells.aiSame"))}" : names;
     }
 
     /// Заклинание с буквой клавиши в углу; пустая рамка — подбора ещё нет.

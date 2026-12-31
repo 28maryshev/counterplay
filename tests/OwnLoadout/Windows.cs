@@ -45,6 +45,7 @@ internal static partial class Program
         Check("рун две карточки: лучшая и место подбора", cards.Count == 2 && !cards[0].IsAi && cards[1] is { IsAi: true, Index: -1 });
         Check("сборок две строки: лучшая и место подбора", Rows(w).Count == 2 && Rows(w)[1].Index < 0);
         Check("пара AI до конца пиков не нажимается", w.SpellsAt(3) is null);
+        Check("базы по врагам ещё нет — нет и места под пару AI", Get<StackPanel>("SpellPairs").Children.Count == 3);
         w.ChooseSpells(3);
         Check("и выбор остаётся прежним", Selected(w) == 0, Selected(w));
         Snap(w, shots, "0-picking.png");
@@ -52,7 +53,8 @@ internal static partial class Program
         w.UpdateRecommendations(engine.Recommend(Draft(), 6), Draft(), engine);
         Wait(1.5);
         Check("пики кончились — подбор рун и предметов на месте", Cards(w)[1].Index == 1 && Rows(w)[1].Index == 1);
-        Check("и четвёртая пара", w.SpellsAt(3) is not null);
+        Check("пики кончились, базы нет — пары AI нет", w.SpellsAt(3) is null && Get<StackPanel>("SpellPairs").Children.Count == 3);
+        AiSpells(w, () => Get<StackPanel>("SpellPairs"), shots);
         var stats = RunesClient.GetAsync(Shen, "top", CancellationToken.None).GetAwaiter().GetResult()!;
         Check("первая страница — лучшая по винрейту", Math.Abs(double.Parse(Cards(w)[0].WinrateText.TrimEnd('%'))
               - Math.Round(RunesClient.Choices(stats, 122).Max(c => c.Winrate + c.VsDelta), 1)) < 0.11, Cards(w)[0].WinrateText);
@@ -138,6 +140,22 @@ internal static partial class Program
         w.SandboxMode = false;
         w.Close();
         RunesClient.UseMock = false;
+    }
+
+    /// База набралась (в файле связки появился раздел) — пара AI появляется сама.
+    private static void AiSpells(OverlayWindow w, Func<StackPanel> pairs, string? shots)
+    {
+        var plain = RunesClient.GetAsync(Shen, "top", CancellationToken.None).GetAwaiter().GetResult()!;
+        void Show(SpellVs? vs) { w.ShowRunes(plain with { SpellVs = vs }, Shen, DataDragon.Name(Shen), "top", 122); Wait(0.4); }
+        Show(Versus(3));
+        Check("набралась база — пара AI появилась и выбрана", pairs().Children.Count == 4 && w.SpellsAt(3) is { F: 4, D: 1 }
+              && w.SelectedSpells == 3, w.SpellsAt(3));
+        Snap(w, shots, "9-ai-spells.png");
+        var few = Versus(3);
+        Show(few with { Foes = few.Foes.Where(x => x.Key != 122).ToDictionary() });
+        Check("против одного из пяти игр мало — пары нет", pairs().Children.Count == 3 && w.SpellsAt(3) is null);
+        Show(null);
+        Check("и без базы её снова нет, выбрана ходовая", pairs().Children.Count == 3 && w.SelectedSpells == 0);
     }
 
     private static void Swap(OverlayWindow w)

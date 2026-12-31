@@ -71,6 +71,9 @@ public sealed record ChampStats(
     /// Пары заклинаний, которые на чемпионе берут чаще всего (до трёх).
     public IReadOnlyList<SpellPair> SpellPairs { get; init; } = [];
 
+    /// Что из заклинаний берут против каких врагов. null — базы ещё не набралось.
+    public SpellVs? SpellVs { get; init; }
+
     /// Поправки кейстоунов против ВТОРОГО бот-лейнера врага (выгрузка с
     /// 20.11): у стрелка — против вражеского саппорта, у саппорта — против
     /// стрелка. Vs — против прямого оппонента (той же роли). Линия на боте два
@@ -543,7 +546,7 @@ public static class RunesClient
             r.GetProperty("role").GetString()!,
             r.GetProperty("patches")[0].GetString()!,
             r.GetProperty("games").GetInt32(),
-            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r), VsKeystoneGames = KsGames("vs"), SpellPairs = pairs };
+            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r), VsKeystoneGames = KsGames("vs"), SpellPairs = pairs, SpellVs = SpellVs.Parse(r) };
     }
 
     /// "perkVs": {"<соперник>": {"g": игры, "w": победы, "p": {"<руна>": [игры, победы]}}}.

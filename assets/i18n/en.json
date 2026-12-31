@@ -99,11 +99,9 @@
     }
   },
   "spells": {
-    "whyCc": "Enemies with heavy crowd control: {0}. Cleanse removes it",
-    "whyBurst": "Enemies who kill in a second: {0}. You need protection from the dive",
-    "whyHeal": "Enemies with healing: {0}. Ignite cuts it",
     "aiSoon": "Spells for this comp appear once everyone has locked in",
-    "aiSame": "The usual pair is best against these enemies"
+    "aiOften": "Taken more often than usual against {0}",
+    "aiSame": "The usual pair is also the most common against these enemies"
   },
   "runes": {
     "inGame": "Applied: {0}",

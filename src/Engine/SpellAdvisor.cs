@@ -1,62 +1,56 @@
 namespace Counterplay;
 
 /// <summary>
-/// Заклинания призывателя: какие пары показать и что взять против этих врагов.
+/// Заклинания призывателя: в каком порядке показать ходовые пары и что взять
+/// против этих врагов.
 ///
-/// Ходовые пары — до трёх с лучшим винрейтом. Очень редкие в счёт не идут: на
-/// сотне игр процент скачет, и случайная пара вставала бы первой.
+/// Владелец (31.12.2026): заклинания берут «не по винрейтам, а в целом по всей
+/// базе игр»; винрейт последних патчей «можно учитывать, но это не должно сильно
+/// влиять на выбор». Поэтому счёт пары — как часто её берут, а винрейт решает
+/// только между почти равными: пункт меняет счёт на десятую, не больше чем на треть.
 ///
-/// Подбор меняет одно заклинание рядом с Флешем (или вторым ходовым) и только
-/// по явной причине: много жёсткого контроля — Очищение, убийцы — Изнурение или
-/// Барьер, много лечения — Воспламенение. Причины нет — лучшая ходовая пара.
+/// Против врагов доля пары умножается на то, во сколько раз чаще обычного её берут
+/// против каждого из пяти. Ручных правил («много контроля — Очищение») нет: Очищение
+/// выйдет вперёд само, если игроки правда берут его против такого состава.
 /// </summary>
 public static class SpellAdvisor
 {
-    public const int Cleanse = 1, Exhaust = 3, Heal = 7, Smite = 11, Teleport = 12, Ignite = 14, Barrier = 21;
+    private const double PerPoint = 0.1, MaxPoints = 3;
 
-    /// Меньше стольких игр винрейт пары — шум.
-    public const int MinGames = 200;
+    /// Вклад врага, который стоит назвать в подсказке.
+    private const double Notable = 1.1;
 
-    /// И реже стольких игр из сотни пару не берут.
-    public const double MinShare = 0.02;
+    /// Foes — враги, из-за которых пару берут чаще; пусто — это и есть самая ходовая.
+    public sealed record Advice(int A, int B, IReadOnlyList<int> Foes);
 
-    public sealed record Advice(int A, int B, string Why);
+    private static double Score(double share, double winrate, double average) =>
+        Math.Log(Math.Max(share, 1e-6)) + PerPoint * Math.Clamp(winrate - average, -MaxPoints, MaxPoints);
 
-    /// Пары с лучшим винрейтом. Все редкие — оставляем самую частую.
+    /// Ходовые пары: чаще берут — раньше стоит.
     public static IReadOnlyList<SpellPair> Best(IReadOnlyList<SpellPair> pairs, int count = 3)
     {
-        var valid = pairs.Where(p => p.A > 0 && p.B > 0).ToList();
-        var total = valid.Sum(p => p.Games);
-        var common = valid.Where(p => p.Games >= MinGames && p.Games >= total * MinShare)
-                          .OrderByDescending(p => p.Winrate).ThenByDescending(p => p.Games).Take(count).ToList();
-        return common.Count > 0 ? common : [.. valid.OrderByDescending(p => p.Games).Take(1)];
+        var valid = pairs.Where(p => p.A > 0 && p.B > 0 && p.Games > 0).ToList();
+        double total = valid.Sum(p => p.Games);
+        if (total <= 0) return [];
+        var average = valid.Sum(p => p.Winrate * p.Games) / total;
+        return [.. valid.OrderByDescending(p => Score(p.Games / total, p.Winrate, average)).Take(count)];
     }
 
-    /// <param name="role">top, jungle, mid, adc, support — как в статистике рун.</param>
-    public static Advice? Adapt(IReadOnlyList<SpellPair> best, string role, IReadOnlyList<int> enemies)
+    /// Пара против этих врагов. null — хотя бы по одному из пяти игр мало.
+    public static Advice? Pick(SpellVs? data, IReadOnlyList<int> enemies)
     {
-        if (best.Count == 0 || enemies.Count == 0) return null;
-        var top = best[0];
-        // Лесу Кара обязательна, второе место занимает Флеш: менять нечего.
-        if (top.A == Smite || top.B == Smite || role == "jungle") return new(top.A, top.B, "");
+        if (data is null || enemies.Count < 5 || !enemies.All(data.Foes.ContainsKey)) return null;
+        var usual = data.Base;
+        var average = usual.Sum(p => p.Winrate * p.Share) / Math.Max(usual.Sum(p => p.Share), 1e-6);
+        var plain = usual.Select(p => Score(p.Share, p.Winrate, average)).ToList();
+        var here = plain.Select((s, i) => s + enemies.Sum(e => Math.Log(Math.Max(data.Foes[e][i], 0.01)))).ToList();
+        int top = plain.IndexOf(plain.Max()), best = here.IndexOf(here.Max());
+        if (best == top) return new(usual[best].A, usual[best].B, []);
 
-        var cc = enemies.Count(e => ChampionTraits.HardCc(e) >= 2 && !ChampionTraits.DisplacementCc(e));
-        var killers = enemies.Count(ChampionTraits.BurstThreat);
-        var healers = enemies.Count(EnemyComp.IsHealer);
-
-        // Очищение снимает контроль, но не подброс; нужно тому, кого ловят и
-        // убивают, — стрелку и миду.
-        if (role is "adc" or "mid" && cc >= 3) return With(Cleanse, Loc.T("spells.whyCc", cc));
-        if (role == "support" && killers >= 2) return With(Exhaust, Loc.T("spells.whyBurst", killers));
-        if (role == "adc" && killers >= 3) return With(Barrier, Loc.T("spells.whyBurst", killers));
-        if (role is "support" or "mid" && healers >= 2) return With(Ignite, Loc.T("spells.whyHeal", healers));
-        return new(top.A, top.B, "");
-
-        Advice With(int spell, string why)
-        {
-            if (top.A == spell || top.B == spell) return new(top.A, top.B, why);
-            var keep = top.A == FlashSide.Flash || top.B != FlashSide.Flash ? top.A : top.B;
-            return new(keep, spell, why);
-        }
+        // Кто перевесил: против кого выбранную берут чаще, чем ходовую.
+        var pull = enemies.Select(e => (Foe: e, By: data.Foes[e][best] / Math.Max(data.Foes[e][top], 0.01)))
+                          .OrderByDescending(x => x.By).ToList();
+        var named = pull.Where(x => x.By >= Notable).Take(3).ToList();
+        return new(usual[best].A, usual[best].B, [.. (named.Count > 0 ? named : pull.Take(1)).Select(x => x.Foe)]);
     }
 }

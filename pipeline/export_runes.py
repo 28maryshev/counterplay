@@ -27,6 +27,7 @@ from pathlib import Path
 # Связки считаются по выжимке, а не по рабочей базе: та на коллекторе
 # читается с диска вразброс (export_snapshot.py).
 from export_snapshot import snapshot
+from export_spells import SpellVs
 # Тролл-пики считаются по той же выжимке, сразу после связок.
 import export_troll
 
@@ -674,6 +675,14 @@ def main():
                        log=lambda s: print(s, flush=True))
         size = (Path(tmp) / 'snap.db').stat().st_size / 1e6
         print(f'выжимка готова: {time.monotonic() - t0:.0f} с, {size:.0f} МБ', flush=True)
+        # Заклинания против врагов — своей выжимкой по всей базе. Упала — руны
+        # всё равно уезжают: без раздела программа пару просто не показывает.
+        t0, spells = time.monotonic(), None
+        try:
+            spells = SpellVs(args.db, ps, Path(tmp))
+            print(f'заклинания против врагов: {time.monotonic() - t0:.0f} с', flush=True)
+        except Exception as e:
+            print(f'заклинания против врагов НЕ посчитаны: {e!r}', flush=True)
         t0 = time.monotonic()
         try:
             for champ in champs:
@@ -681,6 +690,8 @@ def main():
                     data = build_champ_role(con, champ, role, ps)
                     if not data:
                         continue
+                    if spells and (vs := spells.of(champ, role)):
+                        data['spellVs'] = vs
                     (out / f'{champ}-{role}.json').write_text(
                         json.dumps(data, separators=(',', ':')), encoding='utf-8')
                     manifest_entries.append(f'{champ}-{role}')
@@ -689,6 +700,8 @@ def main():
             print(f'связки посчитаны: {time.monotonic() - t0:.0f} с', flush=True)
         finally:
             con.close()
+            if spells:
+                spells.close()
 
     # Тролл-пики (режим программы для нормалов) — своей выжимкой по ВСЕМ
     # патчам базы, не по окну рун (export_troll.run). Упали — руны всё равно

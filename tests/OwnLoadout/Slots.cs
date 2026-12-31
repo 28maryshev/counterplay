@@ -261,12 +261,32 @@ internal static partial class Program
         Console.WriteLine("заклинания:");
         SpellPair[] pairs = [new(4, 12, 6000, 51.0), new(4, 14, 2500, 52.5), new(4, 3, 900, 50.1), new(4, 6, 400, 49), new(4, 21, 40, 63.0)];
         var best = SpellAdvisor.Best(pairs);
-        Check("три пары по винрейту, редкая с 63% не выходит первой",
-              best.Count == 3 && best[0].B == 14 && best.All(p => p.B != 21), string.Join(",", best.Select(p => p.B)));
-        Check("все редкие — самая частая", SpellAdvisor.Best([new(4, 7, 30, 60), new(4, 21, 50, 40)]) is [{ B: 21 }]);
-        int[] cc = [89, 12, 111, 54, 61];   // Леона, Алистар, Наутилус, Мальфит, Орианна
-        var a = SpellAdvisor.Adapt([new(4, 7, 5000, 51)], "adc", cc);
-        Check("много контроля, стрелок — Очищение", a is { A: 4, B: SpellAdvisor.Cleanse, Why.Length: > 0 }, a);
-        Check("лесу Кару не трогаем", SpellAdvisor.Adapt([new(4, 11, 5000, 51)], "jungle", cc) is { A: 4, B: 11 });
+        Check("три пары — по частоте, а не по винрейту: редкая с 63% не показана",
+              best.Select(p => p.B).SequenceEqual([12, 14, 3]), string.Join(",", best.Select(p => p.B)));
+        Check("почти поровну — решает винрейт",
+              SpellAdvisor.Best([new(4, 14, 4400, 49.0), new(4, 7, 3800, 51.5)])[0].B == 7);
+
+        int[] foes = [89, 22, 111, 54, 61];   // Леона, Эш, Наутилус, Мальфит, Орианна
+        var a = SpellAdvisor.Pick(Versus(3.0), foes);
+        Check("против пятерых берут Очищение — его и советуем, врагов называем",
+              a is { A: 1, B: 4, Foes.Count: 3 } && a.Foes.All(foes.Contains), a);
+        Check("против них берут как обычно — ходовая пара, называть некого",
+              SpellAdvisor.Pick(Versus(1.0), foes) is { A: 4, B: 21, Foes.Count: 0 });
+        Check("по одному врагу игр мало — пары нет", SpellAdvisor.Pick(Versus(3.0), [89, 22, 111, 54, 999]) is null);
+        Check("врагов не пять — пары нет", SpellAdvisor.Pick(Versus(3.0), [89, 22, 111, 54]) is null);
+        Check("базы ещё нет — пары нет", SpellAdvisor.Pick(null, foes) is null);
+        const string file = """{"spellVs":{"base":[{"spells":[4,21],"share":0.8,"wr":50.1},{"spells":[1,4],"share":0.1,"wr":49}],"foes":{"89":[0.8,4.1]}}}""";
+        using var d = JsonDocument.Parse(file);
+        using var old = JsonDocument.Parse("{}");
+        Check("раздел из файла читается, в прежнем файле его нет — не падаем",
+              SpellVs.Parse(d.RootElement) is { Base: [_, { A: 1, B: 4, Share: 0.1 }], Foes: var f } && f[89][1] == 4.1
+              && SpellVs.Parse(old.RootElement) is null);
+    }
+
+    /// Барьер 80%, Очищение 10%; против каждого врага Очищение — в lift раз чаще.
+    private static SpellVs Versus(double lift)
+    {
+        int[] foes = [89, 22, 111, 54, 61, 122, 254, 51];
+        return new([new(4, 21, 0.8, 50), new(1, 4, 0.1, 50)], foes.ToDictionary(x => x, _ => (IReadOnlyList<double>)[1.0, lift]));
     }
 }
