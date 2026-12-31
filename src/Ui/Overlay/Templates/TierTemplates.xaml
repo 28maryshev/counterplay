@@ -61,14 +61,17 @@
        у WR-столбца) + WR%. Бейдж грейда скрывается, когда грейда
        нет (ShowGrade=false). Общий шаблон для обоих столбцов. -->
   <DataTemplate x:Key="TierEmblem">
-    <!-- Клик: в банфазе наводит бан, в фазе пиков — пик. Наведение в
-         банфазе — у союзников кольца «vs»: кому он мешает. Background
+    <!-- Клик: до моего бана наводит бан, после — пик. Наведение до бана — у
+         союзников кольца «vs»: кому он мешает, после — подсветка пика. Background
          прозрачный, но задан — иначе клики по пустоте не ловятся. -->
     <StackPanel x:Name="TierCellRoot" Margin="4,0,4,4" HorizontalAlignment="Center"
                 ToolTip="{Binding Tip}" Cursor="Hand" Background="Transparent"
                 MouseLeftButtonDown="TierCell_Click" Tag="{Binding ChampionId}"
                 MouseEnter="TierCell_Enter" MouseLeave="TierCell_Leave">
       <Grid Width="36" Height="36" HorizontalAlignment="Center">
+        <!-- Мой выбранный пик: кольцо снаружи и цвета кнопки «Выбрать»: золото занято грейдом S -->
+        <Ellipse x:Name="ChosenRing" Margin="-4" Stroke="#3FD16A" StrokeThickness="3"
+                 Fill="#403FD16A" Visibility="{Binding ChosenVisibility}"/>
         <!-- Иконка чемпиона. При наведении её обводка краснеет и
              толстеет (см. триггер) — видно, что можно пикнуть/забанить. -->
         <Ellipse x:Name="TierIcon" StrokeThickness="1.5">

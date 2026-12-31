@@ -30,6 +30,8 @@ public partial class OverlayWindow
     // ── Выбор чемпиона через интерфейс (hover кликом + кнопка лока) ───────────
     private int _pickHoverId;     // наведённый кликом чемпион (0 = нет)
 
+    private int _pickSeenId;      // наш выбор, который клиент уже показал моим (0 = ещё нет)
+
     private bool _pickBusy;       // идёт запрос к клиенту
 
     private DateTime _pickMsgUntil; // до этого времени не затирать текст ошибки
@@ -40,7 +42,7 @@ public partial class OverlayWindow
         if (HoverHandler is null) return;   // не боевой режим/нет actionId
         e.Handled = true;
 
-        _pickHoverId = champId;
+        ChoosePick(champId);
         RenderCurrentState();          // перерисуем карточки — рамка выбранного золотится
         UpdatePickBar();               // и подсветим кнопку выбранным чемпионом
         var code = await HoverHandler(champId);   // навести в клиенте
@@ -110,8 +112,46 @@ public partial class OverlayWindow
     /// способом, прямо в клиенте, получалось нелепое: подсказки на экране есть,
     /// а подтвердить их нечем, кнопки нет.
     /// </summary>
-    private int PickTarget =>
-        _pickHoverId > 0 ? _pickHoverId : _lastDraft?.Me?.EffectiveChampionId ?? 0;
+    private int PickTarget
+    {
+        get
+        {
+            if (_pickHoverId > 0) return _pickHoverId;
+            var shown = _lastDraft?.Me?.EffectiveChampionId ?? 0;
+            // Показанного мной забанили или взяли, а клиент показ ещё не снял.
+            return shown > 0 && PickGone(_lastDraft!, shown) ? 0 : shown;
+        }
+    }
+
+    private void ChoosePick(int champId)
+    {
+        _pickHoverId = champId;
+        _pickSeenId = 0;
+    }
+
+    /// Этого чемпиона мне уже не взять: забанен или стоит у другого игрока.
+    /// Мой собственный слот не в счёт, в отличие от StillAvailable: в мой ход
+    /// клиент кладёт наведённого в championId, и выбор сбрасывался бы ровно
+    /// тогда, когда его пора подтверждать.
+    private static bool PickGone(DraftState d, int champId) =>
+        d.MyTeamBans.Contains(champId) || d.TheirTeamBans.Contains(champId)
+        || d.MyTeam.Concat(d.TheirTeam).Any(p => !p.IsLocalPlayer && p.ChampionId == champId);
+
+    /// <summary>
+    /// Выбор кликом живёт от клика до моего хода — после своего бана это может
+    /// быть целая минута. Снимаем его, когда чемпиона забанили или взяли и
+    /// когда игрок потом навёл другого в самом клиенте: иначе кнопка залочила
+    /// бы старого. Пока клиент наш выбор не показал, чужое наведение — прежнее,
+    /// его не слушаем.
+    /// </summary>
+    private void RefreshPickChoice(DraftState? draft)
+    {
+        if (draft is null || _pickHoverId <= 0) return;
+        if (PickGone(draft, _pickHoverId)) { ChoosePick(0); return; }
+        var shown = draft.Me?.EffectiveChampionId ?? 0;
+        if (shown == _pickHoverId) _pickSeenId = shown;
+        else if (shown > 0 && _pickSeenId == _pickHoverId) ChoosePick(0);
+    }
 
     private void UpdatePickBar()
     {
@@ -215,14 +255,15 @@ public partial class OverlayWindow
         BanBar.Visibility = Visibility.Visible;
     }
 
-    // Клик по чемпиону в тир-листе: в банфазе — наводим бан, иначе — пик.
-    // В фазе объявления банить ещё нельзя — клик показывает пик союзникам.
+    // Клик по чемпиону в тир-листе: пока мой бан впереди — наводим бан, иначе —
+    // пик. В фазе объявления банить ещё нельзя, а после своего бана — уже
+    // нечего: клик показывает пик союзникам, не дожидаясь фазы пиков.
     // Переиспользуем те же обработчики, что и карточки рекомендаций.
     internal void TierCell_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not int champId || champId <= 0) return;
         e.Handled = true;
-        if (_lastDraft is { InBanPhase: true, InPlanning: false })
+        if (BanHover)
         {
             if (BanHoverHandler is null) return;
             _banHoverId = champId;
@@ -233,10 +274,20 @@ public partial class OverlayWindow
         else
         {
             if (HoverHandler is null) return;
-            _pickHoverId = champId;
+            // Забанен или взят — клиент его не даст, а прежний выбор слетел бы.
+            if (_lastDraft is { } now && PickGone(now, champId)) return;
+            ChoosePick(champId);
             RenderCurrentState();
             UpdatePickBar();
-            _ = HoverHandler(champId);
+            _ = ShowPickAsync(champId, afterBan: _lastDraft is { InBanPhase: true, MyBanDone: true });
         }
+    }
+
+    /// Навести пик в клиенте. После своего бана исход — в журнал: принимает ли
+    /// клиент наведение пика, пока остальные банят, видно только в живой игре.
+    private async Task ShowPickAsync(int champId, bool afterBan)
+    {
+        var code = await HoverHandler!(champId);
+        if (afterBan) Log.Write($"после бана: показ {DataDragon.Name(champId)} — код {code}");
     }
 }

@@ -145,7 +145,7 @@ public partial class OverlayWindow
     /// <summary>
     /// Фаза банов после своего бана: вместо советов — баны обеих команд с
     /// бан-рейтом в патче. Сверху наши пять, снизу вражеские; тир-лист под ними
-    /// остаётся.
+    /// остаётся, и клик по нему выбирает уже пик (TierCell_Click).
     ///
     /// В рейтинге клиент прячет вражеские баны до конца таймера банов. До тех
     /// пор видна только наша половина — по центру панели; раскрылись — наша
@@ -173,7 +173,9 @@ public partial class OverlayWindow
         BanScroll.Visibility     = Visibility.Collapsed;
         BansDonePanel.Visibility = Visibility.Visible;
         PlanPanel.Visibility     = Visibility.Collapsed;
-        PickBar.Visibility       = Visibility.Collapsed;
+        // Кнопка пика — по общему правилу: первый пик может ходить, пока панель
+        // ещё держит раскрытые баны (HoldBanReveal).
+        UpdatePickBar();
         _banHoverId = 0;                                   // банить больше нечего
         BanBar.Visibility        = Visibility.Collapsed;
         // Раскладка как у советов: панель по содержимому, тир-лист — остаток.

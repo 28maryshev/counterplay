@@ -97,21 +97,22 @@ public partial class OverlayWindow
 
     internal void BanCard_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ClearHoverArt();
 
-    // Ячейка тир-листа — только в банах: там клик по ней банит. В объявлении
-    // пиков тир-лист для обзора, подсветка пика — у карточек и пула роли.
+    // Ячейка тир-листа — в банах: до моего бана клик по ней банит, после —
+    // выбирает пик, и подсветка соответствующая. В объявлении пиков тир-лист
+    // для обзора, подсветка пика — у карточек и пула роли.
     // Уже забаненный или взятый — не подсвечиваем, как перечёркнутый совет.
     internal void TierCell_Enter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (BanHover && sender is FrameworkElement { DataContext: TierCell { Banned: false } cell })
+        if ((BanHover || BansDonePanel.Visibility == Visibility.Visible) && sender is FrameworkElement { DataContext: TierCell { Banned: false } cell })
             DrawHoverArt(cell.ChampionId);
     }
 
     internal void TierCell_Leave(object sender, System.Windows.Input.MouseEventArgs e) => ClearHoverArt();
 
     // Наведение сейчас про бан: клик по тир-листу банит (TierCell_Click), а
-    // карточки — советы банов. В объявлении пиков клик наводит пик — там
-    // подсветка пика.
-    private bool BanHover => _lastDraft is { InBanPhase: true, InPlanning: false };
+    // карточки — советы банов. В объявлении пиков и после своего бана клик
+    // наводит пик — там подсветка пика.
+    private bool BanHover => _lastDraft is { InBanPhase: true, InPlanning: false, MyBanDone: false };
 
     // Что рисовать при наведении: в банах — кому наведённый мешает, иначе —
     // как кандидат встанет в состав.
@@ -459,8 +460,8 @@ public partial class OverlayWindow
     private void DrawPickPreview(int myRow, int champId)
     {
         // В банфазе чемпион в моём слоте читался бы как «беру его» — а его как раз
-        // собираются забанить.
-        if (_lastDraft?.InBanPhase == true) return;
+        // собираются забанить. После моего бана наведение уже про пик.
+        if (_lastDraft is { InBanPhase: true, MyBanDone: false }) return;
         if (myRow < 0 || IconCache.Get(champId) is not { } icon) return;
         // Свой пик уже сделан — подставлять в занятый слот чужую иконку незачем:
         // именно она и висела поверх состава, пока смотришь статистику остальных.

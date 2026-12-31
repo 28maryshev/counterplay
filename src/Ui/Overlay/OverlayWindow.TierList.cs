@@ -206,8 +206,14 @@ public partial class OverlayWindow
         // банфазы, когда список банов растёт.
         var banned = draft is null ? new HashSet<int>()
             : new HashSet<int>(draft.MyTeamBans.Concat(draft.TheirTeamBans).Where(id => id != 0));
+        // Мой выбор — зелёным кольцом, когда свой бан сделан и клик уже про пик.
+        var chosen = draft is { MyBanDone: true } ? PickTarget : 0;
         foreach (var col in _tierCols.Concat(_banTierCols ?? []))
-            foreach (var c in col.TierCells) c.Banned = banned.Contains(c.ChampionId);
+            foreach (var c in col.TierCells)
+            {
+                c.Banned = banned.Contains(c.ChampionId);
+                c.Chosen = c.ChampionId == chosen;
+            }
     }
 
     // ── Тир-лист банов и переключатель «Пики / Баны» ─────────────────────────

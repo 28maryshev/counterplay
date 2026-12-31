@@ -63,5 +63,21 @@ public sealed class TierCell : System.ComponentModel.INotifyPropertyChanged
         }
     }
     public Visibility BannedVisibility => _banned ? Visibility.Visible : Visibility.Collapsed;
+
+    // Мой выбранный пик (после своего бана) — зелёное кольцо вокруг иконки.
+    private bool _chosen;
+    public bool Chosen
+    {
+        get => _chosen;
+        set
+        {
+            if (_chosen == value) return;
+            _chosen = value;
+            PropertyChanged?.Invoke(this, new(nameof(Chosen)));
+            PropertyChanged?.Invoke(this, new(nameof(ChosenVisibility)));
+        }
+    }
+    public Visibility ChosenVisibility => _chosen ? Visibility.Visible : Visibility.Collapsed;
+
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }

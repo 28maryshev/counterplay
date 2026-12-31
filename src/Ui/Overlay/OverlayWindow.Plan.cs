@@ -232,7 +232,7 @@ public partial class OverlayWindow
         if (HoverHandler is null) return;
         e.Handled = true;
 
-        _pickHoverId = champId;
+        ChoosePick(champId);
         RenderCurrentState();          // рамка выбранного золотится
         var code = await HoverHandler(champId);
         Log.Write($"планирование: показ {DataDragon.Name(champId)} — код {code}");

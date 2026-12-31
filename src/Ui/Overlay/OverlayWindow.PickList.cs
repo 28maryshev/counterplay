@@ -375,10 +375,6 @@ public partial class OverlayWindow
         // Пики заполняют список (звёздная строка), руны — по контенту (Auto).
         CenterGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
         CenterGrid.RowDefinitions[1].Height = GridLength.Auto;
-        // Сбрасываем наведённого, только если его уже забанили/взяли — а не
-        // просто «выпал из рекомендаций» (иначе гасили бы свой же выбор).
-        if (_pickHoverId > 0 && draft != null && !StillAvailable(draft, _pickHoverId))
-            _pickHoverId = 0;
         UpdatePickBar();
         if (draft != null) RenderTeams(draft);
     }
