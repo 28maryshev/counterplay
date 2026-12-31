@@ -3,26 +3,37 @@ namespace Counterplay;
 /// <summary>Клиент Лиги глазами окон со своими рунами: слоты прочитать, записать, включить.</summary>
 public sealed record SlotsClient(
     Func<Task<ClientSlots?>> Read,
-    Func<ClientSlots, IReadOnlyList<(string Name, RunePage Page)?>, Task<bool>> Write,
-    Func<long, Task<bool>> Enable);
+    Func<ClientSlots, IReadOnlyList<(string Name, RunePage Page)?>, Task<Sent>> Write,
+    Func<long, Task<Sent>> Enable);
 
 /// <summary>
 /// Доска окна «Свои руны»: слоты аккаунта и запас, пока игрок их переставляет.
 ///
-/// В клиент уходит только по <see cref="SaveAsync"/>. Мест в слотах ровно
-/// столько, сколько назвал клиент. Ни на одном шаге страница не теряется: перед
-/// записью в клиент всё, что из слотов уходит, уже лежит в запасе на диске.
+/// В клиент уходит только по <see cref="SaveAsync"/> (SlotBoard.Save.cs). Мест в
+/// слотах ровно столько, сколько назвал клиент. Ни на одном шаге страница не
+/// теряется: перед записью в клиент всё, что из слотов уходит, уже лежит в запасе
+/// на диске, а из запаса убираем только то, что игрок удалил или клиент принял.
+/// Расстановка с другого аккаунта — SlotBoard.Accounts.cs.
 /// </summary>
-public sealed class SlotBoard
+public sealed partial class SlotBoard
 {
-    private readonly SlotsClient? _client;
+    private readonly Func<SlotsClient?> _client;
     private ClientSlots? _seen;
-    private readonly HashSet<string> _fromClient = [];   // номера страниц, пришедших из слотов
 
-    public SlotBoard(SlotsClient? client)
+    // Страницы, пришедшие из слотов: номер на доске → какой она была в клиенте.
+    private readonly Dictionary<string, ClientPage> _fromClient = [];
+
+    private HashSet<string> _known = [];   // страницы запаса, которые доска уже видела на диске
+    private int _version;
+
+    public SlotBoard(SlotsClient? client) : this(() => client) { }
+
+    /// Клиент — каждый раз свежий: он перезапускается, пока окно открыто.
+    public SlotBoard(Func<SlotsClient?> client)
     {
         _client = client;
-        Reserve = [.. Loadouts.Reserve];
+        Reserve = [];
+        FromDisk();
     }
 
     /// Слоты по порядку; null — слот пуст. Пусто — клиент не ответил.
@@ -42,10 +53,23 @@ public sealed class SlotBoard
 
     public async Task ReadAsync()
     {
-        var got = _client is null ? null : await _client.Read();
-        Take(got);
+        Take(_client() is { } client ? await client.Read() : null);
+        FromDisk();
+    }
+
+    /// Начать с того, что на диске.
+    private void FromDisk()
+    {
         Reserve = [.. Loadouts.Reserve];
         Dirty = false;
+        Written();
+    }
+
+    /// Диск и доска сейчас об одном и том же.
+    private void Written()
+    {
+        _version = Loadouts.Version;
+        _known = [.. Loadouts.Reserve.Select(p => p.Id)];
     }
 
     private void Take(ClientSlots? got)
@@ -59,7 +83,7 @@ public sealed class SlotBoard
         {
             var p = got.Pages[i];
             Slots[i] = Loadouts.SavedRunes.From(Plain(p.Name), p.Page);
-            _fromClient.Add(Slots[i]!.Id);
+            _fromClient[Slots[i]!.Id] = p;
             if (p.Current) Current = i;
         }
     }
@@ -72,11 +96,32 @@ public sealed class SlotBoard
         return s.Length > 0 ? s : name;
     }
 
+    /// <summary>
+    /// Запас поменяли мимо доски — «Применить руны» увело туда страницу, приехала
+    /// синхронизация, сохранил «Быстрый выбор». Берём новое, перестановка остаётся.
+    /// </summary>
+    public bool Refresh()
+    {
+        if (_version == Loadouts.Version) return false;
+        var disk = new Dictionary<string, Loadouts.SavedRunes>();
+        foreach (var p in Loadouts.Reserve) disk.TryAdd(p.Id, p);
+        Loadouts.SavedRunes Fresh(Loadouts.SavedRunes p) => disk.TryGetValue(p.Id, out var d) && d.At > p.At ? d : p;
+
+        for (var i = 0; i < Slots.Length; i++) if (Slots[i] is { } p) Slots[i] = Fresh(p);
+        var here = Slots.OfType<Loadouts.SavedRunes>().Concat(Reserve).Select(p => p.Id).ToHashSet();
+        // Была на диске и пропала — её удалили. Из слота или ещё не записана — остаётся.
+        Reserve = [.. Reserve.Where(p => disk.ContainsKey(p.Id) || _fromClient.ContainsKey(p.Id) || !_known.Contains(p.Id)).Select(Fresh),
+                   .. disk.Values.Where(p => !here.Contains(p.Id))];
+        Written();
+        return true;
+    }
+
     // ── Перестановки ────────────────────────────────────────────────────────
 
     /// Из запаса в слот; прежняя страница слота занимает её место в запасе.
     public void Place(string id, int slot)
     {
+        Refresh();
         var i = Reserve.FindIndex(p => p.Id == id);
         if (i < 0 || slot < 0 || slot >= Slots.Length) return;
         var page = Reserve[i];
@@ -97,6 +142,7 @@ public sealed class SlotBoard
     /// Из слота в запас. false — запас полон или слот пуст.
     public bool ToReserve(int slot)
     {
+        Refresh();
         if (ReserveFull || slot < 0 || slot >= Slots.Length || Slots[slot] is not { } page) return false;
         Reserve.Insert(0, page);
         Slots[slot] = null;
@@ -108,6 +154,7 @@ public sealed class SlotBoard
     /// Новая страница в слот (из «Быстрого выбора»). false — прежней некуда уйти.
     public bool Put(int slot, Loadouts.SavedRunes page)
     {
+        Refresh();
         if (slot < 0 || slot >= Slots.Length) return false;
         if (Slots[slot] is { } old && !InReserve(old))
         {
@@ -123,6 +170,7 @@ public sealed class SlotBoard
     /// Правленая страница встаёт на своё место; незнакомая — новая, в запас.
     public bool Update(Loadouts.SavedRunes page)
     {
+        Refresh();
         page.At = Loadouts.Now();
         var s = Array.FindIndex(Slots, p => p?.Id == page.Id);
         if (s >= 0) { Slots[s] = page; Dirty = true; return true; }
@@ -135,115 +183,19 @@ public sealed class SlotBoard
 
     public void Delete(string id)
     {
-        if (Reserve.RemoveAll(p => p.Id == id) > 0) SaveReserve();
+        Refresh();
+        if (Reserve.RemoveAll(p => p.Id == id) > 0) SaveReserve(id);
     }
 
     private bool InReserve(Loadouts.SavedRunes page) =>
         Reserve.Any(r => Loadouts.Same(r.ToPage(), page.ToPage()));
 
-    /// Запас на диск. Пока перестановка не сохранена, в клиенте всё по-старому,
-    /// поэтому страница из запаса остаётся в нём, даже если на доске она в слоте.
-    private bool SaveReserve() => Loadouts.KeepAll(
-        [.. Reserve.Where(p => !_fromClient.Contains(p.Id)),
-         .. Slots.OfType<Loadouts.SavedRunes>().Where(p => !_fromClient.Contains(p.Id) && WasReserve(p.Id))]);
-
-    private static bool WasReserve(string id) => Loadouts.Reserve.Any(p => p.Id == id);
-
-    // ── Клиент ──────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// «Сохранить расположение». true — клиент принял всё. Не принял — доска
-    /// перечитана: на ней то, что в клиенте на самом деле, а не поместившееся
-    /// лежит в запасе.
-    /// </summary>
-    /// <param name="bySync">Расстановка пришла с другого аккаунта, игрок сам
-    /// ничего не сохранял: новой для остальных аккаунтов она не считается.</param>
-    public async Task<bool> SaveAsync(string? puuid, bool bySync = false)
+    /// Запас на диск. Пока перестановка не сохранена, в клиенте всё по-старому:
+    /// ушедшее из слота ещё там, а стоящее в слоте на доске — ещё в запасе.
+    private bool SaveReserve(params string[] gone)
     {
-        if (_client is null || _seen is null) return false;
-        var before = _seen;
-        var want = Slots.ToArray();
-        // Сначала запас вместе со всем, что едет в клиент: оборвётся связь —
-        // ни одной страницы не потеряно.
-        Loadouts.KeepAll([.. Reserve, .. want.OfType<Loadouts.SavedRunes>().Where(p => !_fromClient.Contains(p.Id))]);
-        var ok = await _client.Write(before,
-            [.. want.Select(p => p is null ? ((string, RunePage)?)null : (p.Name, p.ToPage()))]);
-        var now = await _client.Read();
-        if (now is not null)
-        {
-            var there = now.Pages.Select(p => Loadouts.Print(p.Page)).ToHashSet();
-            // Клиент принял меньше, чем просили, — оставшееся возвращаем в запас.
-            var lost = want.OfType<Loadouts.SavedRunes>().Where(p => !there.Contains(Loadouts.Print(p.ToPage())));
-            // Не принял ничего — в запасе не нужны копии того, что осталось в слотах.
-            var reserve = ok ? Reserve : [.. Reserve.Where(p => !_fromClient.Contains(p.Id)
-                                                                || !there.Contains(Loadouts.Print(p.ToPage())))];
-            Loadouts.KeepAll([.. reserve, .. ok ? [] : lost.Where(p => reserve.All(r => r.Id != p.Id))]);
-            Take(now);
-        }
-        else ok = false;
-        Reserve = [.. Loadouts.Reserve];
-        Dirty = false;
-        if (!ok) return false;
-        if (bySync) Loadouts.MarkSeen(puuid, Slots.Select(p => p?.ToPage()));
-        else Loadouts.SaveArrangement(puuid, Slots);
-        return true;
-    }
-
-    /// «Включить» слот. Перестановка не сохранена — сначала сохраняем её: включить
-    /// можно только то, что уже в клиенте.
-    public async Task<bool> EnableAsync(int slot, string? puuid)
-    {
-        if (_client is null || slot < 0 || slot >= Slots.Length || Slots[slot] is not { } page) return false;
-        if (Dirty)
-        {
-            if (!await SaveAsync(puuid)) return false;
-            slot = Array.FindIndex(Slots, p => p is not null && Loadouts.Same(p.ToPage(), page.ToPage()));
-        }
-        // Порядок слотов — порядок страниц в клиенте.
-        if (slot < 0 || _seen is null || slot >= _seen.Pages.Count) return false;
-        if (!await _client.Enable(_seen.Pages[slot].Id)) return false;
-        Current = slot;
-        return true;
-    }
-
-    // ── Расстановка с другого аккаунта ──────────────────────────────────────
-
-    public Loadouts.SlotSync SyncFor(string? puuid) =>
-        Online ? Loadouts.SyncFor(puuid, [.. Slots.Select(p => p?.ToPage())]) : Loadouts.SlotSync.Nothing;
-
-    /// <summary>
-    /// Взять сохранённую расстановку: её страницы — в слоты. Replace — вместо
-    /// здешних, иначе — на свободные места, а лишнее в запас. false — запас полон.
-    /// </summary>
-    public bool TakeArrangement(bool replace)
-    {
-        var mine = Slots.OfType<Loadouts.SavedRunes>().ToList();
-        var theirs = Loadouts.Arrangement.Select(p => Loadouts.SavedRunes.From(p.Name, p.ToPage())).ToList();
-        bool In(List<Loadouts.SavedRunes> l, Loadouts.SavedRunes p) => l.Any(x => Loadouts.Same(x.ToPage(), p.ToPage()));
-
-        var order = replace ? theirs : [.. mine, .. theirs.Where(p => !In(mine, p))];
-        var extra = order.Skip(Slots.Length).Where(p => !InReserve(p)).ToList();
-        if (Reserve.Count + extra.Count > Loadouts.MaxReserve) return false;
-        if (replace) Loadouts.Backup(mine);
-        Reserve.AddRange(extra);
-        for (var i = 0; i < Slots.Length; i++) Slots[i] = i < order.Count ? order[i] : null;
-        Dirty = true;
-        return true;
-    }
-
-    /// Слоты стоят как после прошлой расстановки — обновить молча: новые страницы
-    /// первыми, здешние — на оставшиеся места, не влезшие — в запас.
-    public bool FollowArrangement()
-    {
-        var theirs = Loadouts.Arrangement.Select(p => Loadouts.SavedRunes.From(p.Name, p.ToPage())).ToList();
-        var mine = Slots.OfType<Loadouts.SavedRunes>()
-                        .Where(p => theirs.All(t => !Loadouts.Same(t.ToPage(), p.ToPage()))).ToList();
-        var order = theirs.Concat(mine).ToList();
-        var extra = order.Skip(Slots.Length).Where(p => !InReserve(p)).ToList();
-        if (Reserve.Count + extra.Count > Loadouts.MaxReserve) return false;
-        Reserve.AddRange(extra);
-        for (var i = 0; i < Slots.Length; i++) Slots[i] = i < order.Count ? order[i] : null;
-        Dirty = true;
-        return true;
+        var ok = Loadouts.Keep([.. Reserve.Where(p => !_fromClient.ContainsKey(p.Id))], gone);
+        Written();
+        return ok;
     }
 }

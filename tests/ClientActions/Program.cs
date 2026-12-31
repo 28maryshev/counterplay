@@ -170,7 +170,7 @@ internal static class Program
 
         const string sel = "/lol-champ-select/v1/session/my-selection";
         fake.Fixed[sel] = (204, "");
-        var ok = await RunesImporter.ApplySpellsAsync(http, [4, 14], CancellationToken.None);
+        var ok = await RunesImporter.ApplySpellsAsync(http, [4, 14], CancellationToken.None) == Sent.Ok;
         var e = Of(ClientActionStats.Take(), ClientActionStats.Spells);
         Check(ok && e is { Ok: 1, Fail: 0 }, $"спеллы встали — удача ({Show(e)})");
         fake.Fixed[sel] = (500, "{}");
@@ -187,7 +187,7 @@ internal static class Program
 
         fake.Fixed["/lol-summoner/v1/current-summoner"] = (200, """{"summonerId":7}""");
         fake.Fixed["/lol-item-sets/v1/item-sets/7/sets"] = (200, """{"itemSets":[]}""");
-        ok = await RunesImporter.ExportItemSetAsync(http, [], [], [], "BOTTOM", 22, "Эш", CancellationToken.None) == ItemsResult.Applied;
+        ok = await RunesImporter.ExportItemSetAsync(http, [], [], [], "BOTTOM", 22, "Эш", CancellationToken.None) == Sent.Ok;
         e = Of(ClientActionStats.Take(), ClientActionStats.Items);
         Check(ok && e is { Ok: 1, Fail: 0 }, $"набор положен — удача ({Show(e)})");
         Check(fake.Requests.Contains("PUT /lol-item-sets/v1/item-sets/7/sets"), "набор ушёл PUT-ом");

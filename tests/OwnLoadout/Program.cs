@@ -50,9 +50,12 @@ internal static partial class Program
             Store(root);
             Slots().GetAwaiter().GetResult();
             Accounts().GetAwaiter().GetResult();
+            Safety().GetAwaiter().GetResult();
             Computers();
             Items().GetAwaiter().GetResult();
             Advice();
+            // Без окон — секунды вместо минуты, пока правишь хранение.
+            if (Environment.GetEnvironmentVariable("OWN_PART") == "data") return _fails == 0 ? 0 : 1;
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/Counterplay;component/src/Ui/Theme.xaml", UriKind.Relative) });

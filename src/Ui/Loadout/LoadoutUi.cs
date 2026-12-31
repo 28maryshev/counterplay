@@ -168,6 +168,13 @@ internal static class LoadoutUi
         return i;
     }
 
+    /// «A», «B» и «C» — названия страниц в сообщениях.
+    public static string Names(IEnumerable<string> names)
+    {
+        var all = names.Select(n => Loc.T("own.quoted", n)).ToList();
+        return all.Count < 2 ? string.Concat(all) : Loc.T("own.and", string.Join(Loc.ListSep, all.SkipLast(1)), all[^1]);
+    }
+
     public static StackPanel Row(params UIElement[] items)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };

@@ -21,13 +21,13 @@ internal static class MockSlots
                 for (var i = 0; i < want.Count && i < owned; i++)
                     if (want[i] is { } w)
                         pages.Add(new ClientPage(i + 1, w.Name, w.Page, now is not null && Loadouts.Same(now, w.Page)));
-                return true;
+                return Sent.Ok;
             },
             async id =>
             {
                 await Task.Delay(100);
                 for (var i = 0; i < pages.Count; i++) pages[i] = pages[i] with { Current = pages[i].Id == id };
-                return true;
+                return Sent.Ok;
             });
     }
 }

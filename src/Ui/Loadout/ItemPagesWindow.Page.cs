@@ -18,7 +18,7 @@ internal sealed partial class ItemPagesWindow
     private readonly TextBlock _failText = LoadoutUi.Text("", 12, LoadoutUi.Bad);
     private Border _go = new();
     private string? _exported;   // отпечаток страницы, которую принял клиент
-    private string? _failed;     // ключ строки: почему экспорт не вышел
+    private string? _failed;     // почему экспорт не вышел
 
     private readonly Canvas _ghostLayer = new() { IsHitTestVisible = false };
     private readonly List<(Border Box, WrapPanel Items)> _boxes = [];
@@ -186,7 +186,7 @@ internal sealed partial class ItemPagesWindow
                                () => _ = ExportAsync(), 44, 14);
         LoadoutUi.Enable(_go, _page.Sections.Any(s => s.Items.Count > 0));
         _goHost.Content = _go;
-        _failText.Text = _failed is null ? "" : Loc.T(_failed);
+        _failText.Text = _failed ?? "";
         _failText.TextWrapping = TextWrapping.Wrap;
         _failText.Visibility = _failed is null ? Visibility.Collapsed : Visibility.Visible;
         _failed = null;

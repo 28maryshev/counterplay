@@ -58,7 +58,7 @@ public static partial class Loadouts
     {
         Directory.CreateDirectory(Dir);
         File.WriteAllText(IncomingPath, body);
-        Version++;
+        Touch();
     }
 
     /// Спорная копия больше не нужна: её приняли или разобрались на другом компьютере.

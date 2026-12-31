@@ -41,7 +41,7 @@ internal sealed partial class OwnRunesWindow : Window
 
     internal SlotBoard Board => _board;
 
-    public OwnRunesWindow(SlotsClient? client, IReadOnlyList<RunePage> popular)
+    public OwnRunesWindow(Func<SlotsClient?> client, IReadOnlyList<RunePage> popular)
     {
         _board = new SlotBoard(client);
         _popular = popular;
@@ -67,6 +67,8 @@ internal sealed partial class OwnRunesWindow : Window
             if (_editing) Back(); else if (_pick is not null) { _pick = null; Render(); } else Close();
         };
         WireDrag();
+        Loadouts.Changed += OnStoreChanged;
+        Closed += (_, _) => Loadouts.Changed -= OnStoreChanged;
         Loaded += async (_, _) => await StartAsync();
         Closing += (_, _) =>
         {
@@ -157,13 +159,20 @@ internal sealed partial class OwnRunesWindow : Window
         else if (LoadoutAsk.AddOrReplace(this) is { } replace) taken = _board.TakeArrangement(replace);
         else
         {
-            Loadouts.MarkSeen(_puuid, _board.Slots.Select(p => p?.ToPage()));   // отказался — больше не спрашиваем
+            _board.Seen(_puuid);   // отказался — больше не спрашиваем
             return;
         }
-        if (!taken) { Say(Loc.T("own.full"), LoadoutUi.Bad); return; }
-        var ok = await _board.SaveAsync(_puuid, bySync: true);
-        Say(Loc.T(ok ? "own.synced" : "runes.failed"), ok ? LoadoutUi.Green : LoadoutUi.Bad);
+        if (!taken) { Say(NoRoom(), LoadoutUi.Bad); return; }
+        var sent = await _board.SaveAsync(_puuid, bySync: true);
+        Say(sent == Sent.Ok ? Loc.T("own.synced") : sent.Say("own.saveFailed"), sent == Sent.Ok ? LoadoutUi.Green : LoadoutUi.Bad);
         Render();
+    }
+
+    /// Заменить нельзя, не потеряв страниц: каким не хватило места в запасе.
+    private string NoRoom()
+    {
+        var (names, need) = _board.NoRoom(replace: true);
+        return need > 0 ? Loc.T("own.noRoom", LoadoutUi.Names(names), need) : Loc.T("own.full");
     }
 
     /// «Применить руны» не нашло места: лишнюю страницу удаляют здесь.
@@ -171,6 +180,12 @@ internal sealed partial class OwnRunesWindow : Window
     {
         Say(Loc.T("own.fullApply"), LoadoutUi.Bad);
     }
+
+    /// Страницу добавили или убрали мимо окна: показать то, что есть.
+    private void OnStoreChanged() => Dispatcher.InvokeAsync(() =>
+    {
+        if (_board.Refresh() && !_editing && _from is null) Render();
+    });
 
     private void Say(string text, Brush? brush = null)
     {
@@ -344,9 +359,9 @@ internal sealed partial class OwnRunesWindow : Window
         if (_busy || !_board.Dirty) return;
         _busy = true;
         Say(Loc.T("runes.applying"));
-        var ok = await _board.SaveAsync(_puuid);
+        var sent = await _board.SaveAsync(_puuid);
         _busy = false;
-        Say(ok ? "" : Loc.T("own.saveFailed"), LoadoutUi.Bad);
+        Say(sent == Sent.Ok ? "" : sent.Say("own.saveFailed"), LoadoutUi.Bad);
         Render();
     }
 
@@ -354,10 +369,10 @@ internal sealed partial class OwnRunesWindow : Window
     {
         if (_busy || _board.Slots[slot] is not { } page) return;
         _busy = true;
-        var ok = await _board.EnableAsync(slot, _puuid);
+        var sent = await _board.EnableAsync(slot, _puuid);
         _busy = false;
-        Say(ok ? "" : Loc.T("runes.failed"), LoadoutUi.Bad);
+        Say(sent == Sent.Ok ? "" : sent.Say(), LoadoutUi.Bad);
         Render();
-        if (ok) Enabled?.Invoke(page.Name, page.ToPage());
+        if (sent == Sent.Ok) Enabled?.Invoke(page.Name, page.ToPage());
     }
 }

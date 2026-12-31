@@ -17,7 +17,7 @@ internal sealed class QuickRunesWindow : Window
     private readonly RunePicker _picker;
     private readonly SlotBoard _board;
     private readonly string _name;
-    private readonly Func<RunePage, Task<RunesResult>> _export;
+    private readonly Func<RunePage, Task<Sent>> _export;
     private readonly Border _go, _toSlot;
     private readonly WrapPanel _slots = new() { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _say = LoadoutUi.Text("", 13, LoadoutUi.Bad);
@@ -25,7 +25,7 @@ internal sealed class QuickRunesWindow : Window
 
     internal RunePicker Picker => _picker;
 
-    public QuickRunesWindow(string champion, SlotsClient? client, Func<RunePage, Task<RunesResult>> export)
+    public QuickRunesWindow(string champion, Func<SlotsClient?> client, Func<RunePage, Task<Sent>> export)
     {
         _export = export;
         _name = champion;
@@ -92,9 +92,9 @@ internal sealed class QuickRunesWindow : Window
         LoadoutUi.Enable(_go, false);
         var result = await _export(_picker.Draft.ToPage());
         _busy = false;
-        if (result == RunesResult.Applied) { Close(); return; }
+        if (result == Sent.Ok) { Close(); return; }
         LoadoutUi.Enable(_go, true);
-        Say(Loc.T(result == RunesResult.ReserveFull ? "own.fullApply" : "runes.failed"));
+        Say(result.Say("own.refusedRunes"));
     }
 
     private async Task ToggleSlotsAsync()
@@ -127,10 +127,10 @@ internal sealed class QuickRunesWindow : Window
         var page = _picker.Draft.ToPage();
         if (!_board.Put(slot, Loadouts.SavedRunes.From(PageName(page), page))) { Say(Loc.T("own.full")); return; }
         _busy = true;
-        var ok = await _board.SaveAsync(PoolStore.AccountPuuid);
+        var sent = await _board.SaveAsync(PoolStore.AccountPuuid);
         _busy = false;
         _slots.Visibility = Visibility.Collapsed;
-        Say(ok ? Loc.T("own.savedToSlot", slot + 1) : Loc.T("runes.failed"), ok);
+        Say(sent == Sent.Ok ? Loc.T("own.savedToSlot", slot + 1) : sent.Say(), sent == Sent.Ok);
     }
 
     private void ToReserve()

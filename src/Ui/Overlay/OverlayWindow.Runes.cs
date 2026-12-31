@@ -38,13 +38,13 @@ public partial class OverlayWindow
     private string _runeChampName = "";
 
     /// Функция импорта в клиент. Ставится из Program (в тестовом режиме — null).
-    public Func<RunePage, int, string, Task<RunesResult>>? ApplyRunesHandler { get; set; }
+    public Func<RunePage, int, string, Task<Sent>>? ApplyRunesHandler { get; set; }
 
     /// (core, полный билд, ситуативные, role, championId, имя) → успех.
-    public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<ItemsResult>>? ExportBuildHandler { get; set; }
+    public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<Sent>>? ExportBuildHandler { get; set; }
 
     /// Выставить саммонер-спеллы: пара id по клавишам, D и F.
-    public Func<IReadOnlyList<int>, Task<bool>>? ApplySpellsHandler { get; set; }
+    public Func<IReadOnlyList<int>, Task<Sent>>? ApplySpellsHandler { get; set; }
 
     /// Руна в подсказке/на кнопке: иконка, название и короткое описание.
     public sealed record RuneVm(BitmapImage? Icon, string Name, string Desc)
@@ -300,13 +300,13 @@ public partial class OverlayWindow
         RunesStatus.Visibility = Visibility.Visible;
 
         var result = await ApplyRunesHandler(page, _runeChampId, _runeChampName);
-        var ok = result == RunesResult.Applied;
+        var ok = result == Sent.Ok;
 
         if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
 
         // Заклинания — своей кнопкой, в строке выше (OverlayWindow.Spells.cs).
-        ShowRunesStatus(ok ? "runes.applied" : result == RunesResult.ReserveFull ? "own.fullApply" : "runes.failed", ok);
-        if (result == RunesResult.ReserveFull) OpenOwnRunes().AskForRoom();
+        ShowSent(result, "runes.applied", "own.refusedRunes");
+        if (result == Sent.ReserveFull) OpenOwnRunes().AskForRoom();
         if (ok) RunesApplied(page, own?.Label ?? (ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0])), from);
     }
 

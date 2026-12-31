@@ -169,11 +169,11 @@ public partial class OverlayWindow
         _spellsBusy = true;
         try
         {
-            var ok = await ApplySpellsHandler([k.D, k.F]);
+            var got = await ApplySpellsHandler([k.D, k.F]);
             if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
             // Прошлых игр не видно — сторону Флеша отправка узнала у клиента.
-            if (ok && SpellsAt(index) is { } sent) _spellsDone = (index, sent.D, sent.F);
-            ShowRunesStatus(ok ? null : "runes.failed", ok);
+            if (got == Sent.Ok && SpellsAt(index) is { } sent) _spellsDone = (index, sent.D, sent.F);
+            ShowSent(got, null, "own.refusedSpells");
             RenderSpells();
         }
         finally { _spellsBusy = false; }

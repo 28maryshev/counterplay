@@ -140,11 +140,11 @@ static partial class TestMode
         overlay.ApplyRunesHandler  = async (_, _, _) =>
         {
             await Task.Delay(400, ct);
-            return Loadouts.Reserve.Count >= Loadouts.MaxReserve ? RunesResult.ReserveFull : RunesResult.Applied;
+            return Loadouts.Reserve.Count >= Loadouts.MaxReserve ? Sent.ReserveFull : Sent.Ok;
         };
-        overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return true; };
-        overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return ItemsResult.Applied; };
-        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return ItemsResult.Applied; };
+        overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return Sent.Ok; };
+        overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return Sent.Ok; };
+        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return Sent.Ok; };
         overlay.Slots = MockSlots.Client();
         // Наведение из оверлея ставит чемпиона в мой слот, как это делает клиент:
         // он отвечает на ховер полем championPickIntent, и сайдбар показывает

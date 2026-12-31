@@ -20,7 +20,7 @@ internal sealed partial class ItemPagesWindow : Window
     public event Action? PageChanged;
 
     private readonly int _champ;
-    private readonly Func<Loadouts.ItemPage, Task<ItemsResult>> _export;
+    private readonly Func<Loadouts.ItemPage, Task<Sent>> _export;
     private readonly int _version = Loadouts.Version;
     private readonly WrapPanel _tabs = new() { Margin = new Thickness(0, 0, 0, 10) };
     private readonly Stack<string> _undo = new();
@@ -35,7 +35,7 @@ internal sealed partial class ItemPagesWindow : Window
     /// <param name="starter">Чем заполнить самую первую страницу чемпиона.</param>
     /// <param name="exported">Отпечаток страницы, которая уже в клиенте.</param>
     public ItemPagesWindow(int champ, string champion, Loadouts.ItemPage starter,
-                           Func<Loadouts.ItemPage, Task<ItemsResult>> export, string? exported = null)
+                           Func<Loadouts.ItemPage, Task<Sent>> export, string? exported = null)
     {
         _exported = exported;
         _champ = champ;
@@ -262,8 +262,8 @@ internal sealed partial class ItemPagesWindow : Window
         var sent = _page.Print();
         var result = await _export(Copy(_page));
         _busy = false;
-        if (result == ItemsResult.Applied) _exported = sent;
-        else _failed = OverlayWindow.ItemsText(result);
+        if (result == Sent.Ok) _exported = sent;
+        else _failed = result.Say();
         RenderFoot();
     }
 }

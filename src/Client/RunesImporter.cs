@@ -4,10 +4,6 @@ using System.Text.Json;
 
 namespace Counterplay;
 
-/// Чем кончилось «Применить руны». ReserveFull — странице игрока, уступающей
-/// слот, некуда уйти: в клиенте всё осталось как было.
-public enum RunesResult { Failed, Applied, ReserveFull }
-
 /// <summary>
 /// Импорт рун и набора предметов прямо в клиент LoL (через LCU).
 ///
@@ -24,7 +20,11 @@ public static class RunesImporter
     /// Применить страницу рун. Страница игрока ради неё не пропадает никогда: уходит в
     /// запас, а запас полон — не применяем и просим освободить место (владелец, 31.12).
     /// </summary>
-    public static async Task<RunesResult> ApplyRunesAsync(
+    public static Task<Sent> ApplyRunesAsync(
+        LcuHttpClient http, RunePage page, int championId, string championName, CancellationToken ct) =>
+        RuneSlots.InTurnAsync(() => ApplyNowAsync(http, page, championId, championName, ct), ct);
+
+    private static async Task<Sent> ApplyNowAsync(
         LcuHttpClient http, RunePage page, int championId, string championName, CancellationToken ct)
     {
         try
@@ -42,21 +42,21 @@ public static class RunesImporter
 
             // Слот игрока уступает место, только когда иначе никак. Страница при
             // этом уходит в запас программы; не легла туда — слот не трогаем.
-            async Task<RunesResult> FreeOneAsync()
+            async Task<Sent> FreeOneAsync()
             {
                 var victim = players.FirstOrDefault(p => p.Current) ?? players[0];
                 if (!Loadouts.HasRunes(victim.Page) && !victim.Page.Perks.Contains(0))
                 {
-                    if (Loadouts.Reserve.Count >= Loadouts.MaxReserve) return RunesResult.ReserveFull;
-                    if (!Loadouts.AddRunes(victim.Name, victim.Page)) return RunesResult.Failed;
+                    if (Loadouts.Reserve.Count >= Loadouts.MaxReserve) return Sent.ReserveFull;
+                    if (!Loadouts.AddRunes(victim.Name, victim.Page)) return Sent.Refused;
                 }
                 await http.DeleteAsync($"/lol-perks/v1/pages/{victim.Id}", ct);
                 players.Remove(victim);
-                return RunesResult.Applied;
+                return Sent.Ok;
             }
             // Место — раньше удаления своей страницы: отказ не меняет в клиенте ничего.
             if (players.Count >= owned && players.Count > 0
-                && await FreeOneAsync() is not RunesResult.Applied and var refused) return refused;
+                && await FreeOneAsync() is not Sent.Ok and var refused) return refused;
             foreach (var p in mine) await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
 
             // Имя чемпиона и название руны спрашиваем у клиента: страницу видно
@@ -74,7 +74,7 @@ public static class RunesImporter
             // и пробуем ещё раз.
             if (s is >= 400 and < 500 && players.Count > 0)
             {
-                if (await FreeOneAsync() is not RunesResult.Applied and var no)
+                if (await FreeOneAsync() is not Sent.Ok and var no)
                 {
                     // Свою прошлую страницу уже убрали — возвращаем: в клиенте всё как было.
                     if (mine.LastOrDefault() is { } old)
@@ -83,13 +83,12 @@ public static class RunesImporter
                 }
                 (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
             }
-            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Runes, s))
-                ? RunesResult.Applied : RunesResult.Failed;
+            return SentText.Of(ClientActionStats.Record(ClientActionStats.Runes, s));
         }
-        catch
+        catch (Exception ex)
         {
             ClientActionStats.Record(ClientActionStats.Runes, ClientActionStats.NoAnswer);
-            return RunesResult.Failed;
+            return SentText.Of(ex);
         }
     }
 
@@ -162,10 +161,10 @@ public static class RunesImporter
     /// привычной клавише: её помнит <see cref="FlashSide"/> по прошлым играм.
     /// Не помнит (история пуста) — как стоит в клиенте сейчас, нет и там — на D.
     /// </summary>
-    public static async Task<bool> ApplySpellsAsync(
+    public static async Task<Sent> ApplySpellsAsync(
         LcuHttpClient http, IReadOnlyList<int> spells, CancellationToken ct)
     {
-        if (spells.Count < 2 || spells[0] <= 0 || spells[1] <= 0) return false;
+        if (spells.Count < 2 || spells[0] <= 0 || spells[1] <= 0) return Sent.Refused;
         try
         {
             int a = spells[0], b = spells[1];
@@ -180,12 +179,12 @@ public static class RunesImporter
 
             var payload = JsonSerializer.Serialize(new { spell1Id = a, spell2Id = b });
             var (ps, _) = await http.PatchAsync("/lol-champ-select/v1/session/my-selection", payload, ct);
-            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Spells, ps));
+            return SentText.Of(ClientActionStats.Record(ClientActionStats.Spells, ps));
         }
-        catch
+        catch (Exception ex)
         {
             ClientActionStats.Record(ClientActionStats.Spells, ClientActionStats.NoAnswer);
-            return false;
+            return SentText.Of(ex);
         }
     }
 
@@ -304,7 +303,7 @@ public static class RunesImporter
         catch { return null; }
     }
 
-    public static async Task<ItemsResult> ExportItemSetAsync(
+    public static async Task<Sent> ExportItemSetAsync(
         LcuHttpClient http, IReadOnlyList<int> core, IReadOnlyList<int> full,
         IReadOnlyList<int> situational, string role, int championId, string championName,
         CancellationToken ct)
@@ -348,16 +347,16 @@ public static class RunesImporter
 
             return await PutSetAsync(http, championId, championName, "", blocks, ct);
         }
-        catch
+        catch (Exception ex)
         {
             ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
-            return ItemsResult.Failed;
+            return SentText.Of(ex);
         }
     }
 
     /// Экспортировать свою страницу предметов: разделы и количества — как игрок
     /// их расставил (окно «Настроить»).
-    public static async Task<ItemsResult> ExportItemPageAsync(
+    public static async Task<Sent> ExportItemPageAsync(
         LcuHttpClient http, Loadouts.ItemPage page, string championName, CancellationToken ct)
     {
         try
@@ -367,18 +366,18 @@ public static class RunesImporter
                 type = s.Name, showIfSummonerSpell = "", hideIfSummonerSpell = "",
                 items = s.Items.Select(i => new { id = i.Id.ToString(), count = Math.Max(1, i.Count) }).ToArray(),
             }).ToList();
-            return blocks.Count == 0 ? ItemsResult.Failed
+            return blocks.Count == 0 ? Sent.Refused
                 : await PutSetAsync(http, page.Champ, championName, page.Name, blocks, ct);
         }
-        catch when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
-            return ItemsResult.Failed;
+            return SentText.Of(ex);
         }
     }
 
     /// Положить набор в клиент вместо прежнего нашего; чужие наборы остаются.
-    private static async Task<ItemsResult> PutSetAsync(LcuHttpClient http, int championId, string championName,
+    private static async Task<Sent> PutSetAsync(LcuHttpClient http, int championId, string championName,
                                                        string pageName, List<object> blocks, CancellationToken ct)
     {
         var (ss, sbody) = await http.GetAsync("/lol-summoner/v1/current-summoner", ct);
@@ -386,7 +385,7 @@ public static class RunesImporter
         {
             // Без номера призывателя набор не положить — неудача на шаге «кто я».
             ClientActionStats.Record(ClientActionStats.Items, ss, "summoner");
-            return ItemsResult.Failed;
+            return Sent.NoAnswer;
         }
         using var sdoc = JsonDocument.Parse(sbody);
         var summonerId = sdoc.RootElement.GetProperty("summonerId").GetInt64();
@@ -398,7 +397,7 @@ public static class RunesImporter
         {
             Log.Write($"наборы предметов не прочитались ({gs}) — ничего не меняем");
             ClientActionStats.Record(ClientActionStats.Items, gs == 200 ? ClientActionStats.NoAnswer : gs, "sets");
-            return ItemsResult.SetsUnread;
+            return Sent.SetsUnread;
         }
         var existing = have.Where(s => !(s.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "")
             .Contains(PageMark, StringComparison.Ordinal));   // свои старые наборы заменяем
@@ -429,8 +428,7 @@ public static class RunesImporter
 
         var payload = JsonSerializer.Serialize(new { accountId = 0, itemSets = sets, timestamp = 0 });
         var (ps, _) = await http.PutAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", payload, ct);
-        return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Items, ps))
-            ? ItemsResult.Applied : ItemsResult.Failed;
+        return SentText.Of(ClientActionStats.Record(ClientActionStats.Items, ps));
     }
 
     /// Наборы из ответа клиента. null — ответ не тот: сколько их, мы не знаем.
@@ -446,14 +444,4 @@ public static class RunesImporter
         }
         catch (JsonException) { return null; }
     }
-}
-
-/// Чем кончился экспорт предметов.
-public enum ItemsResult
-{
-    Failed,
-    Applied,
-
-    /// Клиент не отдал список наборов — не писали ничего.
-    SetsUnread,
 }

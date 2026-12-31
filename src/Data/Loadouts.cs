@@ -104,6 +104,15 @@ public static partial class Loadouts
     /// Растёт с каждой записью: окну видно, менялось ли что-нибудь.
     public static int Version { get; private set; }
 
+    /// Сохранённое поменялось — открытым окнам перечитать. Приходит из любого потока.
+    public static event Action? Changed;
+
+    private static void Touch()
+    {
+        Version++;
+        Changed?.Invoke();
+    }
+
     internal static string NewId() => Guid.NewGuid().ToString("N")[..12];
     internal static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -114,7 +123,7 @@ public static partial class Loadouts
     }
 
     /// Прочитать с диска заново — файл переписала синхронизация.
-    public static void Reload() { _store = null; Version++; }
+    public static void Reload() { _store = null; Touch(); }
 
     private static Store Load()
     {
@@ -156,7 +165,13 @@ public static partial class Loadouts
 
     private static bool Save()
     {
-        Version++;
+        var ok = Write();
+        Touch();
+        return ok;
+    }
+
+    private static bool Write()
+    {
         try
         {
             Directory.CreateDirectory(Dir);
@@ -179,18 +194,28 @@ public static partial class Loadouts
 
     /// Запас целиком — как в окне «Свои руны». Больше <see cref="MaxReserve"/> не берём.
     public static bool SetReserve(IReadOnlyList<SavedRunes> pages) =>
-        pages.Count <= MaxReserve && KeepAll(pages);
+        pages.Count <= MaxReserve
+        && Keep(pages, [.. Load().Runes.Select(r => r.Id).Except(pages.Select(p => p.Id))]);
 
-    /// То же без предела — на время записи в клиент (<see cref="SlotBoard.SaveAsync"/>):
-    /// лишняя страница в запасе лучше потерянной.
-    internal static bool KeepAll(IReadOnlyList<SavedRunes> pages)
+    /// <summary>
+    /// Записать страницы запаса и убрать названные. Чего нет ни там, ни там — остаётся:
+    /// страница могла прийти мимо окна («Применить руны», синхронизация), и окно о ней
+    /// не знает. Предел не проверяем: лишняя страница в запасе лучше потерянной.
+    /// </summary>
+    internal static bool Keep(IReadOnlyList<SavedRunes> pages, IReadOnlyCollection<string>? gone = null)
     {
         var s = Load();
-        var keep = pages.Select(p => p.Id).ToHashSet();
-        foreach (var gone in s.Runes.Where(r => !keep.Contains(r.Id))) s.Deleted[gone.Id] = Now();
-        // Вернулась в запас — новее отметки об удалении, иначе её убрало бы слияние.
-        foreach (var p in pages) if (s.Deleted.Remove(p.Id)) p.At = Now();
-        s.Runes = [.. pages];
+        foreach (var id in gone ?? [])
+            if (s.Runes.RemoveAll(r => r.Id == id) > 0) s.Deleted[id] = Now();
+        var list = new List<SavedRunes>();
+        foreach (var p in pages.DistinctBy(p => p.Id).Where(p => gone?.Contains(p.Id) != true))
+        {
+            // Вернулась в запас — новее отметки об удалении, иначе её убрало бы слияние.
+            if (s.Deleted.Remove(p.Id)) p.At = Now();
+            list.Add(s.Runes.Find(r => r.Id == p.Id) is { } have && have.At > p.At ? have : p);
+        }
+        var known = list.Select(p => p.Id).ToHashSet();
+        s.Runes = [.. list, .. s.Runes.Where(r => !known.Contains(r.Id))];
         return Save();
     }
 

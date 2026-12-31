@@ -15,10 +15,23 @@ public sealed record ClientSlots(int Owned, IReadOnlyList<ClientPage> Pages);
 /// больше: «риоты могут забанить» (владелец, 31.12). Не ответил клиент, сколько
 /// их, — не пишем ничего. Новую страницу заводим, только пока своих меньше
 /// этого числа; занятый слот переписываем на месте.
+///
+/// Записи идут по одной (<see cref="InTurnAsync"/>): две сразу могли бы вдвоём
+/// занять последний свободный слот или стереть страницу друг друга.
 /// </summary>
 public static class RuneSlots
 {
     private const string Pages = "/lol-perks/v1/pages";
+
+    private static readonly SemaphoreSlim Turn = new(1, 1);
+
+    /// Любая запись страниц рун: слоты, «Включить», «Применить руны».
+    internal static async Task<T> InTurnAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    {
+        await Turn.WaitAsync(ct);
+        try { return await write(); }
+        finally { Turn.Release(); }
+    }
 
     /// Что стоит в слотах. null — клиент не ответил.
     public static async Task<ClientSlots?> ReadAsync(LcuHttpClient http, CancellationToken ct)
@@ -71,16 +84,26 @@ public static class RuneSlots
     /// Расставить страницы по слотам: место в списке — номер слота, null — слот
     /// пуст. <paramref name="seen"/> — слоты, которые игрок видел: клиент с тех
     /// пор изменился — ничего не трогаем. Включённая страница остаётся включённой,
-    /// даже если переехала. true — клиент принял всё.
+    /// даже если переехала.
     /// </summary>
-    public static async Task<bool> WriteAsync(LcuHttpClient http, ClientSlots seen,
+    public static Task<Sent> WriteAsync(LcuHttpClient http, ClientSlots seen,
+        IReadOnlyList<(string Name, RunePage Page)?> want, CancellationToken ct) =>
+        InTurnAsync(() => WriteNowAsync(http, seen, want, ct), ct);
+
+    /// Те же ли страницы. Одних номеров мало: страницу правят и в самом клиенте, а
+    /// номер у неё прежний — мы бы молча затёрли правку.
+    private static bool SamePages(ClientSlots a, ClientSlots b) => a.Pages.Count == b.Pages.Count
+        && a.Pages.Zip(b.Pages).All(x => x.First.Id == x.Second.Id && x.First.Name == x.Second.Name
+                                         && Loadouts.Same(x.First.Page, x.Second.Page));
+
+    private static async Task<Sent> WriteNowAsync(LcuHttpClient http, ClientSlots seen,
         IReadOnlyList<(string Name, RunePage Page)?> want, CancellationToken ct)
     {
         try
         {
-            if (await ReadAsync(http, ct) is not { } now) return false;
-            if (!now.Pages.Select(p => p.Id).SequenceEqual(seen.Pages.Select(p => p.Id))) return false;
-            if (want.Count(w => w is not null) > now.Owned) return false;
+            if (await ReadAsync(http, ct) is not { } now) return Sent.NoAnswer;
+            if (!SamePages(now, seen)) return Sent.Changed;
+            if (want.Count(w => w is not null) > now.Owned) return Sent.Changed;
 
             var current = now.Pages.FirstOrDefault(p => p.Current);
             var ids = new long[want.Count];
@@ -108,7 +131,7 @@ public static class RuneSlots
             for (var i = now.Pages.Count; i < want.Count; i++)
             {
                 if (want[i] is not { } w) continue;
-                if (count >= now.Owned) return false;
+                if (count >= now.Owned) return Sent.Refused;
                 var (s, body) = await http.PostAsync(Pages, Body(w.Name, w.Page, current: false), ct);
                 if (s is < 200 or >= 300) { ok = false; continue; }
                 count++;
@@ -118,29 +141,32 @@ public static class RuneSlots
             if (current is not null)
             {
                 var at = want.ToList().FindIndex(w => w is { } x && Loadouts.Same(x.Page, current.Page));
-                if (at >= 0 && ids[at] != 0) await EnableAsync(http, ids[at], ct);
+                if (at >= 0 && ids[at] != 0) await EnableNowAsync(http, ids[at], ct);
             }
-            return ok;
+            return ok ? Sent.Ok : Sent.Refused;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             Log.Write($"слоты рун не записались: {ex.Message}");
-            return false;
+            return SentText.Of(ex);
         }
     }
 
     /// «Включить»: с этой страницей игрок и войдёт в игру.
-    public static async Task<bool> EnableAsync(LcuHttpClient http, long id, CancellationToken ct)
+    public static Task<Sent> EnableAsync(LcuHttpClient http, long id, CancellationToken ct) =>
+        InTurnAsync(() => EnableNowAsync(http, id, ct), ct);
+
+    private static async Task<Sent> EnableNowAsync(LcuHttpClient http, long id, CancellationToken ct)
     {
         try
         {
             var (s, _) = await http.PutAsync("/lol-perks/v1/currentpage", id.ToString(), ct);
-            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Runes, s));
+            return SentText.Of(ClientActionStats.Record(ClientActionStats.Runes, s));
         }
-        catch when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             ClientActionStats.Record(ClientActionStats.Runes, ClientActionStats.NoAnswer);
-            return false;
+            return SentText.Of(ex);
         }
     }
 

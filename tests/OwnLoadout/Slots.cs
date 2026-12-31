@@ -119,13 +119,13 @@ internal static partial class Program
         Check("страница встала в слот, прежняя ушла в запас",
               board.Slots[1]?.Name == "Из запаса" && board.Reserve is [{ Name: "Вторая" }] && board.Dirty);
         Check("до «Сохранить» клиент не тронут", perks.Names == "Первая,Вторая", perks.Names);
-        Check("сохранилось", await board.SaveAsync(Me) && perks.Names == "Первая,Из запаса", perks.Names);
+        Check("сохранилось", await board.SaveAsync(Me) == Sent.Ok && perks.Names == "Первая,Из запаса", perks.Names);
         Check("вытесненная — в запасе на диске", Loadouts.Reserve is [{ Name: "Вторая" }], Loadouts.Reserve.Count);
         board.Swap(0, 1);
         await board.SaveAsync(Me);
         Check("поменяли слоты местами — включённая осталась включённой",
               perks.Names == "Из запаса,Первая" && (bool)perks.Mine.Last()["current"]!, perks.Names);
-        Check("«Включить» включает её же", await board.EnableAsync(0, Me) && (bool)perks.Mine.First()["current"]!);
+        Check("«Включить» включает её же", await board.EnableAsync(0, Me) == Sent.Ok && (bool)perks.Mine.First()["current"]!);
         board.Place(board.Reserve[0].Id, 2);
         await board.SaveAsync(Me);
         Check("свободный слот занят новой", perks.Names == "Из запаса,Первая,Вторая", perks.Names);
@@ -136,7 +136,7 @@ internal static partial class Program
         perks.Broken = true;
         var had = perks.Names;
         board.Place(board.Reserve[0].Id, 0);
-        Check("клиент отказал — сказали, что не вышло", !await board.SaveAsync(Me) && perks.Names == had, perks.Names);
+        Check("клиент отказал — сказали, что не вышло", await board.SaveAsync(Me) == Sent.Refused && perks.Names == had, perks.Names);
         Check("и ни одна страница не пропала", Loadouts.Reserve.Any(p => p.Name == "Из запаса"));
         perks.Broken = false;
 
@@ -161,24 +161,24 @@ internal static partial class Program
             var names = perks.Names;
             var got = await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None);
             if (ours)
-                Check(what, got == RunesResult.Applied && perks.Names.Contains("Игрока 0") && perks.Names.Contains("Игрока 1"), $"{got}: {perks.Names}");
+                Check(what, got == Sent.Ok && perks.Names.Contains("Игрока 0") && perks.Names.Contains("Игрока 1"), $"{got}: {perks.Names}");
             else
-                Check(what, got == RunesResult.ReserveFull && perks.Names == names && Loadouts.Reserve.Count == 20, $"{got}: {names} → {perks.Names}");
+                Check(what, got == Sent.ReserveFull && perks.Names == names && Loadouts.Reserve.Count == 20, $"{got}: {names} → {perks.Names}");
         }
         await Full("запас полон — не применяем, все страницы игрока в слотах", ours: false);
         Loadouts.SetReserve([.. Loadouts.Reserve.Skip(1)]);
         Check("удалили одну — применяется, вытесненная в запасе",
-              await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None) == RunesResult.Applied
+              await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None) == Sent.Ok
               && Loadouts.Reserve.Count == 20 && Loadouts.Reserve.Any(p => p.Name.StartsWith("Игрока")), perks.Names);
         await Full("слот занят нашей прошлой — полный запас не мешает", ours: true);
         var stood = perks.Names;
         perks.RefuseOnce = true;
         var late = await RunesImporter.ApplyRunesAsync(http, With(8010), Shen, "Шен", CancellationToken.None);
         Check("клиент отказал, когда наша прошлая уже убрана, — она возвращается, страницы игрока целы",
-              late == RunesResult.ReserveFull && perks.Names == stood, $"{late}: {stood} → {perks.Names}");
+              late == Sent.ReserveFull && perks.Names == stood, $"{late}: {stood} → {perks.Names}");
 
         // Аккаунт с двумя слотами получает расстановку из трёх.
-        var none = new SlotBoard(null);
+        var none = new SlotBoard((SlotsClient?)null);
         await none.ReadAsync();
         Check("клиента нет — слотов нет, запас виден", !none.Online && none.Slots.Length == 0 && none.Reserve.Count > 0);
     }
@@ -271,7 +271,7 @@ internal static partial class Program
         var page = Items(Shen, "Против магов", 3065);
         page.Sections[0].Items.Add(new() { Id = 2003, Count = 2 });
         page.Sections.Add(new() { Name = "Пусто" });
-        var ok = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None) == ItemsResult.Applied;
+        var ok = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None) == Sent.Ok;
         var body = fake.Bodies.GetValueOrDefault($"PUT {sets}") ?? "{}";
         using var d = JsonDocument.Parse(body);
         var all = d.RootElement.TryGetProperty("itemSets", out var s) ? s.EnumerateArray().ToList() : [];
@@ -289,10 +289,10 @@ internal static partial class Program
             fake.Fixed[sets] = (code, answer);
             fake.Bodies.Remove($"PUT {sets}", out _);
             var sent = await RunesImporter.ExportItemPageAsync(http, page, "Шен", CancellationToken.None);
-            Check($"{what} — наборы игрока не трогаем", sent == ItemsResult.SetsUnread && !fake.Bodies.ContainsKey($"PUT {sets}"));
+            Check($"{what} — наборы игрока не трогаем", sent == Sent.SetsUnread && !fake.Bodies.ContainsKey($"PUT {sets}"));
         }
         Check("пустую страницу не отправляем",
-              await RunesImporter.ExportItemPageAsync(http, ItemPagesWindow.Blank(Shen, "Пусто"), "Шен", CancellationToken.None) == ItemsResult.Failed);
+              await RunesImporter.ExportItemPageAsync(http, ItemPagesWindow.Blank(Shen, "Пусто"), "Шен", CancellationToken.None) == Sent.Refused);
     }
 
     private static void Advice()
