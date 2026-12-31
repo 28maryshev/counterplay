@@ -162,7 +162,30 @@ internal static partial class Program
         Press((UIElement)w.FindName("QuickRunesBtn"));
         Wait(1.5);
         var q = w.OpenQuickRunes()!;
-        Check("открылся на готовой странице", q.IsVisible && q.Picker.Draft.Complete);
+        Check("открылся пустым: ни дерева, ни рун, ни статов", q.IsVisible && q.Picker.Draft is
+              { Primary: 0, Sub: 0, Secondary.Count: 0, Complete: false } e && e.Perks.Concat(e.Shards).All(x => x == 0));
+        Snap(q, shots, "2-quick-empty.png");
+        Border Round(string name) => All<Border>(q).First(b => b.Tag as string == name);
+        var trees = RuneIcons.Trees.Select(t => t.Style).ToHashSet();
+        var treeNames = trees.Select(RuneIcons.StyleName).ToHashSet();
+        var circles = All<Border>(q).Where(b => b.Tag is string { Length: > 0 }).ToLookup(b => treeNames.Contains((string)b.Tag));
+        Check("горят только деревья, остальное тёмное и не нажимается", circles[true].All(b => b.Opacity == 1)
+              && circles[false].Any() && circles[false].All(b => b is { Opacity: < 0.2, IsHitTestVisible: false }));
+        Check("пока не всё выбрано — «Экспортировать» и «В слот» не нажимаются",
+              !((Border)VisualTreeHelper.GetParent(ByText(q, Loc.T("own.export")).First())).IsEnabled
+              && !((Border)VisualTreeHelper.GetParent(ByText(q, Loc.T("own.toSlot")).First())).IsEnabled);
+        void Fill()
+        {
+            Press(All<Border>(q).First(b => b.Tag as string == RuneIcons.StyleName(8400)));
+            Check("дерево выбрано — руны в нём ожили, но ни одна не выбрана", q.Picker.Draft.Primary == 8400
+                  && q.Picker.Draft.Perks.All(x => x == 0) && Round(RuneIcons.NameOf(8439)) is { IsHitTestVisible: true, Opacity: < 0.5 });
+            Press(All<Border>(q).Last(b => b.Tag as string == RuneIcons.StyleName(8300)));
+            foreach (var id in new[] { 8437, 8446, 8429, 8451, 8306, 8345 }) Press(Round(RuneIcons.NameOf(id)));
+            for (var r = 0; r < 3; r++)
+                Press(All<Border>(q).Where(b => b.Tag as string == Loc.T($"runes.shard.{RuneDraft.ShardRows[r][0]}")).ElementAt(r == 1 ? 1 : 0));
+        }
+        Fill();
+        Check("прокликали всё — страница полная", q.Picker.Draft.Complete, string.Join(",", q.Picker.Draft.ToPage().Perks));
         var tips = All<Border>(q).Where(b => b.Tag is string { Length: > 0 }).ToList();
         var sizes = tips.Where(b => b.ActualWidth > 0).Select(b => Math.Round(b.ActualWidth)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
         Console.WriteLine("    иконки: " + string.Join(", ", sizes.Select(x => $"{x.Key}×{x.Value}")));
@@ -176,6 +199,11 @@ internal static partial class Program
 
         q = w.OpenQuickRunes()!;
         Wait(0.4);
+        Press((UIElement)w.FindName("QuickRunesBtn"));
+        Check("повторное нажатие «Быстрый выбор» закрывает окно", !q.IsVisible);
+        q = w.OpenQuickRunes()!;
+        Wait(0.4);
+        Fill();
         Press(ByTag(q, RuneIcons.NameOf(8465)));
         Press(ByText(q, Loc.T("own.toSlot")).First());
         Wait(0.2);
@@ -196,6 +224,9 @@ internal static partial class Program
         Press((UIElement)w.FindName("OwnRunesBtn"));
         Wait(1.5);
         var o = w.OpenOwnRunes();
+        Press((UIElement)w.FindName("OwnRunesBtn"));
+        Check("повторное нажатие «Свои руны» закрывает окно", !o.IsVisible);
+        o = w.OpenOwnRunes(); Wait(1);
         Check("слотов три, все заняты", o.Board.Slots.Length == 3 && o.Board.Slots.All(p => p is not null));
         Snap(o, shots, "3-own.png");
         Press(ByText(o, Loc.T("own.toSlot")).First());
@@ -232,6 +263,9 @@ internal static partial class Program
         Press((UIElement)w.FindName("OwnItemsSet"));
         Wait(1.5);
         var p = w.OpenItemPages()!;
+        Press((UIElement)w.FindName("OwnItemsSet"));
+        Check("повторное нажатие «Настроить» закрывает окно", !p.IsVisible);
+        p = w.OpenItemPages()!; Wait(1);
         Check("первая страница собрана из лучшей сборки", p.Page.Sections.Count == 3
               && p.Page.Sections[1].Items.Select(i => i.Id).SequenceEqual(Rows(w).Count > 0 ? Best() : []), p.Page.Print());
         Console.WriteLine("    каталог: " + string.Join(", ", Enum.GetValues<ItemCatalog.Class>().Select(c =>

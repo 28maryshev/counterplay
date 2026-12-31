@@ -25,6 +25,10 @@ internal static partial class Program
         Click(Btn(pools, "own.runes")[0]); Wait(0.5);
         var runes = Open<OwnRunesWindow>();
         Check("«Свои руны» открылись поверх пулов", runes?.Owner == pools);
+        Click(Btn(pools, "own.runes")[0]);
+        Check("повторное нажатие закрывает", runes?.IsVisible == false);
+        Click(Btn(pools, "own.runes")[0]); Wait(0.5);
+        runes = Open<OwnRunesWindow>();
         w.HideRunes(); Wait(0.2);
         Check("конец драфта их не закрывает", runes?.IsVisible == true);
         ShowRunes(w, Shen); Wait(0.5);

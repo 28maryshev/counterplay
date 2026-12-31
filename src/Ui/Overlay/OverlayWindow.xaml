@@ -1634,7 +1634,7 @@
                         <TextBlock x:Name="OwnItemsExportText" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Bold"/>
                       </Border>
-                      <Popup x:Name="OwnItemsPopup" PlacementTarget="{Binding ElementName=OwnItemsBtn}"
+                      <Popup x:Name="OwnItemsPopup" Closed="OwnItemsPopup_Closed" PlacementTarget="{Binding ElementName=OwnItemsBtn}"
                              Placement="Top" StaysOpen="False" AllowsTransparency="True">
                         <Border Background="#0E141D" BorderBrush="#785A28" BorderThickness="1.3" CornerRadius="8"
                                 Padding="6,6,6,2" MinWidth="170" MaxWidth="260"

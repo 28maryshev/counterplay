@@ -18,14 +18,25 @@ internal static class LoadoutMenu
     public static StackPanel Row(Window host, Func<string, Button> make)
     {
         var runes = make(Loc.T("own.runes"));
-        runes.Click += (_, _) => Overlay?.OpenOwnRunes(host);
+        runes.Click += (_, _) => { if (!CloseOwned<OwnRunesWindow>(host)) Overlay?.OpenOwnRunes(host); };
         var items = make(Loc.T("own.items"));
         items.Margin = new Thickness(8, 0, 0, 0);
-        items.Click += (_, _) => PickChampion(host);
+        items.Click += (_, _) =>
+        {
+            if (!CloseOwned<ChampionPickerWindow>(host) && !CloseOwned<ItemPagesWindow>(host)) PickChampion(host);
+        };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         row.Children.Add(runes);
         row.Children.Add(items);
         return row;
+    }
+
+    /// Повторное нажатие закрывает то, что открыло первое.
+    private static bool CloseOwned<T>(Window host) where T : Window
+    {
+        if (host.OwnedWindows.OfType<T>().FirstOrDefault(w => w.IsVisible) is not { } open) return false;
+        open.Close();
+        return true;
     }
 
     private static OverlayWindow? Overlay =>

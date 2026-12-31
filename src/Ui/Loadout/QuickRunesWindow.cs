@@ -8,7 +8,8 @@ using TextBlock = System.Windows.Controls.TextBlock;
 namespace Counterplay;
 
 /// <summary>
-/// «Быстрый выбор»: только руны, на готовой странице, без лишнего. Экспорт сразу
+/// «Быстрый выбор»: только руны, с пустого листа (владелец, 31.12): сперва деревья,
+/// потом руны в них. Экспорт сразу
 /// отправляет страницу в клиент и закрывает окно; «В слот» сохраняет её на аккаунт.
 /// </summary>
 internal sealed class QuickRunesWindow : Window
@@ -24,8 +25,7 @@ internal sealed class QuickRunesWindow : Window
 
     internal RunePicker Picker => _picker;
 
-    public QuickRunesWindow(string champion, RunePage page, IReadOnlyList<RunePage> popular,
-                            SlotsClient? client, Func<RunePage, Task<bool>> export)
+    public QuickRunesWindow(string champion, SlotsClient? client, Func<RunePage, Task<bool>> export)
     {
         _export = export;
         _name = champion;
@@ -35,7 +35,7 @@ internal sealed class QuickRunesWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         PoolUi.Apply(this);
 
-        _picker = new RunePicker(RunePicker.NewDraft(page, popular));
+        _picker = new RunePicker(new RuneDraft(RuneIcons.SlotOf, []));
         _picker.Changed += Refresh;
         _go = LoadoutUi.Button(Loc.T("own.export"), LoadoutUi.Look.CyanFull, () => _ = ExportAsync(), 44, 15);
         _toSlot = LoadoutUi.Button(Loc.T("own.toSlot"), LoadoutUi.Look.Gold, () => _ = ToggleSlotsAsync(), 44, 15);

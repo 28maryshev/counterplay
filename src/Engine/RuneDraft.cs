@@ -3,7 +3,8 @@ namespace Counterplay;
 /// <summary>
 /// Страница рун, которую игрок собирает сам, — правила клиента без окна: одна
 /// руна в ряду, во вторичном дереве две из разных рядов, деревья не совпадают.
-/// Третья вторичная вытесняет ту, что выбрана раньше, — как в клиенте.
+/// Третья вторичная вытесняет ту, что выбрана раньше, — как в клиенте. Новый
+/// черновик пуст: деревья и руны игрок прокликивает сам, готовую берёт Load.
 /// </summary>
 public sealed class RuneDraft(
     Func<int, (int Style, int Row)?> slotOf, IReadOnlyList<RunePage> popular)
@@ -15,7 +16,7 @@ public sealed class RuneDraft(
     public int Primary { get; private set; }
     public int Sub { get; private set; }
     public int[] Perks { get; private set; } = new int[4];
-    public int[] Shards { get; private set; } = [5008, 5008, 5001];
+    public int[] Shards { get; private set; } = new int[3];
 
     // В порядке нажатий: первая — кандидат на вытеснение.
     private List<int> _second = [];

@@ -104,16 +104,17 @@ public partial class OverlayWindow
     private void QuickRunes_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        OpenQuickRunes();
+        // Повторное нажатие закрывает (владелец, 31.12), и так у всех трёх кнопок.
+        // Несохранённое окно спросит само, как и на крестик.
+        if (_quick is { IsVisible: true }) _quick.Close(); else OpenQuickRunes();
     }
 
     internal QuickRunesWindow? OpenQuickRunes()
     {
         if (_quick is { IsVisible: true }) { _quick.Activate(); return _quick; }
-        if (_runeStats is not { } stats || _runeChoices.Count == 0) return null;
+        if (_runeStats is null) return null;
         var (champ, name) = (_runeChampId, _runeChampName);
-        _quick = new QuickRunesWindow(name, PageAt(_runeSelected) ?? _runeChoices[0].Page,
-            [.. stats.Keystones.Select(k => k.Page)], Slots, async page =>
+        _quick = new QuickRunesWindow(name, Slots, async page =>
             {
                 if (ApplyRunesHandler is null || !await ApplyRunesHandler(page, champ, name)) return false;
                 if (champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), own: true);
@@ -126,7 +127,7 @@ public partial class OverlayWindow
     private void OwnRunes_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        OpenOwnRunes();
+        if (_ownRunes is { IsVisible: true }) _ownRunes.Close(); else OpenOwnRunes();
     }
 
     /// <param name="over">Окно, поверх которого открыть; null — окно драфта.</param>
@@ -221,10 +222,17 @@ public partial class OverlayWindow
     private static string PageKey(Loadouts.ItemPage p) => "page|" + p.Id + "|" + p.Print();
     private static string BuildKey(bool ai, IEnumerable<int> items) => (ai ? "ai|" : "best|") + string.Join(",", items);
 
+    private DateTime _ownListClosed;
+
+    private void OwnItemsPopup_Closed(object? sender, EventArgs e) => _ownListClosed = DateTime.UtcNow;
+
     /// Кнопка с названием — список страниц; страниц ещё нет — сразу «Настроить».
     private void OwnItems_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        // Список закрывается самим нажатием мимо него, то есть и по этой кнопке:
+        // открыть его тут же снова значило бы, что повторное нажатие не закрывает.
+        if (DateTime.UtcNow - _ownListClosed < TimeSpan.FromMilliseconds(300)) return;
         var pages = Loadouts.ItemsFor(_runeChampId);
         if (pages.Count == 0) { OpenItemPages(); return; }
         var now = Loadouts.SelectedFor(_runeChampId)?.Id;
@@ -246,7 +254,7 @@ public partial class OverlayWindow
     private void SetUpItems_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        OpenItemPages();
+        if (ItemPagesOf(_runeChampId) is { } open) open.Close(); else OpenItemPages();
     }
 
     internal ItemPagesWindow? OpenItemPages()

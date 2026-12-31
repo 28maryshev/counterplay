@@ -34,15 +34,18 @@ internal sealed class RunePicker : StackPanel
     public void Render()
     {
         Children.Clear();
-        var main = RuneIcons.Trees.FirstOrDefault(t => t.Style == Draft.Primary);
-        var sub = RuneIcons.Trees.FirstOrDefault(t => t.Style == Draft.Sub);
+        // Дерево ещё не выбрано — на его месте тёмные руны первых попавшихся: видно,
+        // что тут будет, а нажать пока можно только деревья (владелец, 31.12).
+        var (mainLive, subLive) = (Draft.Primary != 0, Draft.Sub != 0);
+        var main = RuneIcons.Trees.FirstOrDefault(t => t.Style == (mainLive ? Draft.Primary : Ghost(Draft.Sub)));
+        var sub = RuneIcons.Trees.FirstOrDefault(t => t.Style == (subLive ? Draft.Sub : Ghost(main.Style)));
 
         var keys = new StackPanel();
-        foreach (var id in main.Rows?.FirstOrDefault() ?? []) keys.Children.Add(Rune(id, Draft.Perks[0] == id, LoadoutUi.Gold));
+        foreach (var id in main.Rows?.FirstOrDefault() ?? []) keys.Children.Add(Rune(id, Draft.Perks[0] == id, LoadoutUi.Gold, mainLive));
         Children.Add(Block(keys, null));
-        Children.Add(Block(Rows(main.Rows?.Skip(1), id => Draft.Perks.Contains(id)),
+        Children.Add(Block(Rows(main.Rows?.Skip(1), id => Draft.Perks.Contains(id), mainLive),
                            Trees(Draft.Primary, 0, Draft.SetPrimary)));
-        Children.Add(Block(Rows(sub.Rows?.Skip(1), id => Draft.Secondary.Contains(id)),
+        Children.Add(Block(Rows(sub.Rows?.Skip(1), id => Draft.Secondary.Contains(id), subLive),
                            Trees(Draft.Sub, Draft.Primary, Draft.SetSub)));
 
         var shards = new StackPanel();
@@ -53,7 +56,8 @@ internal sealed class RunePicker : StackPanel
             {
                 var (at, shard) = (r, id);
                 row.Children.Add(Pad(LoadoutUi.Round(RuneIcons.Cached(id), Icon, Draft.Shards[r] == id, LoadoutUi.Gold,
-                    0.26, Loc.T($"runes.shard.{id}"), 0, () => { if (Draft.PickShard(at, shard)) Done(); })));
+                    0.26, Loc.T($"runes.shard.{id}"), 0, () => { if (Draft.PickShard(at, shard)) Done(); },
+                    live: mainLive)));
             }
             shards.Children.Add(row);
         }
@@ -61,14 +65,16 @@ internal sealed class RunePicker : StackPanel
         ((FrameworkElement)Children[^1]).Margin = new Thickness(0);
     }
 
+    private static int Ghost(int taken) => RuneIcons.Trees.FirstOrDefault(t => t.Style != taken).Style;
+
     private void Done()
     {
         Render();
         Changed?.Invoke();
     }
 
-    private Border Rune(int id, bool on, Brush ring) => Pad(LoadoutUi.Round(RuneIcons.Cached(id), Icon, on, ring, 0.02,
-        RuneIcons.NameOf(id), id, () => { if (Draft.Pick(id)) Done(); }));
+    private Border Rune(int id, bool on, Brush ring, bool live) => Pad(LoadoutUi.Round(RuneIcons.Cached(id), Icon, on, ring, 0.02,
+        RuneIcons.NameOf(id), id, () => { if (Draft.Pick(id)) Done(); }, live: live));
 
     private static Border Pad(Border b)
     {
@@ -76,14 +82,14 @@ internal sealed class RunePicker : StackPanel
         return b;
     }
 
-    private StackPanel Rows(IEnumerable<IReadOnlyList<int>>? rows, Func<int, bool> on)
+    private StackPanel Rows(IEnumerable<IReadOnlyList<int>>? rows, Func<int, bool> on, bool live)
     {
         var p = new StackPanel();
         foreach (var ids in rows ?? [])
         {
             // Рядом с тремя рунами бывает ряд из четырёх — делим ширину поровну.
             var row = new UniformGrid { Rows = 1 };
-            foreach (var id in ids) row.Children.Add(Rune(id, on(id), LoadoutUi.Cyan));
+            foreach (var id in ids) row.Children.Add(Rune(id, on(id), LoadoutUi.Cyan, live));
             p.Children.Add(row);
         }
         return p;
@@ -95,7 +101,8 @@ internal sealed class RunePicker : StackPanel
         var row = new UniformGrid { Rows = 1 };
         foreach (var (style, _) in RuneIcons.Trees.Where(t => t.Style != taken))
             row.Children.Add(LoadoutUi.Round(RuneIcons.Cached(style), Tree, style == chosen, LoadoutUi.Cyan, 0.2,
-                RuneIcons.StyleName(style), 0, () => { if (style != chosen) { set(style); Done(); } }));
+                RuneIcons.StyleName(style), 0, () => { if (style != chosen) { set(style); Done(); } },
+                off: chosen == 0 ? 1 : 0.5));
         return new Border
         {
             Child = row, Background = LoadoutUi.BlockHead, BorderBrush = LoadoutUi.GoldText,
