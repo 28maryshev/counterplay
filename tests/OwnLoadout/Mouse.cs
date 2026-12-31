@@ -45,7 +45,7 @@ internal static partial class Program
     private static void Down() { Hold(true); Tell("Button1Press"); }
     private static void Up() { Hold(false); Tell("Button1Release"); }
 
-    private static void Tell(string what)
+    private static void Tell(string what, bool move = true)
     {
         // Мышь забрал список — события получает его окно, где бы ни был курсор.
         var to = System.Windows.Input.Mouse.Captured is Visual v ? PresentationSource.FromVisual(v) ?? _under : _under;
@@ -57,7 +57,7 @@ internal static partial class Program
         var actions = core.GetType("System.Windows.Input.RawMouseActions")!;
         var report = Activator.CreateInstance(core.GetType("System.Windows.Input.RawMouseInputReport")!, Hidden, null,
             [System.Windows.Input.InputMode.Foreground, Environment.TickCount, to,
-             Enum.Parse(actions, $"Activate, AbsoluteMove, {what}"), (int)at.X, (int)at.Y, 0, IntPtr.Zero], null)!;
+             Enum.Parse(actions, move ? $"Activate, AbsoluteMove, {what}" : what), (int)at.X, (int)at.Y, 0, IntPtr.Zero], null)!;
         var args = (System.Windows.Input.InputEventArgs)Activator.CreateInstance(
             core.GetType("System.Windows.Input.InputReportEventArgs")!, Hidden, null,
             [System.Windows.Input.Mouse.PrimaryDevice, report], null)!;
@@ -68,6 +68,30 @@ internal static partial class Program
     // Между нажатием и отпусканием очередь не крутим: настоящий курсор стоит в другом
     // месте, и Windows успела бы сообщить кнопке, что мышь с неё ушла.
     private static void RealClick(FrameworkElement el) { Aim(el); Down(); Up(); Wait(0.15); }
+
+    // Что под курсором, WPF узнаёт у Windows, а части проверки идут разом: окно одной
+    // заслоняло бы другую. Мышь — по очереди, и окно на это время поверх прочих.
+    private static void MouseTurn(Action act)
+    {
+        using var turn = new System.Threading.Mutex(false, "counterplay-test-mouse");
+        try { turn.WaitOne(TimeSpan.FromSeconds(60)); } catch (System.Threading.AbandonedMutexException) { }
+        try { act(); } finally { turn.ReleaseMutex(); }
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(long at);
+    [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr wnd, out int process);
+
+    /// Чьё окно Windows видит под курсором; пусто — наше.
+    private static string Covered()
+    {
+        var top = WindowFromPoint(((long)(int)_mouse.Y << 32) | (uint)(int)_mouse.X);
+        if (top == ((HwndSource)_under).Handle) return "";
+        GetWindowThreadProcessId(top, out var id);
+        var who = System.Diagnostics.Process.GetProcessById(id).ProcessName;
+        var own = HwndSource.FromHwnd(top)?.RootVisual;
+        who += " " + own + " «" + (own as Window)?.Title + "» " + (own is null ? "" : string.Join("|", All<TextBlock>(own).Take(4).Select(t => t.Text)));
+        return $"под курсором {who} ({top}), своё {((HwndSource)_under).Handle}, над {System.Windows.Input.Mouse.DirectlyOver}, точка {_mouse}";
+    }
 
     private static ContextMenu? OpenMenu() => PresentationSource.CurrentSources.OfType<HwndSource>()
         .Where(s => s.RootVisual is not null).SelectMany(s => All<ContextMenu>(s.RootVisual)).FirstOrDefault(m => m.IsOpen);

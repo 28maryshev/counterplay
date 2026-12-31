@@ -22,7 +22,8 @@ internal sealed partial class OwnRunesWindow
     private void WireDrag()
     {
         // Кнопки строки нажатие забирают себе (Handled), сюда доходит только сама строка.
-        _pages.MouseLeftButtonDown += (_, e) =>
+        // Слушаем сами списки: выше них ScrollViewer, он забирает нажатие ради фокуса.
+        foreach (var list in new[] { _slotList, _reserveList }) list.MouseLeftButtonDown += (_, e) =>
         {
             if (RowAt(e.GetPosition(this)) is not { Page: not null } r) return;
             _from = r;
