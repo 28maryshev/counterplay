@@ -126,7 +126,7 @@ internal static class LoadoutUi
     /// значки деревьев и осколков квадратные и без него вылезают за кружок.
     /// </summary>
     public static Border Round(ImageSource? img, double size, bool on, Brush ring, double inset,
-                               string name, string desc, Action click)
+                               string name, int runeTip, Action click)
     {
         var g = new Grid();
         g.Children.Add(new Ellipse { Fill = Disc });
@@ -140,31 +140,21 @@ internal static class LoadoutUi
         var b = new Border
         {
             Width = size, Height = size, Child = g, Opacity = on ? 1 : 0.62, Cursor = Cursors.Hand,
-            Background = System.Windows.Media.Brushes.Transparent, ToolTip = Tip(name, desc), Tag = name,
+            Background = System.Windows.Media.Brushes.Transparent, ToolTip = name, Tag = name,
         };
         ToolTipService.SetInitialShowDelay(b, 500);
+        if (runeTip != 0) Tips.Rune(b, runeTip);   // у руны — с описанием
         b.MouseEnter += (_, _) => b.Opacity = 1;
         b.MouseLeave += (_, _) => b.Opacity = on ? 1 : 0.62;
         OnClick(b, click);
         return b;
     }
 
-    private static object Tip(string name, string desc)
-    {
-        var p = new StackPanel { MaxWidth = 280 };
-        p.Children.Add(Text(name, 12, DarkText, bold: true));
-        if (desc.Length > 0)
-            p.Children.Add(new TextBlock
-            {
-                Text = desc, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0),
-            });
-        return p;
-    }
-
     /// Картинка руны кружком — просто показать, без нажатия.
     public static Image Rune(int id, double size)
     {
-        var i = new Image { Source = RuneIcons.Cached(id), Width = size, Height = size, ToolTip = RuneIcons.NameOf(id) };
+        var i = new Image { Source = RuneIcons.Cached(id), Width = size, Height = size };
+        Tips.Rune(i, id);
         RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
         return i;
     }
@@ -206,12 +196,7 @@ internal static class LoadoutUi
         p.Children.Add(top);
         p.Children.Add(cost);
         p.Children.Add(name);
-        var desc = ItemIcons.DescOf(id);
-        if (desc.Length > 0)
-        {
-            p.ToolTip = new TextBlock { Text = $"{ItemIcons.NameOf(id)}\n{desc}", TextWrapping = TextWrapping.Wrap, MaxWidth = 300, FontSize = 11 };
-            ToolTipService.SetInitialShowDelay(p, 600);
-        }
+        Tips.Item(p, id);
         wire(p);
         return p;
     }

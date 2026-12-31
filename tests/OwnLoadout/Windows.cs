@@ -148,6 +148,7 @@ internal static partial class Program
         var sizes = tips.Where(b => b.ActualWidth > 0).Select(b => Math.Round(b.ActualWidth)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
         Console.WriteLine("    иконки: " + string.Join(", ", sizes.Select(x => $"{x.Key}×{x.Value}")));
         Snap(q, shots, "2-quick.png");
+        Tip((FrameworkElement)ByTag(q, RuneIcons.NameOf(8439)), RuneIcons.NameOf(8439), shots, "6-tip-rune.png");
         Press(ByTag(q, RuneIcons.NameOf(8439)));
         Press(ByText(q, Loc.T("own.export")).First());
         Wait(0.3);
@@ -223,6 +224,9 @@ internal static partial class Program
               && p.Shown.Select(ItemIcons.NameOf).Distinct().Count() == p.Shown.Count,
               $"{p.Shown.Count}: " + string.Join(", ", p.Shown.GroupBy(ItemIcons.NameOf).Where(g => g.Count() > 1).Select(g => $"{g.Key} {string.Join("/", g)}")));
         Snap(p, shots, "4-items.png");
+        var tile = All<StackPanel>(p).First(x => x.Tag is 3143 or 3068);
+        Tip(tile, ItemIcons.NameOf((int)tile.Tag), shots, "6-tip-item.png");
+        Tip((FrameworkElement)((StackPanel)w.FindName("OwnItemsMini")).Children[0], "", shots, null);
         p.Choose(ItemCatalog.Class.Tank);
         var tanks = p.Shown.Count;
         p.Choose(ItemCatalog.Stat.Armor);
@@ -274,6 +278,29 @@ internal static partial class Program
 
         static IEnumerable<int> Best() => RunesClient.GetAsync(Shen, "top", CancellationToken.None).GetAwaiter().GetResult()!
             .Builds.MaxBy(b => b.Winrate)!.Items;
+    }
+
+    /// Описание под курсором: название, что делает, и всё это читается.
+    private static void Tip(FrameworkElement el, string name, string? shots, string? file)
+    {
+        // Содержимое — из подсказки в невидимое окно: два родителя сразу нельзя.
+        var tip = (System.Windows.Controls.ToolTip)el.ToolTip;
+        var body = (UIElement?)Tips.Fill(tip);
+        tip.Content = null;
+        var box = new Window
+        {
+            Content = new Border { Child = body, Padding = new Thickness(11, 9, 11, 9),
+                                   Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x1C, 0x28)) },
+            SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, AllowsTransparency = true, Opacity = 0, ShowInTaskbar = false, ShowActivated = false,
+        };
+        box.Show();
+        Wait(0.2);
+        var texts = All<TextBlock>(box).ToList();
+        var said = string.Join(" ", texts.Select(t => new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text)).Trim();
+        Check("описание под курсором: " + (name.Length > 0 ? name : "предмет своей страницы"), said.Contains(name) && said.Length > name.Length + 30, said);
+        Check("и оно светлое на тёмном", texts.Count > 1 && texts.All(t => t.Foreground is System.Windows.Media.SolidColorBrush { Color: var c } && c.R + c.G + c.B > 350));
+        if (file is not null) Snap(box, shots, file);
+        box.Close();
     }
 
     private static List<OverlayWindow.RuneOptionVm> Cards(OverlayWindow w) => [.. ((Grid)w.FindName("RuneGrid"))

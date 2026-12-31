@@ -164,7 +164,8 @@ public partial class OverlayWindow
                          .SelectMany(s => s.Items).Select(i => i.Id).Distinct().Take(4))
             {
                 var img = new Image
-                { Source = ItemIcons.GetOrLoad(id), Width = 20, Height = 20, Margin = new Thickness(2, 0, 0, 0), ToolTip = ItemIcons.NameOf(id) };
+                { Source = ItemIcons.GetOrLoad(id), Width = 20, Height = 20, Margin = new Thickness(2, 0, 0, 0) };
+                Tips.Item(img, id);
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 OwnItemsMini.Children.Add(img);
             }

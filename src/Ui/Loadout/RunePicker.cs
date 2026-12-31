@@ -53,7 +53,7 @@ internal sealed class RunePicker : StackPanel
             {
                 var (at, shard) = (r, id);
                 row.Children.Add(Pad(LoadoutUi.Round(RuneIcons.Cached(id), Icon, Draft.Shards[r] == id, LoadoutUi.Gold,
-                    0.26, Loc.T($"runes.shard.{id}"), "", () => { if (Draft.PickShard(at, shard)) Done(); })));
+                    0.26, Loc.T($"runes.shard.{id}"), 0, () => { if (Draft.PickShard(at, shard)) Done(); })));
             }
             shards.Children.Add(row);
         }
@@ -68,7 +68,7 @@ internal sealed class RunePicker : StackPanel
     }
 
     private Border Rune(int id, bool on, Brush ring) => Pad(LoadoutUi.Round(RuneIcons.Cached(id), Icon, on, ring, 0.02,
-        RuneIcons.NameOf(id), RuneIcons.DescOf(id), () => { if (Draft.Pick(id)) Done(); }));
+        RuneIcons.NameOf(id), id, () => { if (Draft.Pick(id)) Done(); }));
 
     private static Border Pad(Border b)
     {
@@ -95,7 +95,7 @@ internal sealed class RunePicker : StackPanel
         var row = new UniformGrid { Rows = 1 };
         foreach (var (style, _) in RuneIcons.Trees.Where(t => t.Style != taken))
             row.Children.Add(LoadoutUi.Round(RuneIcons.Cached(style), Tree, style == chosen, LoadoutUi.Cyan, 0.2,
-                RuneIcons.StyleName(style), "", () => { if (style != chosen) { set(style); Done(); } }));
+                RuneIcons.StyleName(style), 0, () => { if (style != chosen) { set(style); Done(); } }));
         return new Border
         {
             Child = row, Background = LoadoutUi.BlockHead, BorderBrush = LoadoutUi.GoldText,

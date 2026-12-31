@@ -6,7 +6,7 @@ namespace Counterplay;
 // Свои руны и предметы — слияние с другим компьютером.
 public static partial class Loadouts
 {
-    private static string IncomingPath => Path.Combine(AppPaths.Root, "loadouts.incoming.json");
+    private static string IncomingPath => Path.Combine(Dir, "loadouts.incoming.json");
 
     /// <summary>
     /// Слить две копии. Conflict — это разные хозяйства: собирали порознь, и
@@ -53,7 +53,7 @@ public static partial class Loadouts
     /// Чужая копия ждёт решения игрока.
     internal static void Hold(string body)
     {
-        Directory.CreateDirectory(AppPaths.Root);
+        Directory.CreateDirectory(Dir);
         File.WriteAllText(IncomingPath, body);
         Version++;
     }

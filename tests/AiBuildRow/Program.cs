@@ -158,8 +158,8 @@ internal static class Program
               $"сборок {stats.Builds.Count}, строк {rows.Count}: "
               + string.Join(", ", rows.Select(r => $"{r.Index}/{(r.AiVis == Visibility.Visible ? "AI" : r.WrText)}")));
         var names = rows.Count > 0 ? rows[0].Slots.Select(x => x.Tip.Split(" · ")[0]).ToList() : [];
-        var want = stats.Builds[0].Items.Take(6).Select(ItemIcons.NameOf).ToList();
-        Check("предметы ходовой сборки — в порядке из данных", names.SequenceEqual(want),
+        var want = stats.Builds.MaxBy(b => b.Winrate)!.Items.Take(6).Select(ItemIcons.NameOf).ToList();
+        Check("предметы лучшей сборки — в порядке из данных", names.SequenceEqual(want),
               $"{string.Join(", ", names)} (ждали {string.Join(", ", want)})");
 
         // ── 1. Враги по одному ──────────────────────────────────────────────

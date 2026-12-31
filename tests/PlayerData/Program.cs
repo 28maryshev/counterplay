@@ -121,6 +121,14 @@ internal static class Program
             await SyncClient.AutoAsync(Me, "проверка");
             Log.Write("проверка PlayerData: всё настроено");
 
+            // Свои руны, предметы и клавиша Флеша: у песочницы — свои.
+            Check("страницы игрока в песочнице не лежат", Loadouts.Reserve.All(r => r.Name != "Страница игрока"),
+                  string.Join(", ", Loadouts.Reserve.Select(r => r.Name)));
+            Loadouts.AddRunes("Из песочницы", Page(8437));
+            Loadouts.SaveItems(new Loadouts.ItemPage { Id = "sandbox", Champ = 98, Name = "Из песочницы" });
+            FlashSide.SetManual(1, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            Check("в песочнице они сохраняются", Loadouts.Reserve.Any(r => r.Name == "Из песочницы") && FlashSide.Slot == 1, "");
+
             // Обратно к тестовому профилю и снова к своему — как щёлкают в панели.
             Call("ApplyMyData", engine, false);
             Call("ApplyMyData", engine, true);
@@ -150,6 +158,8 @@ internal static class Program
             Check("дуо-пул на месте", mine.DuoPools.Count == 1 && mine.DuoPools[0].FriendPuuid == Friend
                   && mine.DuoPools[0].Friend["mid"].SequenceEqual([38, 134]),
                   string.Join(", ", mine.DuoPools.Select(d => $"{d.FriendName} {string.Join("/", d.Friend.GetValueOrDefault("mid") ?? [])}")));
+            Check("свои руны и клавиша Флеша — прежние", Loadouts.Reserve.Select(r => r.Name).SequenceEqual(["Страница игрока"])
+                  && Loadouts.ItemsFor(98).Count == 0 && FlashSide.Slot == 2, string.Join(", ", Loadouts.Reserve.Select(r => r.Name)));
             Check("тестового аккаунта у игрока нет", PoolStore.ReadLive("test-account") is null, "");
 
             SessionTracker.UseStoredAccount(true);   // как после входа в клиент
@@ -192,8 +202,14 @@ internal static class Program
     /// (его пишет только обновление из клиента — кладём файлом той же схемы),
     /// настройки интерфейса, язык, пароль синхронизации.
     /// </summary>
+    private static RunePage Page(int keystone) =>
+        new(8400, 8300, [keystone, 8446, 8429, 8451], [8345, 8347], [5008, 5008, 5001], 0, 0);
+
     private static void Seed(string root)
     {
+        Loadouts.AddRunes("Страница игрока", Page(8439));
+        FlashSide.SetAccount(Me);
+        FlashSide.SetManual(2, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         PoolStore.DirOverride = null;
         PoolStore.Reload();
         PoolStore.SetAccount(Me, "Игрок");

@@ -67,7 +67,7 @@ public static partial class Loadouts
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.Root);
+            Directory.CreateDirectory(Dir);
             File.WriteAllText(FilePath + ".before-replace",
                 JsonSerializer.Serialize(new { Store = Load(), ClientSlots = slots }));
         }

@@ -41,12 +41,15 @@ public static class FlashSide
     private static Store? _store;
     private static string? _root;   // папка, из которой прочитано (проверки и песочница её меняют)
 
-    private static string FilePath => Path.Combine(AppPaths.Root, "flash-side.json");
+    /// Песочница помнит клавишу у себя: привычку игрока она не меняет.
+    private static string Dir => Sandbox.Active ? Sandbox.Dir : AppPaths.Root;
+
+    private static string FilePath => Path.Combine(Dir, "flash-side.json");
 
     private static Store Load()
     {
-        if (_store is not null && _root == AppPaths.Root) return _store;
-        _root = AppPaths.Root;
+        if (_store is not null && _root == Dir) return _store;
+        _root = Dir;
         try
         {
             if (File.Exists(FilePath))
@@ -61,7 +64,7 @@ public static class FlashSide
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.Root);
+            Directory.CreateDirectory(Dir);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(_store));
         }
         catch { /* не записалось — узнаем из истории в следующий раз */ }

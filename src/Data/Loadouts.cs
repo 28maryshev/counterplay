@@ -93,7 +93,10 @@ public static partial class Loadouts
     private static Store? _store;
     private static string? _root;
 
-    private static string FilePath => Path.Combine(AppPaths.Root, "loadouts.json");
+    /// Песочница держит своё в своей папке: страницы игрока она не трогает.
+    private static string Dir => Sandbox.Active ? Sandbox.Dir : AppPaths.Root;
+
+    private static string FilePath => Path.Combine(Dir, "loadouts.json");
 
     /// Растёт с каждой записью: окну видно, менялось ли что-нибудь.
     public static int Version { get; private set; }
@@ -112,8 +115,8 @@ public static partial class Loadouts
 
     private static Store Load()
     {
-        if (_store is not null && _root == AppPaths.Root) return _store;
-        _root = AppPaths.Root;
+        if (_store is not null && _root == Dir) return _store;
+        _root = Dir;
         _store = null;
         try
         {
@@ -152,7 +155,7 @@ public static partial class Loadouts
         Version++;
         try
         {
-            Directory.CreateDirectory(AppPaths.Root);
+            Directory.CreateDirectory(Dir);
             // Через соседний файл: оборванная запись не испортит сохранённое.
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(_store));
