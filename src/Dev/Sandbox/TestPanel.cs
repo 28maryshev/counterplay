@@ -311,7 +311,7 @@ sealed partial class TestPanel : Window
         Closed += (_, _) =>
         {
             Loc.LanguageChanged -= Recompute;
-            if (!SwitchingToLive) System.Windows.Application.Current.Shutdown();
+            if (!SwitchingToLive) OverlayWindow.Quit();
         };
     }
 

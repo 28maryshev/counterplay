@@ -53,6 +53,49 @@ static class Confirm
     }
 
     /// <summary>
+    /// Вопрос с кнопками в ряд, первая — главная. Крестик и Esc — null: игрок не
+    /// выбрал ничего.
+    /// </summary>
+    public static int? Choose(Window owner, string title, string message, string[] buttons)
+    {
+        var dlg = new Window
+        {
+            Title = title, SizeToContent = SizeToContent.WidthAndHeight, Owner = owner, MinWidth = 380, MaxWidth = 620,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(PoolSettingsWindow.Bg)
+        };
+        PoolUi.Apply(dlg);
+        int? picked = null;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            var at = i;
+            var b = PoolUi.Btn(buttons[i]);
+            b.Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0);
+            if (i == 0)
+            {
+                b.FontWeight = FontWeights.Bold;
+                b.Background = new SolidColorBrush(Color.FromArgb(0x33, 0x5A, 0x8A, 0xC8));
+                b.BorderBrush = new SolidColorBrush(PoolSettingsWindow.Blue);
+                b.Foreground = Brushes.White;
+            }
+            b.Click += (_, _) => { picked = at; dlg.Close(); };
+            row.Children.Add(b);
+        }
+        var sp = new StackPanel { Margin = new Thickness(16) };
+        sp.Children.Add(new TextBlock
+        {
+            Text = message, Foreground = new SolidColorBrush(Color.FromRgb(0xD7, 0xDE, 0xE6)), MaxWidth = 560,
+            TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 18, Margin = new Thickness(0, 0, 0, 14)
+        });
+        sp.Children.Add(row);
+        dlg.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; dlg.Close(); } };
+        dlg.Content = PoolUi.Chrome(dlg, title, sp);
+        dlg.ShowDialog();
+        return picked;
+    }
+
+    /// <summary>
     /// Окно с произвольным содержимым и кнопкой подтверждения.
     ///
     /// <paramref name="onOk"/> возвращает false — окно остаётся открытым: так

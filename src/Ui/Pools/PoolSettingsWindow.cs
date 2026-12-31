@@ -60,6 +60,7 @@ public sealed partial class PoolSettingsWindow : Window
         Background = new SolidColorBrush(Bg);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         PoolUi.Apply(this);
+        LoadoutWindows.Guard(this);
 
         var grid = new Grid { Margin = new Thickness(16) };
         // Колонки равные — разделительная черта строго по центру окна.

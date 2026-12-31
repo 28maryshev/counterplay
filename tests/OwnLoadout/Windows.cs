@@ -22,6 +22,7 @@ internal static partial class Program
         s.DraftRunes = true;
         (s.DraftWidth, s.DraftHeight, s.DraftPlacement, s.DraftLeft, s.DraftTop) = (1320, 800, "remember", -32000, -32000);
         var w = new OverlayWindow { FollowClient = false, SandboxMode = true, ShowLoadoutWindow = ShowHidden };
+        LoadoutAsk.InDraft = () => false;   // закрытие и драфт — Leave.cs
         ShowHidden(w);
         RunePage? runes = null;
         IReadOnlyList<int>? spells = null, items = null;
@@ -329,6 +330,8 @@ internal static partial class Program
         Snap(p, shots, "4-items.png");
         var tile = All<StackPanel>(p).First(x => x.Tag is 3143 or 3068);
         Tip(tile, ItemIcons.NameOf((int)tile.Tag), shots, "6-tip-item.png");
+        Press(ByText(p, Loc.T("own.save")).First());   // на панели — только сохранённая
+        Wait(0.2);
         Tip((FrameworkElement)((StackPanel)w.FindName("OwnItemsMini")).Children[0], "", shots, null);
         p.Choose(ItemCatalog.Class.Tank);
         var tanks = p.Shown.Count;
@@ -392,22 +395,24 @@ internal static partial class Program
         Check("страница поменялась — рамка снова жёлтая", Gold(face.BorderBrush), face.BorderBrush);
         Check("«Сохранить» записало, зелёное погасло: в игре прежняя", !p.Dirty && ByText(p, Loc.T("own.saved")).Any()
               && export.BorderBrush != Green && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
-        var sure = LoadoutAsk.Sure;
+        var choose = LoadoutAsk.Choose;
         var asked = 0;
-        LoadoutAsk.Sure = (_, _, _) => { asked++; return false; };
+        LoadoutAsk.Choose = (_, _, _, _) => { asked++; return 1; };
         var kept = p.Page.Print();
         p.Click(3143, -1, -1);
         w.HideRunes(); Wait(0.2);
         Check("драфт сменился, а правки не сохранены — окно не закрыто и не спрашивает", p.IsVisible && asked == 0);
         ShowRunes(w, Shen); Wait(0.4);
         p.Close();
-        Check("закрывают несохранённое — вопрос; «нет» — на диске прежнее", asked == 1 && Loadouts.SelectedFor(Shen)!.Print() == kept);
-        LoadoutAsk.Sure = sure;
+        Check("закрывают несохранённое — вопрос; «не сохранять» — на диске прежнее", asked == 1 && Loadouts.SelectedFor(Shen)!.Print() == kept);
+        LoadoutAsk.Choose = choose;
         p = w.OpenItemPages()!; Wait(0.5);
         Press(ByText(p, Loc.T("own.export")).First());
         Wait(0.3);
         p.NewPage();
-        Check("новая страница — три пустых раздела и она выбрана", Loadouts.ItemsFor(Shen).Count == 2
+        Check("новая страница — три пустых раздела, сама не записывается", p.Page.Sections is [{ Items.Count: 0 }, _, _] && Loadouts.ItemsFor(Shen).Count == 1);
+        Press(ByText(p, Loc.T("own.save")).First());
+        Check("«Сохранить» записывает её, и она выбрана", Loadouts.ItemsFor(Shen).Count == 2
               && Loadouts.SelectedFor(Shen)!.Sections is [{ Items.Count: 0 }, _, _]);
         Press(ByText(p, Loc.T("own.delete")).First());
         Check("«Удалить» сначала переспрашивает", Loadouts.ItemsFor(Shen).Count == 2);

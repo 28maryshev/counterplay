@@ -48,6 +48,7 @@ public partial class OverlayWindow
     public void SetGameActive(bool active)
     {
         if (_gameActive != active) Log.Write(active ? "игра началась" : "игра закончилась");
+        if (_gameActive != active) Dispatcher.InvokeAsync(active ? LoadoutsForGame : ShowLeftovers);
         _gameActive = active;
     }
 
@@ -124,7 +125,7 @@ public partial class OverlayWindow
         menu.Items.Add(Loc.T("settings.title"), null, (_, _) =>
             Dispatcher.Invoke(() => OnSettings(this, new RoutedEventArgs())));
 
-        menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => System.Windows.Application.Current.Shutdown());
+        menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => Quit());
         _tray.ContextMenuStrip = menu;
 
         Closed += (_, _) => { _tray?.Dispose(); _tray = null; };
@@ -184,5 +185,6 @@ public partial class OverlayWindow
         _inTray = false;
         if (_tray != null) _tray.Visible = false;
         Show();
+        FollowAccount();   // в трее спросить было некого
     });
 }

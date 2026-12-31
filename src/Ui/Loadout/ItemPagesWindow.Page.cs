@@ -174,12 +174,15 @@ internal sealed partial class ItemPagesWindow
 
     private void RenderFoot()
     {
+        // Правка — сразу в черновик: погаснет свет, а она на месте.
+        if (Dirty) LoadoutDrafts.SetItems(_page); else LoadoutDrafts.DropItems(_page.Id);
+        var unsaved = Dirty || !_stored;
         var undo = LoadoutUi.Button(Loc.T("own.undo"), LoadoutUi.Look.Plain, Undo, 44, 14);
         undo.ToolTip = Loc.T("own.undoTip");
         LoadoutUi.Enable(undo, _undo.Count > 0);
         _undoHost.Content = undo;
-        var save = LoadoutUi.Button(Loc.T(Dirty ? "own.save" : "own.saved"), LoadoutUi.Look.Gold, Save, 44, 14);
-        LoadoutUi.Enable(save, Dirty);
+        var save = LoadoutUi.Button(Loc.T(unsaved ? "own.save" : "own.saved"), LoadoutUi.Look.Gold, Save, 44, 14);
+        LoadoutUi.Enable(save, unsaved);
         _saveHost.Content = save;
         var done = _exported is not null && _exported == _page.Print();
         _go = LoadoutUi.Button(Loc.T("own.export"), done ? LoadoutUi.Look.Green : LoadoutUi.Look.CyanFull,

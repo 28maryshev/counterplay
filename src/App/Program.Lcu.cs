@@ -29,6 +29,7 @@ partial class Program
         // узнает. Раньше перечитывались только пулы: график и LP с другого
         // компьютера ждали минутного обновления профиля, а настройки — до
         // перезапуска (и до него их затирало сохранение из памяти).
+        overlay.LoadoutsClosed += () => ApplyUpdateIfIdle(overlay);
         SyncClient.Pulled = files => overlay.Dispatcher.InvokeAsync(() =>
         {
             if (files.Contains("pools.json"))

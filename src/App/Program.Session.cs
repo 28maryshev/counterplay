@@ -131,6 +131,7 @@ partial class Program
         overlay.Slots = new SlotsClient(() => RuneSlots.ReadAsync(http, ct),
                                         (seen, want) => RuneSlots.WriteAsync(http, seen, want, ct),
                                         id => RuneSlots.EnableAsync(http, id, ct));
+        overlay.FollowAccount();
         overlay.ExportItemPageHandler = (page, name) => RunesImporter.ExportItemPageAsync(http, page, name, ct);
         overlay.ApplySpellsHandler = spells => RunesImporter.ApplySpellsAsync(http, spells, ct);
         overlay.ExportBuildHandler = (core, full, alt, role, id, name) =>
@@ -283,6 +284,7 @@ partial class Program
                 // Кнопки пула — сразу: ниже ранг может не прочитаться, и выход
                 // до перерисовки оставил бы на экране пулы прежнего аккаунта.
                 overlay.RefreshPoolMode();
+                overlay.FollowAccount();
 
                 // Синхронизация — и здесь, а не только при старте. Программа
                 // часто стартует раньше, чем игрок вошёл в клиент (автозапуск с

@@ -95,6 +95,7 @@ public partial class OverlayWindow : Window
     public OverlayWindow()
     {
         InitializeComponent();
+        LoadoutAsk.InDraft = () => _lastDraft is not null;
 
         // Логотип окна (если есть assets\logo.ico) — иначе стандартный.
         try { if (File.Exists(LogoPath)) Icon = new BitmapImage(new Uri(LogoPath)); }
@@ -197,8 +198,7 @@ public partial class OverlayWindow : Window
         // в панели (владелец, 22.11). Вернуть — запуском или «Показать окно»
         // в панели, или из трея.
         if (SandboxMode) { HideToTray(userInitiated: true); return; }
-        if (ConfirmWindow.Ask(Loc.T("quit.question"), Loc.T("quit.yes"), Loc.T("quit.no"), this))
-            System.Windows.Application.Current.Shutdown();
+        if (ConfirmWindow.Ask(Loc.T("quit.question"), Loc.T("quit.yes"), Loc.T("quit.no"), this)) Quit();
     }
 
     /// Alt+F4 в песочнице — то же, что крестик: окно прячется. Выход из
@@ -211,6 +211,7 @@ public partial class OverlayWindow : Window
             e.Cancel = true;
             HideToTray(userInitiated: true);
         }
+        LoadoutWindows.CloseOwned(this, e);
         base.OnClosing(e);
     }
 

@@ -100,6 +100,7 @@ public partial class OverlayWindow
                 // на середине. Положение запоминаем здесь: окно ещё стоит там,
                 // где его оставили, а до вида сайдбара дело дойдёт следующим шагом.
                 RememberDraftPlacement();
+                if (_lastDraft is not null) LoadoutDrafts.DraftOver();
                 StopPickTimer();               // додж в мой ход — отсчёт не переживает драфт
                 StopDamageWarnings();          // и мигание перекоса урона
                 _enemyRoleOverrides.Clear();   // конец драфта — сброс меток
@@ -145,6 +146,7 @@ public partial class OverlayWindow
             _lastBans  = bans;
             _lastRecs  = null;
             _lastHoverHistory = hovers;
+            if (draft is null && _lastRawDraft is not null) LoadoutDrafts.DraftOver();
             _lastRawDraft = draft;
             _lastDraft = draft != null ? ApplyEnemyRoleOverrides(draft) : null;
 

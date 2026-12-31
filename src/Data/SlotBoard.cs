@@ -187,6 +187,10 @@ public sealed partial class SlotBoard
         if (Reserve.RemoveAll(p => p.Id == id) > 0) SaveReserve(id);
     }
 
+    /// Страница доски по номеру: из слота или из запаса.
+    public Loadouts.SavedRunes? Find(string id) =>
+        Slots.OfType<Loadouts.SavedRunes>().Concat(Reserve).FirstOrDefault(p => p.Id == id);
+
     private bool InReserve(Loadouts.SavedRunes page) =>
         Reserve.Any(r => Loadouts.Same(r.ToPage(), page.ToPage()));
 

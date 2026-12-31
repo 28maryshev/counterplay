@@ -70,6 +70,17 @@ public static partial class Loadouts
     /// С другого компьютера пришли руны и предметы, собранные отдельно от здешних.
     public static bool HasIncoming => File.Exists(IncomingPath);
 
+    /// Сколько страниц рун и предметов здесь и в пришедшей копии.
+    public static (int Runes, int Items, int TheirRunes, int TheirItems) IncomingCounts
+    {
+        get
+        {
+            var (a, b) = (Load(), new Store());
+            try { b = Parse(File.ReadAllText(IncomingPath)); } catch { /* скажет Accept */ }
+            return (a.Runes.Count, a.Items.Count, b.Runes.Count, b.Items.Count);
+        }
+    }
+
     /// <summary>
     /// Решение игрока: добавить пришедшее к своему или заменить своё пришедшим.
     /// false — не помещается в запас (добавлять некуда) или не прочиталось.

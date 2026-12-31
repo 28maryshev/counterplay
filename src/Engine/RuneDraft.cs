@@ -44,6 +44,18 @@ public sealed class RuneDraft(
             Shards[i] = i < p.Shards.Count && ShardRows[i].Contains(p.Shards[i]) ? p.Shards[i] : ShardRows[i][0];
     }
 
+    /// Вернуть недособранный выбор как был: пустые места остаются пустыми.
+    public void Restore(RunePage p)
+    {
+        (Primary, Sub) = (p.Primary, p.Sub);
+        for (var i = 0; i < 4; i++) Perks[i] = i < p.Perks.Count ? p.Perks[i] : 0;
+        for (var i = 0; i < 3; i++) Shards[i] = i < p.Shards.Count ? p.Shards[i] : 0;
+        _second = [.. p.Secondary.Where(id => id != 0)];
+    }
+
+    /// Ничего не выбрано.
+    public bool Empty => Primary == 0 && Sub == 0 && Shards.All(s => s == 0);
+
     public void SetPrimary(int style)
     {
         if (style == Primary) return;

@@ -66,6 +66,7 @@ sealed partial class SettingsWindow : Window
         _body = new ContentControl { Content = Build() };
         Content = Shell();
         Closed += (_, _) => HidePreview();
+        LoadoutWindows.Guard(this);
     }
 
     // Код страны для флага. Язык и страна совпадают не всегда: португальский

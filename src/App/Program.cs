@@ -176,7 +176,7 @@ partial class Program
                 // останавливается — значит, и так закрываемся; иначе просим
                 // закрыться, не дожидаясь.
                 if (!overlay.Dispatcher.HasShutdownStarted)
-                    overlay.Dispatcher.BeginInvoke(new Action(() => app.Shutdown()));
+                    overlay.Dispatcher.BeginInvoke(new Action(OverlayWindow.Quit));
             }
         });
 

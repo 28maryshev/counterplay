@@ -30,7 +30,11 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout");
+        // Части идут порознь и одновременно: data — хранение и клиент без окон, panel —
+        // панель и три окна, leave — закрытие и черновики. Не названа — всё подряд.
+        var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
+        bool Runs(string p) => part.Length == 0 || part == p;
+        var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout" + part);
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         Directory.CreateDirectory(root);
         AppPaths.RootOverride = root;
@@ -43,9 +47,10 @@ internal static partial class Program
         Loc.SetLanguage(Environment.GetEnvironmentVariable("SHOT_LANG") ?? "ru");
         try
         {
+            Assets();
+            if (Runs("data")) {
             FlashMemory();
             ToClient().GetAwaiter().GetResult();
-            Assets();
             Rules();
             Store(root);
             Slots().GetAwaiter().GetResult();
@@ -54,16 +59,17 @@ internal static partial class Program
             Computers();
             Items().GetAwaiter().GetResult();
             Advice();
-            // Без окон — секунды вместо минуты, пока правишь хранение.
-            if (Environment.GetEnvironmentVariable("OWN_PART") == "data") return _fails == 0 ? 0 : 1;
+            }
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/Counterplay;component/src/Ui/Theme.xaml", UriKind.Relative) });
-            if (RecommendationEngine.FindDb() is { } db)
+            if (part == "data") { }
+            else if (RecommendationEngine.FindDb() is { } db)
             {
                 using var engine = RecommendationEngine.Create(db, "emerald");
                 engine.Mastery = new Dictionary<int, long>();
-                Window(engine, args.FirstOrDefault());
+                if (Runs("panel")) Window(engine, args.FirstOrDefault());
+                if (Runs("leave")) Leaving(engine, args.FirstOrDefault());
             }
             else Console.WriteLine("базы нет — окно проверять нечем");
             app.Shutdown();

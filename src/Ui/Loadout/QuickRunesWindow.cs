@@ -12,9 +12,11 @@ namespace Counterplay;
 /// потом руны в них. Экспорт сразу
 /// отправляет страницу в клиент и закрывает окно; «В слот» сохраняет её на аккаунт.
 /// </summary>
-internal sealed class QuickRunesWindow : Window
+internal sealed class QuickRunesWindow : Window, ILoadoutWindow
 {
     private readonly RunePicker _picker;
+    private readonly int _champ;
+    private readonly ContentControl _clear = new() { Margin = new Thickness(8, 0, 0, 0) };
     private readonly SlotBoard _board;
     private readonly string _name;
     private readonly Func<RunePage, Task<Sent>> _export;
@@ -25,17 +27,25 @@ internal sealed class QuickRunesWindow : Window
 
     internal RunePicker Picker => _picker;
 
-    public QuickRunesWindow(string champion, Func<SlotsClient?> client, Func<RunePage, Task<Sent>> export)
+    public QuickRunesWindow(int champ, string champion, Func<SlotsClient?> client, Func<RunePage, Task<Sent>> export)
     {
         _export = export;
         _name = champion;
+        _champ = champ;
         _board = new SlotBoard(client);
         Title = Loc.T("own.quick");
         Background = new SolidColorBrush(PoolSettingsWindow.Bg);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         PoolUi.Apply(this);
 
-        _picker = new RunePicker(new RuneDraft(RuneIcons.SlotOf, []));
+        var draft = new RuneDraft(RuneIcons.SlotOf, []);
+        // Закрыли недособранным — в этом же драфте выбор на месте.
+        if (LoadoutDrafts.QuickOf(champ) is { } was)
+        {
+            draft.Restore(was);
+            ShowClear();
+        }
+        _picker = new RunePicker(draft);
         _picker.Changed += Refresh;
         _go = LoadoutUi.Button(Loc.T("own.export"), LoadoutUi.Look.CyanFull, () => _ = ExportAsync(), 44, 15);
         _toSlot = LoadoutUi.Button(Loc.T("own.toSlot"), LoadoutUi.Look.Gold, () => _ = ToggleSlotsAsync(), 44, 15);
@@ -44,6 +54,8 @@ internal sealed class QuickRunesWindow : Window
         var bar = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(_toSlot, Dock.Right);
         bar.Children.Add(_toSlot);
+        DockPanel.SetDock(_clear, Dock.Right);
+        bar.Children.Add(_clear);
         bar.Children.Add(_go);
         var body = new StackPanel();
         body.Children.Add(_picker);
@@ -71,8 +83,22 @@ internal sealed class QuickRunesWindow : Window
         Refresh();
     }
 
+    public bool Finishing => false;
+
+    /// Спрашивать не о чем: выбор уже в черновике до конца драфта.
+    public void CloseQuietly() => Close();
+
+    private void ShowClear() => _clear.Content = LoadoutUi.Button(Loc.T("own.clear"), LoadoutUi.Look.Plain, () =>
+    {
+        _picker.Draft.Restore(new RunePage(0, 0, [], [], [], 0, 0));
+        _picker.Render();
+        _clear.Content = null;
+        Refresh();
+    }, 44, 15);
+
     private void Refresh()
     {
+        LoadoutDrafts.SetQuick(_champ, _picker.Draft.Empty ? null : _picker.Draft.ToPage());
         LoadoutUi.Enable(_go, _picker.Draft.Complete);
         LoadoutUi.Enable(_toSlot, _picker.Draft.Complete);
         _say.Visibility = Visibility.Collapsed;
@@ -92,7 +118,7 @@ internal sealed class QuickRunesWindow : Window
         LoadoutUi.Enable(_go, false);
         var result = await _export(_picker.Draft.ToPage());
         _busy = false;
-        if (result == Sent.Ok) { Close(); return; }
+        if (result == Sent.Ok) { Used(); Close(); return; }
         LoadoutUi.Enable(_go, true);
         Say(result.Say("own.refusedRunes"));
     }
@@ -119,6 +145,9 @@ internal sealed class QuickRunesWindow : Window
         }
     }
 
+    /// Выбор пошёл в дело: следующий раз окно снова пустое.
+    private void Used() => LoadoutDrafts.SetQuick(_champ, null);
+
     private string PageName(RunePage p) => $"{_name} - {RuneIcons.NameOf(p.Perks[0])}";
 
     private async Task PutAsync(int slot)
@@ -130,6 +159,7 @@ internal sealed class QuickRunesWindow : Window
         var sent = await _board.SaveAsync(PoolStore.AccountPuuid);
         _busy = false;
         _slots.Visibility = Visibility.Collapsed;
+        if (sent == Sent.Ok) Used();
         Say(sent == Sent.Ok ? Loc.T("own.savedToSlot", slot + 1) : sent.Say(), sent == Sent.Ok);
     }
 
@@ -139,6 +169,7 @@ internal sealed class QuickRunesWindow : Window
         var page = _picker.Draft.ToPage();
         var ok = Loadouts.AddRunes(PageName(page), page);
         _slots.Visibility = Visibility.Collapsed;
+        if (ok) Used();
         Say(Loc.T(ok ? "own.savedToReserve" : "own.full"), ok);
     }
 }

@@ -37,6 +37,8 @@ partial class Program
         var staged = _updateStaged;
         if (staged is null) return;
         if (!_restartSafe || overlay.GameActive) return;
+        // Игрок собирает руны или предметы — перезапуск подождёт: закроет окно, позовут снова.
+        if (overlay.LoadoutOpen) return;
         if (AlreadyFailed(staged.Version?.ToString())) { _updateStaged = null; return; }
 
         _updateStaged = null;

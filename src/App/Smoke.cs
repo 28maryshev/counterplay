@@ -467,8 +467,10 @@ internal static class Smoke
                 w.Slots = MockSlots.Client();
                 try
                 {
-                    foreach (var win in new Window?[] { w.OpenQuickRunes(), w.OpenOwnRunes(), w.OpenItemPages() })
+                    // По одному: «Быстрый выбор» и «Свои руны» вместе не открыты.
+                    foreach (var open in new Func<Window?>[] { w.OpenQuickRunes, () => w.OpenOwnRunes(), w.OpenItemPages })
                     {
+                        var win = open();
                         await Settle();
                         if (win is not { IsVisible: true })
                             throw new InvalidOperationException("окно своих рун или предметов не открылось");

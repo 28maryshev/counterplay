@@ -168,6 +168,7 @@ public partial class OverlayWindow
             _phaseRaw = rawPhase;
             _readyPhaseRaw = rawPhase;
             ShowReadyCore();
+            FollowAccount();
 
             if (left && _heldSession is { } held)
             {

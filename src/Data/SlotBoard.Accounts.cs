@@ -11,6 +11,16 @@ public sealed partial class SlotBoard
     /// Аккаунт расстановку видел: больше о ней не спрашиваем.
     public void Seen(string? puuid) => Loadouts.MarkSeen(puuid, Slots.Select(p => p?.ToPage()));
 
+    /// Страницы слотов, которых нет в расстановке с другого аккаунта, и её страницы,
+    /// которых нет здесь. Второе пусто — брать оттуда нечего.
+    public (IReadOnlyList<string> Here, IReadOnlyList<string> There) Differ()
+    {
+        var mine = Slots.OfType<Loadouts.SavedRunes>().ToList();
+        var theirs = Loadouts.Arrangement;
+        static bool In(IEnumerable<Loadouts.SavedRunes> l, Loadouts.SavedRunes p) => l.Any(x => Loadouts.Same(x.ToPage(), p.ToPage()));
+        return ([.. mine.Where(p => !In(theirs, p)).Select(p => p.Name)], [.. theirs.Where(p => !In(mine, p)).Select(p => p.Name)]);
+    }
+
     /// Страницы в порядке слотов и те, которым в слотах места нет, — в запас.
     private (List<Loadouts.SavedRunes> Order, List<Loadouts.SavedRunes> Extra) Plan(How how)
     {

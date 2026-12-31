@@ -8,32 +8,56 @@ namespace Counterplay;
 /// </summary>
 internal static class LoadoutAsk
 {
-    public static Func<Window, string, string, string, string, int?> Pick { get; set; } = Confirm.Pick;
+    /// Несколько кнопок в ряд; крестик и Esc — null.
+    public static Func<Window, string, string, string[], int?> Choose { get; set; } = Confirm.Choose;
     public static Func<Window, string, string, bool> Sure { get; set; } = Confirm.Ask;
-    public static Action<Window, string, string> Tell { get; set; } = Confirm.Tell;
 
-    /// Отложил ответ — до следующего запуска не переспрашиваем.
-    private static bool _later;
+    /// Идёт драфт: на вопросы времени нет, правки уходят в черновик.
+    public static Func<bool> InDraft { get; set; } = () => false;
 
-    /// <summary>
-    /// «На этом аккаунте уже есть другие предметы и руны»: добавить или заменить,
-    /// и отдельно — точно ли (владелец, 31.12). null — передумал.
-    /// </summary>
-    public static bool? AddOrReplace(Window owner)
+    /// Программа закрывается: спрашивать поздно, черновики уже на диске.
+    public static bool Quitting { get; set; }
+
+    public enum Leaving { Save, Drop, Stay }
+
+    /// Уходят с несохранённым (В1). Крестик и Esc — остаться: нечаянное нажатие
+    /// ничего не теряет.
+    public static Leaving Leave(Window owner, string text, bool canSave = true)
     {
-        var title = Loc.T("own.syncTitle");
-        if (Pick(owner, title, Loc.T("own.syncAsk"), Loc.T("own.syncAdd"), Loc.T("own.syncReplace")) is not { } what)
-            return null;
-        var replace = what == 1;
-        return Sure(owner, title, Loc.T(replace ? "own.syncSureReplace" : "own.syncSureAdd")) ? replace : null;
+        string[] buttons = canSave
+            ? [Loc.T("own.save"), Loc.T("own.dontSave"), Loc.T("own.stay")]
+            : [Loc.T("own.dontSave"), Loc.T("own.stay")];
+        var got = Choose(owner, owner.Title, text, buttons);
+        return (got, canSave) switch
+        {
+            (0, true) => Leaving.Save,
+            (1, true) or (0, false) => Leaving.Drop,
+            _ => Leaving.Stay,
+        };
     }
 
-    /// С другого компьютера пришли руны и предметы, собранные отдельно от здешних.
-    public static void Incoming(Window owner)
+    /// На аккаунте свои страницы, с другого ждут его: true — заменить, false —
+    /// добавить, null — потом.
+    public static bool? Account(Window owner, IEnumerable<string> here, IEnumerable<string> there)
     {
-        if (!Loadouts.HasIncoming || _later) return;
-        if (AddOrReplace(owner) is not { } replace) { _later = true; return; }
-        if (!Loadouts.Accept(replace)) { Tell(owner, Loc.T("own.syncTitle"), Loc.T("own.full")); _later = true; }
-        else _ = SyncClient.AfterEditAsync(PoolStore.AccountPuuid, "свои руны и предметы");
+        var (mine, theirs) = (LoadoutUi.Names(here), LoadoutUi.Names(there));
+        return AddOrReplace(owner, Loc.T("own.syncAsk", mine, theirs), "own.syncAdd", "own.syncReplace",
+                            Loc.T("own.syncSureAdd", theirs), Loc.T("own.syncSureReplace", mine));
+    }
+
+    /// На другом компьютере собрали своё, отдельно от здешнего.
+    public static bool? Computer(Window owner)
+    {
+        var (runes, items, theirRunes, theirItems) = Loadouts.IncomingCounts;
+        return AddOrReplace(owner, Loc.T("own.pcAsk", runes, items, theirRunes, theirItems), "own.pcAdd", "own.pcReplace",
+                            Loc.T("own.pcSureAdd"), Loc.T("own.pcSureReplace", runes, items));
+    }
+
+    private static bool? AddOrReplace(Window owner, string text, string add, string replace, string sureAdd, string sureReplace)
+    {
+        var title = Loc.T("own.syncTitle");
+        var what = Choose(owner, title, text, [Loc.T(add), Loc.T(replace), Loc.T("own.later")]);
+        if (what is not (0 or 1)) return null;
+        return Sure(owner, title, what == 1 ? sureReplace : sureAdd) ? what == 1 : null;
     }
 }

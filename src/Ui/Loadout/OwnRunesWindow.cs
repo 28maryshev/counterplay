@@ -23,7 +23,6 @@ internal sealed partial class OwnRunesWindow : Window
 
     private readonly SlotBoard _board;
     private readonly IReadOnlyList<RunePage> _popular;
-    private readonly string? _puuid = PoolStore.AccountPuuid;
     private readonly int _version = Loadouts.Version;
     private readonly Grid _root = new() { Margin = new Thickness(16, 14, 16, 14) };
 
@@ -34,12 +33,17 @@ internal sealed partial class OwnRunesWindow : Window
     private readonly TextBox _search;
     private readonly Border _new;
     private readonly ContentControl _save = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly ContentControl _others = new();
     private readonly TextBlock _say = LoadoutUi.Text("", 13, LoadoutUi.Muted);
     private readonly Grid _pages;
     private string? _pick;     // страница запаса, которой ищут слот
     private bool _busy;
+    private bool _room;        // открыто, чтобы освободить место: вопросы о других аккаунтах — потом
 
     internal SlotBoard Board => _board;
+
+    /// Аккаунт, чьи слоты на экране.
+    private string? Puuid { get; set; } = PoolStore.AccountPuuid;
 
     public OwnRunesWindow(Func<SlotsClient?> client, IReadOnlyList<RunePage> popular)
     {
@@ -64,18 +68,15 @@ internal sealed partial class OwnRunesWindow : Window
         {
             if (e.Key != Key.Escape) return;
             e.Handled = true;
-            if (_editing) Back(); else if (_pick is not null) { _pick = null; Render(); } else Close();
+            if (_editing) _ = BackAsync(); else if (_pick is not null) { _pick = null; Render(); } else Close();
         };
         WireDrag();
         Loadouts.Changed += OnStoreChanged;
         Closed += (_, _) => Loadouts.Changed -= OnStoreChanged;
         Loaded += async (_, _) => await StartAsync();
-        Closing += (_, _) =>
-        {
-            if (_board.Dirty && LoadoutAsk.Sure(this, Title, Loc.T("own.unsaved"))) _ = _board.SaveAsync(_puuid);
-            // Правки едут на другие компьютеры сразу, как и прочие настройки.
-            if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(_puuid, "свои руны");
-        };
+        Closing += OnClosing;
+        // Правки едут на другие компьютеры сразу, как и прочие настройки.
+        Closed += (_, _) => { if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(Puuid, "свои руны"); };
         Render();
     }
 
@@ -117,7 +118,11 @@ internal sealed partial class OwnRunesWindow : Window
         var foot = new DockPanel { Margin = new Thickness(0, 10, 12, 0) };
         DockPanel.SetDock(_save, Dock.Left);
         foot.Children.Add(_save);
+        _others.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(_others, Dock.Right);
+        foot.Children.Add(_others);
         _say.Margin = new Thickness(12, 0, 0, 0);
+        _say.TextWrapping = TextWrapping.Wrap;
         foot.Children.Add(_say);
 
         _count.Margin = new Thickness(0, 0, 0, 12);
@@ -140,44 +145,35 @@ internal sealed partial class OwnRunesWindow : Window
 
     private async Task StartAsync()
     {
-        LoadoutAsk.Incoming(this);
         await _board.ReadAsync();
-        Render();
-        await FollowOtherAccountAsync();
+        RestoreDrafts();
+        await FollowOthersAsync();
         await RuneIcons.WarmAsync(CancellationToken.None);
         if (IsLoaded && !_editing) Render();
     }
 
-    /// Расстановку сохранили на другом аккаунте: здесь пусто — ставим её же,
-    /// есть другие страницы — спрашиваем.
-    private async Task FollowOtherAccountAsync()
+    /// Расстановку сохранили на другом аккаунте или приехала с другого компьютера.
+    internal async Task FollowOthersAsync(bool press = false)
     {
-        var what = _board.SyncFor(_puuid);
-        if (what == Loadouts.SlotSync.Nothing) return;
-        bool taken;
-        if (what == Loadouts.SlotSync.Take) taken = _board.FollowArrangement();
-        else if (LoadoutAsk.AddOrReplace(this) is { } replace) taken = _board.TakeArrangement(replace);
-        else
-        {
-            _board.Seen(_puuid);   // отказался — больше не спрашиваем
-            return;
-        }
-        if (!taken) { Say(NoRoom(), LoadoutUi.Bad); return; }
-        var sent = await _board.SaveAsync(_puuid, bySync: true);
-        Say(sent == Sent.Ok ? Loc.T("own.synced") : sent.Say("own.saveFailed"), sent == Sent.Ok ? LoadoutUi.Green : LoadoutUi.Bad);
-        Render();
+        if (_busy || _room && !press) return;
+        Lock(true);
+        var said = await LoadoutSync.RunAsync(this, _board, Puuid, press);
+        Lock(false);
+        if (said is not null) Say(said.Text, said.Ok switch { true => LoadoutUi.Green, false => LoadoutUi.Bad, _ => LoadoutUi.Muted });
+        if (!_editing) Render();
     }
 
-    /// Заменить нельзя, не потеряв страниц: каким не хватило места в запасе.
-    private string NoRoom()
+    /// Пока клиент отвечает, страницы не двигаем: он получил бы одно, а на доске другое.
+    private void Lock(bool on)
     {
-        var (names, need) = _board.NoRoom(replace: true);
-        return need > 0 ? Loc.T("own.noRoom", LoadoutUi.Names(names), need) : Loc.T("own.full");
+        _busy = on;
+        _pages.IsHitTestVisible = !on;
     }
 
     /// «Применить руны» не нашло места: лишнюю страницу удаляют здесь.
     internal void AskForRoom()
     {
+        _room = true;
         Say(Loc.T("own.fullApply"), LoadoutUi.Bad);
     }
 
@@ -216,6 +212,11 @@ internal sealed partial class OwnRunesWindow : Window
                                     () => _ = SaveAsync(), 40, 14);
         LoadoutUi.Enable(save, _board.Dirty);
         _save.Content = save;
+        // Расставлено не так, как на другом аккаунте, — взять оттуда можно всегда (С11).
+        var others = _board.Online && _board.Differ().There.Count > 0;
+        _others.Content = others ? LoadoutUi.Button(Loc.T("own.takeOthers"), LoadoutUi.Look.Plain, () => _ = FollowOthersAsync(press: true), 40, 13) : null;
+        LoadoutUi.Enable(_others, !_board.Dirty);
+        Remember();
     }
 
     private void RenderReserve()
@@ -354,25 +355,35 @@ internal sealed partial class OwnRunesWindow : Window
 
     // ── Действия ────────────────────────────────────────────────────────────
 
-    private async Task SaveAsync()
+    /// true — клиент принял расстановку.
+    private async Task<bool> SaveAsync()
     {
-        if (_busy || !_board.Dirty) return;
-        _busy = true;
-        Say(Loc.T("runes.applying"));
-        var sent = await _board.SaveAsync(_puuid);
-        _busy = false;
+        if (_busy) return false;
+        if (!_board.Dirty) return true;
+        Lock(true);
+        Say(Loc.T("own.saving"));
+        var sent = await _board.SaveAsync(Puuid);
+        Lock(false);
         Say(sent == Sent.Ok ? "" : sent.Say("own.saveFailed"), LoadoutUi.Bad);
         Render();
+        Finish(sent == Sent.Ok);
+        return sent == Sent.Ok;
     }
 
     private async Task EnableAsync(int slot)
     {
         if (_busy || _board.Slots[slot] is not { } page) return;
-        _busy = true;
-        var sent = await _board.EnableAsync(slot, _puuid);
-        _busy = false;
+        Lock(true);
+        Say(Loc.T("own.sending"));
+        var sent = await _board.EnableAsync(slot, Puuid);
+        Lock(false);
         Say(sent == Sent.Ok ? "" : sent.Say(), LoadoutUi.Bad);
         Render();
-        if (sent == Sent.Ok) Enabled?.Invoke(page.Name, page.ToPage());
+        if (sent == Sent.Ok)
+        {
+            Enabled?.Invoke(page.Name, page.ToPage());
+            if (LoadoutAsk.InDraft()) CloseQuietly();   // дело сделано, драфт не ждёт (Р2)
+        }
+        Finish(sent == Sent.Ok);
     }
 }

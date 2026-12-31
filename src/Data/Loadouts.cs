@@ -97,7 +97,7 @@ public static partial class Loadouts
     private static string? _root;
 
     /// Песочница держит своё в своей папке: страницы игрока она не трогает.
-    private static string Dir => Sandbox.Active ? Sandbox.Dir : AppPaths.Root;
+    internal static string Dir => Sandbox.Active ? Sandbox.Dir : AppPaths.Root;
 
     private static string FilePath => Path.Combine(Dir, "loadouts.json");
 

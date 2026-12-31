@@ -139,8 +139,11 @@ public partial class OverlayWindow
     {
         if (_quick is { IsVisible: true }) { _quick.Activate(); return _quick; }
         if (_runeStats is null) return null;
+        // Две доски слотов сразу мешали бы друг другу. Не закрылись — остались с вопросом.
+        _ownRunes?.Close();
+        if (_ownRunes is { IsVisible: true }) return null;
         var (champ, name) = (_runeChampId, _runeChampName);
-        _quick = new QuickRunesWindow(name, () => Slots, async page =>
+        _quick = new QuickRunesWindow(champ, name, () => Slots, async page =>
             {
                 if (ApplyRunesHandler is null) return Sent.NoClient;
                 var result = await ApplyRunesHandler(page, champ, name);
@@ -162,6 +165,7 @@ public partial class OverlayWindow
     internal OwnRunesWindow OpenOwnRunes(Window? over = null)
     {
         if (_ownRunes is { IsVisible: true }) return Raise(_ownRunes, over);
+        _quick?.Close();
         _ownRunes = new OwnRunesWindow(() => Slots, [.. _runeStats?.Keystones.Select(k => k.Page) ?? []]);
         _ownRunes.Enabled += (name, page) => RunesApplied(page, name, OwnRunesBtn);
         Present(_ownRunes, over);
@@ -172,6 +176,7 @@ public partial class OverlayWindow
     {
         if (over is { IsVisible: true }) w.Owner = over;
         else if (IsVisible) w.Owner = this;
+        w.Closed += (_, _) => LoadoutClosed();
         ShowLoadoutWindow(w);
     }
 
