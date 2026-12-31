@@ -20,7 +20,7 @@ public static class DuoNaming
         // союзников подряд, и по всем очередям в списке оказывались все, с кем
         // вообще доводилось играть, — у владельца это 182 человека.
         var games = new Dictionary<string, (string Name, int Games)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var p in SessionTracker.TopPairs(take: 10_000, queues: new[] { "solo" }))
+        foreach (var p in SessionTracker.TopPairs(take: 10_000, days: SessionTracker.WholeJournal, queues: new[] { "solo" }))
         {
             if (p.AllyPuuid.Length == 0) continue;
             var had = games.GetValueOrDefault(p.AllyPuuid);

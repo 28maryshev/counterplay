@@ -190,7 +190,7 @@ public sealed partial class PoolSettingsWindow : Window
                 .Where(id => id != 0).Distinct().ToList();
             // Ник берём тем же путём, что и заголовок раздела: из файла, иначе
             // из связок. Называть некого — строки просто не будет.
-            var nick = DuoNaming.TileNick(d, SessionTracker.TopPairs(d.FriendPuuid, 1));
+            var nick = DuoNaming.TileNick(d, SessionTracker.TopPairs(d.FriendPuuid, 1, SessionTracker.WholeJournal));
             var duo = d;   // замыкание в цикле
             _duoArea.Children.Add(Tile(d.FriendName, a.FavDuoId == d.Id,
                 () => EditDuo(d), () => DeleteDuo(d), () => Select(PoolKind.Duo, d.Id), champs,

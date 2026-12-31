@@ -219,7 +219,7 @@ public static class Party
             // не впишут — хотя вписывать уже нечего, человек известен.
             if (duo.FriendNick.Length == 0 && duo.FriendPuuid.Length > 0)
             {
-                var known = SessionTracker.TopPairs(duo.FriendPuuid, 1)
+                var known = SessionTracker.TopPairs(duo.FriendPuuid, 1, SessionTracker.WholeJournal)
                                           .FirstOrDefault(p => p.AllyName.Length > 0)?.AllyName;
                 if (!string.IsNullOrEmpty(known))
                 {

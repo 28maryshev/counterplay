@@ -41,9 +41,10 @@ public static partial class SessionTracker
         => ChampStatsMap(RecentDays, queues);
 
     /// То же с явным окном в днях (0 или меньше — за всё время).
+    /// Как и всё, что видит игрок, — не раньше начала сезона.
     public static IReadOnlyDictionary<int, (int Games, int Wins)> ChampStatsMap(int days, params string[] queues)
     {
-        var since = days > 0 ? DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeSeconds() : 0;
+        var since = Since(days, SeasonPreview ?? 0);
 
         // Песочница: свой винрейт — по её подменной истории игр (см. PreviewGames).
         if (PreviewGames is { } preview)
@@ -52,7 +53,7 @@ public static partial class SessionTracker
                 .GroupBy(g => g.MyChampionId)
                 .ToDictionary(x => x.Key, x => (x.Count(), x.Count(g => g.Win)));
 
-        var key = days + "|" + string.Join(",", queues);
+        var key = days + "|" + SeasonPreview + "|" + string.Join(",", queues);
         lock (StatsCache)
         {
             if (StatsCache.TryGetValue(key, out var c) && (DateTime.UtcNow - c.At).TotalSeconds < 20)
@@ -63,12 +64,13 @@ public static partial class SessionTracker
         try
         {
             var acc = JournalAccount(Load());
+            var season = SeasonStart(acc);
             if (acc != null)
                 foreach (var q in queues)
                     if (acc.Queues.TryGetValue(q, out var ql))
                         foreach (var g in ql.Games)
                         {
-                            if (g.ChampionId == 0) continue;
+                            if (g.ChampionId == 0 || !InSeason(g, season)) continue;
                             if (since > 0 && g.Ts > 0 && g.Ts < since) continue;   // вне окна
                             var cur = map.GetValueOrDefault(g.ChampionId);
                             map[g.ChampionId] = (cur.G + 1, cur.W + (g.Win ? 1 : 0));
@@ -117,7 +119,7 @@ public static partial class SessionTracker
     /// </summary>
     public static List<int> PlayedChamps(int days)
     {
-        var since = days > 0 ? DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeSeconds() : 0;
+        var since = Since(days, SeasonPreview ?? 0);
         string[] queues = [.. QueuesRanked, .. QueuesNormal];
         var games = new List<(int Champ, long Ts)>();
         if (PreviewGames is { } preview)
@@ -126,10 +128,11 @@ public static partial class SessionTracker
             try
             {
                 var acc = JournalAccount(Load());
+                var season = SeasonStart(acc);
                 if (acc != null)
                     foreach (var q in queues)
                         if (acc.Queues.TryGetValue(q, out var ql))
-                            games.AddRange(ql.Games.Select(g => (g.ChampionId, g.Ts)));
+                            games.AddRange(ql.Games.Where(g => InSeason(g, season)).Select(g => (g.ChampionId, g.Ts)));
             }
             catch { /* журнала нет или он битый — чемпионов нет */ }
 
@@ -255,14 +258,16 @@ public static partial class SessionTracker
     /// Для окна пулов: винрейт по линиям и чемпионы, разложенные по линиям, —
     /// обе части из одних и тех же игр, поэтому числа сверху и снизу сходятся.
     /// </summary>
-    public static IReadOnlyList<RoleGame> RoleGames(Func<int, string, double>? roleShare, int days)
-        => [.. RecentLaneGames(roleShare, days).Select(g => new RoleGame(g.Champ, g.Role, g.Queue, g.Win, g.Ts))];
+    /// <param name="wholeJournal">Вместе с прошлым сезоном — для подбора, не для экрана.</param>
+    public static IReadOnlyList<RoleGame> RoleGames(Func<int, string, double>? roleShare, int days,
+                                                    bool wholeJournal = false)
+        => [.. RecentLaneGames(roleShare, days, wholeJournal).Select(g => new RoleGame(g.Champ, g.Role, g.Queue, g.Win, g.Ts))];
 
     // Игры за окно, каждая с моей ролью: из подменной истории песочницы или из журнала.
     private static List<(long Ts, int Champ, bool Win, int? Lp, string Role, string Queue)> RecentLaneGames(
-        Func<int, string, double>? roleShare, int days)
+        Func<int, string, double>? roleShare, int days, bool wholeJournal = false)
     {
-        var since = days > 0 ? DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeSeconds() : 0;
+        var since = Since(days, wholeJournal ? 0 : SeasonPreview ?? 0);
         var games = new List<(long Ts, int Champ, bool Win, int? Lp, string Role, string Queue)>();
 
         if (PreviewGames is { } preview)
@@ -279,7 +284,7 @@ public static partial class SessionTracker
                 var s = Load();
                 var acc = s.LastAccount is { Length: > 0 } k && s.Accounts.TryGetValue(k, out var a)
                     ? a : s.Accounts.Values.FirstOrDefault();
-                if (acc != null) games.AddRange(LaneGames(acc, since, roleShare));
+                if (acc != null) games.AddRange(LaneGames(acc, since, roleShare, wholeJournal ? 0 : SeasonStart(acc)));
             }
             catch { /* журнала нет или он битый — показывать нечего */ }
         }
@@ -321,7 +326,7 @@ public static partial class SessionTracker
     // они ломали бы ровно эти игры (владелец, 12.10). Только сама игра и сам
     // чемпион.
     private static IEnumerable<(long Ts, int Champ, bool Win, int? Lp, string Role, string Queue)> LaneGames(
-        Account acc, long since, Func<int, string, double>? roleShare)
+        Account acc, long since, Func<int, string, double>? roleShare, long season)
     {
         // Состав игр из связок: (очередь, мой чемпион) → (время начала игры,
         // чемпион союзника, моя роль из связки или "").
@@ -373,7 +378,7 @@ public static partial class SessionTracker
 
         foreach (var x in all)
         {
-            if (x.G.Ts < since) continue;
+            if (x.G.Ts < since || !InSeason(x.G, season)) continue;
             var r = x.Role ?? usual.GetValueOrDefault(x.G.ChampionId) ?? PrimaryRole(x.G.ChampionId, roleShare) ?? "";
             yield return (x.G.Ts, x.G.ChampionId, x.G.Win, QueuesRanked.Contains(x.Queue) ? x.G.Lp : null, r, x.Queue);
         }

@@ -31,7 +31,9 @@ public static partial class SessionTracker
         IReadOnlyList<WrPoint> WinrateHistory,
         IReadOnlyList<LpPoint> RatingHistory);
 
-    public sealed record SessionData(string Nick, string SelectedQueue, IReadOnlyDictionary<string, QueueView> Queues);
+    /// <param name="NewSeason">Счёт начат с нуля новым сезоном, а раньше игры были.</param>
+    public sealed record SessionData(string Nick, string SelectedQueue, IReadOnlyDictionary<string, QueueView> Queues,
+                                     bool NewSeason = false);
 
     /// Ключи очередей в порядке выпадающего списка.
     public static readonly string[] QueueKeys = ["solo", "flex", "normal", "aram"];

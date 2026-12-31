@@ -365,7 +365,7 @@ public sealed partial class RecommendationEngine
         // MyHistory: кандидатов на драфт сотни, а журнал за это время не меняется.
         if (_onRole is not { } c || !ReferenceEquals(c.Src, src) || (DateTime.UtcNow - c.At).TotalSeconds >= 20)
         {
-            var map = SessionTracker.RoleGames(RoleShare, FreshDays)
+            var map = SessionTracker.RoleGames(RoleShare, FreshDays, wholeJournal: true)
                 .GroupBy(g => (g.ChampionId, g.Role))
                 .ToDictionary(x => x.Key, x => (Games: x.Count(), Wins: x.Count(g => g.Win)));
             _onRole = c = (DateTime.UtcNow, src, map);

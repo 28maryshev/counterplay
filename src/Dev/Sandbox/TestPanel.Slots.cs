@@ -143,7 +143,7 @@ sealed partial class TestPanel
         _mateOptions.Add(null);
         foreach (var d in PoolStore.Current().DuoPools)
         {
-            var nick = DuoNaming.PartnerNick(d, SessionTracker.TopPairs(d.FriendPuuid, 1));
+            var nick = DuoNaming.PartnerNick(d, SessionTracker.TopPairs(d.FriendPuuid, 1, SessionTracker.WholeJournal));
             var tile = d.FriendName.Length > 0 ? d.FriendName : "дуо-пул";
             items.Add(nick.Length > 0 && nick != tile ? $"{nick} · {tile}" : tile);
             _mateOptions.Add(d);
@@ -178,7 +178,7 @@ sealed partial class TestPanel
         // подбор его пул не видит, пока не включат «Мастерство и пулы».
         UseMatePool();
 
-        var nick = DuoNaming.PartnerNick(duo, SessionTracker.TopPairs(duo.FriendPuuid, 1));
+        var nick = DuoNaming.PartnerNick(duo, SessionTracker.TopPairs(duo.FriendPuuid, 1, SessionTracker.WholeJournal));
         Party.SandboxMate(MatePuuid(duo), nick);
 
         _mateRole = DefaultMateRole(duo);

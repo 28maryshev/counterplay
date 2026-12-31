@@ -49,6 +49,10 @@ public static partial class SessionTracker
         // обновления и т.п.) — берём последний снимок аккаунта: панель никогда
         // не пустеет, пока на диске есть данные.
         var fetched = await FetchRankedAsync(http, accountKey, ct);
+        if (await FetchRegionAsync(http, ct) is { } region && who is not null) acc.Region = region;
+        // Смена сезона — до того, как свежий ранг ляжет на прошлый.
+        if (fetched is not null) NoteEarlyReset(accountKey, acc, fetched, UnixNow);
+        EnterSeason(acc);
         var ranked = fetched ?? new Dictionary<string, Ranked>
         {
             ["solo"] = FromCache(acc.Ranked.GetValueOrDefault("solo")),
@@ -138,6 +142,12 @@ public static partial class SessionTracker
         // Догнанная старая игра встаёт на своё место, а не в конец списка.
         foreach (var key in appended.Keys) SortByTs(GetQueue(acc, key).Games);
 
+        // Дальше — ранг этого сезона: прошлый, который клиент ещё отдаёт, не
+        // даёт ни LP, ни опоры графика. После шага 4: новую ранговую игру он
+        // должен уже видеть.
+        var current = SeasonRanks(acc, ranked);
+        var seasonFrom = SeasonStart(acc);
+
         // 4a) Винрейт связок. Идём по ВСЕЙ истории, а не только по новым играм:
         //     у того, кто уже давно играет с программой, все игры «виденные», и
         //     по ним связок не набралось бы ни одной — при том что пул с другом
@@ -212,7 +222,9 @@ public static partial class SessionTracker
                               .OrderBy(h => h.CreatedSec).ToList();
             // Ранкед — сезонный винрейт, как у игр, записанных при программе
             // (шаг 6): иначе линия начиналась со 100% или 0% первой же игры.
-            var season = key is "solo" or "flex" ? SeasonWrBefore(past, ranked[key]) : null;
+            // Прошлый сезон в нынешнем счёте не лежит — его игры считаются сами.
+            var older = past.Count(h => seasonFrom > 0 && h.CreatedSec < seasonFrom);
+            var season = key is "solo" or "flex" ? SeasonWrBefore(past.Skip(older).ToList(), current[key]) : null;
             int wins = 0;
             for (int i = 0; i < past.Count; i++)
             {
@@ -222,7 +234,7 @@ public static partial class SessionTracker
                     Ts = past[i].CreatedSec > 0 ? past[i].CreatedSec : now,
                     ChampionId = past[i].ChampionId,
                     Win = past[i].Win,
-                    Wr = season?[i] ?? 100.0 * wins / (i + 1),
+                    Wr = i >= older && season is not null ? season[i - older] : 100.0 * wins / (i + 1),
                     Id = past[i].GameId,
                     Start = past[i].CreatedSec > 0 ? past[i].CreatedSec : null,
                 });
@@ -244,7 +256,7 @@ public static partial class SessionTracker
         //    дельта «съедается» и догнанная игра получает +0.
         foreach (var key in fetched is null ? [] : new[] { "solo", "flex" })
         {
-            var r = ranked[key];
+            var r = current[key];
             if (!r.HasRank) continue;
             var q = GetQueue(acc, key);
             var abs = AbsLp(r.Tier, r.Div, r.Lp);
@@ -256,7 +268,12 @@ public static partial class SessionTracker
             // сброс ранга в новом сезоне, ручная правка Riot. За одну игру
             // столько LP не теряют. Отметку двигаем, но в журнал не пишем —
             // иначе в серии появляется «−492».
-            if (Math.Abs(delta) > MaxLpPerGame)
+            //
+            // В новом сезоне за одну игру дают и больше сотни — там предел выше,
+            // но только пока игра одна: у двух сразу разница общая.
+            var limit = seasonFrom > 0 && added.Values.Count(q.Games.Contains) <= 1
+                ? MaxLpNewSeason : MaxLpPerGame;
+            if (Math.Abs(delta) > limit)
             {
                 q.LastAbsLp = abs;
                 continue;
@@ -301,7 +318,7 @@ public static partial class SessionTracker
         //     клиент отдал сезонную статистику. Дальше линия растёт от неё.
         foreach (var key in new[] {"solo", "flex"})
         {
-            var r = ranked[key];
+            var r = current[key];
             var played = r.Wins + r.Losses;
             if (!r.HasRank || played == 0) continue;
             var q = GetQueue(acc, key);
@@ -335,6 +352,17 @@ public static partial class SessionTracker
         Save(store);
 
         return BuildView(acc, nick, ranked, history);
+    }
+
+    private static async Task<string?> FetchRegionAsync(LcuHttpClient http, CancellationToken ct)
+    {
+        try
+        {
+            var (s, body) = await http.GetAsync("/riotclient/region-locale", ct);
+            return s == 200 ? ClientServerInfo.Code(ClientServerInfo.ParseField(body, "region")) : null;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return null; }
     }
 
     private sealed record Summoner(string Puuid, string Nick);

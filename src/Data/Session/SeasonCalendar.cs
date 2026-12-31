@@ -114,7 +114,7 @@ public static class SeasonCalendar
                 if (e.ValueKind != JsonValueKind.String
                     || !DateTime.TryParseExact(e.GetString(), "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture,
                                                DateTimeStyles.None, out var d)
-                    || d.Year is < 2027 or > 2100) return null;
+                    || d.Year is < 2026 or > 2100) return null;
                 dates.Add(d);
             }
             return dates.Count > 0 ? [.. dates.Order()] : null;

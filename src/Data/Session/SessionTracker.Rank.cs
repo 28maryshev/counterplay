@@ -25,11 +25,12 @@ public static partial class SessionTracker
     /// дельты за игру, поэтому идём от ТЕКУЩЕГО ранга назад, вычитая дельты: так
     /// последняя точка всегда совпадает с тем, что показывает клиент, а
     /// накопленная погрешность (игры без дельты) остаётся в прошлом.
-    private static List<LpPoint> RatingPoints(QueueLog q, Ranked r)
+    /// Игры — только этого сезона: дельты прошлого к новому рангу не ведут.
+    private static List<LpPoint> RatingPoints(IReadOnlyList<GameLog> played, Ranked r)
     {
         if (!r.HasRank) return [];
         var from = DateTimeOffset.UtcNow.AddDays(-RatingDays).ToUnixTimeSeconds();
-        var games = q.Games.Where(g => g.Ts >= from && g.Lp is not null).ToList();
+        var games = played.Where(g => g.Ts >= from && g.Lp is not null).ToList();
         var now = AbsLp(r.Tier, r.Div, r.Lp);
 
         // Дельт ещё нет (только поставили программу) — ранг-то известен: одна
@@ -104,13 +105,15 @@ public static partial class SessionTracker
         IReadOnlyDictionary<string, Ranked> ranked, IReadOnlyList<HistEntry> history)
     {
         var views = new Dictionary<string, QueueView>();
+        var start = SeasonStart(acc);
         foreach (var key in QueueKeys)
         {
             var q = GetQueue(acc, key);
-            var last5 = q.Games.AsEnumerable().Reverse().Take(5)
+            var games = q.Games.Where(g => InSeason(g, start)).ToList();
+            var last5 = games.AsEnumerable().Reverse().Take(5)
                 .Select(g => new RecentGame(g.ChampionId, g.Win, g.Lp)).ToList();
             if (last5.Count == 0) // свежая установка — показать хотя бы иконки из истории
-                last5 = history.Where(h => h.Queue == key).Take(5)
+                last5 = history.Where(h => h.Queue == key && h.CreatedSec >= start).Take(5)
                     .Select(h => new RecentGame(h.ChampionId, h.Win, null)).ToList();
             // Окно графика — три месяца, но не меньше пяти последних игр
             // (ChartWindow): старое отваливается само, а игры из истории старше
@@ -122,10 +125,10 @@ public static partial class SessionTracker
             // считаем сами (нормал/ARAM): на первых матчах он скачет от 0 до
             // 100 и навсегда растягивает шкалу. У ранговых значения приходят из
             // клиента и достоверны с первой секунды.
-            var points = !ranked2 && q.Games.Count < MinGamesForChart
+            var points = !ranked2 && games.Count < MinGamesForChart
                 ? []
                 : ChartWindow(
-                    (ranked2 ? q.Games.Select(g => (g.Ts, g.Wr)) : RunningWr(q.Games))
+                    (ranked2 ? games.Select(g => (g.Ts, g.Wr)) : RunningWr(games))
                         .Select(g => new WrPoint(DateTimeOffset.FromUnixTimeSeconds(g.Ts).LocalDateTime, g.Wr))
                         .ToList(),
                     p => p.Date, DateTimeOffset.FromUnixTimeSeconds(chartFrom).LocalDateTime);
@@ -136,31 +139,31 @@ public static partial class SessionTracker
             // запуске, старше её, и опора первой точкой ломала порядок по времени
             // (их винрейт и так сезонный, см. SeasonWrBefore).
             var anchorAt = DateTimeOffset.FromUnixTimeSeconds(q.AnchorTs).LocalDateTime;
-            if (ranked2 && q.AnchorTs >= chartFrom && points.Count > 0 && anchorAt <= points[0].Date)
+            if (ranked2 && q.AnchorTs >= Math.Max(chartFrom, start) && points.Count > 0 && anchorAt <= points[0].Date)
                 points.Insert(0, new WrPoint(anchorAt, q.AnchorWr));
 
             if (key is "solo" or "flex")
             {
-                var r = ranked[key];
+                var r = SeasonRank(acc, key, ranked[key]);
                 var g = r.Wins + r.Losses;
                 views[key] = new QueueView(
                     r.HasRank, Cap(r.Tier), r.Div, r.Lp,
                     r.HasRank ? ProgressPct(r.Tier, r.Lp) : 0,
                     r.Wins, r.Losses, g > 0 ? 100.0 * r.Wins / g : 0,
-                    last5, points, RatingPoints(q, r));
+                    last5, points, RatingPoints(games, r));
             }
             else
             {
-                int w = q.Games.Count(x => x.Win), l = q.Games.Count - w;
+                int w = games.Count(x => x.Win), l = games.Count - w;
                 views[key] = new QueueView(
                     false, "", "", 0, 0, w, l,
-                    q.Games.Count > 0 ? 100.0 * w / q.Games.Count : 0,
+                    games.Count > 0 ? 100.0 * w / games.Count : 0,
                     last5, points, []);
             }
         }
 
         var selected = QueueKeys.Contains(acc.SelectedQueue) ? acc.SelectedQueue : "solo";
-        return new SessionData(nick, selected, views);
+        return new SessionData(nick, selected, views, StartedOver(acc, start));
     }
 
     /// <summary>

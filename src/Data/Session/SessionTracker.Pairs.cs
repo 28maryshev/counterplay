@@ -335,16 +335,20 @@ public static partial class SessionTracker
         return drop;
     }
 
+    /// Окно <see cref="TopPairs"/> через все сезоны.
+    public const int WholeJournal = -1;
+
     /// <summary>
     /// Связки, сыгранные с этим человеком, — самые частые первыми.
     /// Пустой <paramref name="allyPuuid"/> — все связки со всеми.
     /// </summary>
-    /// <param name="days">Окно в днях; 0 — за всё время.</param>
+    /// <param name="days">Окно в днях; 0 — весь сезон; <see cref="WholeJournal"/> —
+    /// и прошлые сезоны: так ищут, С КЕМ играли, а не с каким счётом.</param>
     public static IReadOnlyList<PairStat> TopPairs(string? allyPuuid = null, int take = 30,
                                                   int days = 0, params string[] queues)
     {
-        var since = days > 0
-            ? DateTimeOffset.UtcNow.AddDays(-days).ToUnixTimeSeconds() : 0L;
+        var whole = days == WholeJournal;
+        var since = Since(days, whole ? 0 : SeasonPreview ?? 0);
         if (Fake(since) is { } fake)
             return fake.Where(p => (string.IsNullOrEmpty(allyPuuid)
                                     || p.AllyPuuid.Equals(allyPuuid, StringComparison.OrdinalIgnoreCase))
@@ -354,6 +358,7 @@ public static partial class SessionTracker
 
         var acc = CurrentAccount();
         if (acc is null) return [];
+        if (!whole) since = Since(days, SeasonStart(acc));   // отметки связок — начало игры
         var res = new List<PairStat>();
         foreach (var (k, r) in acc.Pairs)
         {

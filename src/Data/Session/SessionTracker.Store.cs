@@ -127,6 +127,21 @@ public static partial class SessionTracker
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<ForeignMark>? Foreign { get; set; }
+
+        // ── Смена сезона (SessionTracker.Season) ──
+        /// Сервер аккаунта (EUW, NA…): по его часам наступает граница сезона.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Region { get; set; }
+        /// Граница, на которой переход уже сделан; 0 — не было ни одного.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public long Season { get; set; }
+        /// Клиент обнулил ранг раньше даты — тогда граница здесь.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? EarlySeason { get; set; }
+        /// Ранг, с которым кончился прошлый сезон: по нему узнаётся, что клиент
+        /// всё ещё отдаёт старый.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, RankedCache>? PastRanked { get; set; }
     }
 
     /// Отпечаток убранной чужой записи: где лежала и что в ней было. Время
