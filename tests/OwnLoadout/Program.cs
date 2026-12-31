@@ -101,8 +101,17 @@ internal static partial class Program
     {
         Console.WriteLine("память Флеша:");
         FlashSide.SetAccount(Me);
-        Check("игр нет — сторону не знаем, пара как есть",
-              FlashSide.Slot is null && FlashSide.Arrange(4, 14) == (4, 14));
+        // Пары в данных лежат по номерам: Флеш то первый (4,14), то второй (3,4).
+        Check("игр нет — Флеш во всех парах на одной клавише, D",
+              FlashSide.Slot is null && FlashSide.Arrange(4, 14) == (4, 14) && FlashSide.Arrange(3, 4) == (4, 3));
+        using (var draft = JsonDocument.Parse(
+            """{"localPlayerCellId":1,"myTeam":[{"cellId":0,"spell1Id":4,"spell2Id":14},{"cellId":1,"spell1Id":7,"spell2Id":4}]}"""))
+            FlashSide.SeeDraft(draft.RootElement);
+        Check("игр нет, в клиенте Флеш на F — все пары на F, но привычкой это не считаем",
+              FlashSide.Slot is null && FlashSide.Arrange(4, 14) == (14, 4) && FlashSide.Arrange(3, 4) == (3, 4));
+        FlashSide.SetAccount("TEST-third");
+        Check("другой аккаунт — чужой выбор не в счёт", FlashSide.Arrange(3, 4) == (4, 3));
+        FlashSide.SetAccount(Me);
         FlashSide.Learn(History(Me, (500, 14, 4), (400, 4, 12), (300, 14, 4), (200, 11, 4), (100, 6, 7)), Me);
         Check("чаще на F, одна игра на D и одна без Флеша — F", FlashSide.Slot == 2, FlashSide.Slot);
         Check("пара встаёт под сторону, без Флеша — не трогаем",
@@ -143,6 +152,10 @@ internal static partial class Program
         FlashSide.SetAccount("TEST-new");
         got = await Send(12, 4);
         Check("игр не видели — как стоит в клиенте (D)", got == "4,12", got);
+        fake.Fixed[sel] = (200, """{"spell1Id":14,"spell2Id":4}""");
+        got = await Send(4, 12);
+        Check("игр не видели, в клиенте на F — уходит F, и пары на экране тоже",
+              got == "12,4" && FlashSide.Arrange(4, 3) == (3, 4), got);
 
         // Обычное обновление профиля само учит сторону.
         fake.Fixed["/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20"] =

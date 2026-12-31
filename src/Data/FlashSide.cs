@@ -83,6 +83,27 @@ public static class FlashSide
         }
     }
 
+    // Где Флеш стоит в клиенте сейчас. Только на время работы: привычкой это не
+    // считается, но пока прошлых игр не видно, лучше подсказки нет.
+    private static (string Account, int Slot) _seen;
+
+    /// Выбор в клиенте: какое заклинание на D и какое на F.
+    public static void See(long d, long f)
+    {
+        if (d != Flash && f != Flash) return;
+        lock (Lock) _seen = (Load().Last, d == Flash ? 1 : 2);
+    }
+
+    /// То же из сессии драфта (/lol-champ-select/v1/session): у игрока там оба заклинания.
+    public static void SeeDraft(JsonElement session)
+    {
+        if (session.ValueKind != JsonValueKind.Object
+            || !session.TryGetProperty("myTeam", out var team) || team.ValueKind != JsonValueKind.Array) return;
+        var cell = Long(session, "localPlayerCellId", -1);
+        foreach (var p in team.EnumerateArray())
+            if (cell >= 0 && Long(p, "cellId", -1) == cell) See(Long(p, "spell1Id"), Long(p, "spell2Id"));
+    }
+
     /// Чей это клиент: сторона у каждого аккаунта своя.
     public static void SetAccount(string? puuid)
     {
@@ -143,10 +164,10 @@ public static class FlashSide
             Save();
             Log.Write($"Флеш по прошлым играм: клавиша {(slot == 1 ? "D" : "F")}");
         }
-
-        static long Long(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
     }
+
+    private static long Long(JsonElement e, string name, long none = 0) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : none;
 
     /// Большинство последних игр; поровну — как в самой свежей. Игры до ручной
     /// перестановки не в счёт; новых ещё нет — ручная.
@@ -159,11 +180,14 @@ public static class FlashSide
         return d == f ? last[0].Slot : d > f ? 1 : 2;
     }
 
-    /// Пара по местам: Флеш — на своей клавише. Флеша в паре нет или сторону не
-    /// знаем — порядок как есть.
+    /// Пара по местам: Флеш — на своей клавише. Прошлых игр не видели — как стоит
+    /// в клиенте, и там не видно — на D: клавиша во всех парах всегда одна (владелец
+    /// 31.12 увидел в песочнице Флеш то на D, то на F). Без Флеша — порядок как есть.
     public static (int D, int F) Arrange(int a, int b)
     {
-        if (Slot is not { } slot || (a != Flash && b != Flash)) return (a, b);
+        if (a != Flash && b != Flash) return (a, b);
+        int slot;
+        lock (Lock) slot = Slot ?? (_seen.Slot != 0 && _seen.Account == Load().Last ? _seen.Slot : 1);
         var other = a == Flash ? b : a;
         return slot == 1 ? (Flash, other) : (other, Flash);
     }

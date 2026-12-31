@@ -167,7 +167,8 @@ public partial class OverlayWindow
         {
             var ok = await ApplySpellsHandler([k.D, k.F]);
             if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
-            if (ok) _spellsDone = (index, k.D, k.F);
+            // Прошлых игр не видно — сторону Флеша отправка узнала у клиента.
+            if (ok && SpellsAt(index) is { } sent) _spellsDone = (index, sent.D, sent.F);
             ShowRunesStatus(ok ? null : "runes.failed", ok);
             RenderSpells();
         }

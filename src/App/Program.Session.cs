@@ -254,6 +254,7 @@ partial class Program
         if (initCode == 200)
         {
             using var doc = JsonDocument.Parse(initBody);
+            FlashSide.SeeDraft(doc.RootElement);
             if (ForQueue(ChampSelectParser.Parse(doc.RootElement), queueId) is { } draft)
             {
                 myPickActionId = draft.MyPickActionId;
@@ -516,6 +517,7 @@ partial class Program
                     {
                         _restartSafe = false;   // идёт драфт — не до перезапуска
                         _ = owned.EnsureAsync(ct);   // списка чемпионов всё нет — спросить ещё
+                        FlashSide.SeeDraft(ev.Data);
                         if (ForQueue(ChampSelectParser.Parse(ev.Data), queueId) is not { } draft) break;
                         // До отпечатка: «успокоился» меняет подбор без всякой
                         // перемены в самом драфте. В ARAM наведений нет. Покой

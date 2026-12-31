@@ -143,7 +143,7 @@ public static class RunesImporter
     /// <summary>
     /// Выставить саммонер-спеллы в champ select (вместе с рунами). Флеш — на
     /// привычной клавише: её помнит <see cref="FlashSide"/> по прошлым играм.
-    /// Не помнит (история пуста) — как стоит в клиенте сейчас.
+    /// Не помнит (история пуста) — как стоит в клиенте сейчас, нет и там — на D.
     /// </summary>
     public static async Task<bool> ApplySpellsAsync(
         LcuHttpClient http, IReadOnlyList<int> spells, CancellationToken ct)
@@ -152,21 +152,14 @@ public static class RunesImporter
         try
         {
             int a = spells[0], b = spells[1];
-            const int Flash = FlashSide.Flash;
-            var known = FlashSide.Slot is not null;
-            (a, b) = FlashSide.Arrange(a, b);
-
             // Прошлых игр с Флешем не видели — сторону берём из текущего выбора.
-            if (!known && (a == Flash || b == Flash)
+            if (FlashSide.Slot is null && (a == FlashSide.Flash || b == FlashSide.Flash)
                 && await http.GetAsync("/lol-champ-select/v1/session/my-selection", ct) is (200, var body))
             {
                 using var doc = JsonDocument.Parse(body);
-                long cur1 = GetLong(doc.RootElement, "spell1Id");
-                long cur2 = GetLong(doc.RootElement, "spell2Id");
-                int other = a == Flash ? b : a;
-                if (cur2 == Flash)      (a, b) = (other, Flash); // Флеш на F — остаётся справа
-                else if (cur1 == Flash) (a, b) = (Flash, other); // Флеш на D — остаётся слева
+                FlashSide.See(GetLong(doc.RootElement, "spell1Id"), GetLong(doc.RootElement, "spell2Id"));
             }
+            (a, b) = FlashSide.Arrange(a, b);
 
             var payload = JsonSerializer.Serialize(new { spell1Id = a, spell2Id = b });
             var (ps, _) = await http.PatchAsync("/lol-champ-select/v1/session/my-selection", payload, ct);
