@@ -142,6 +142,10 @@ def main():
         freed = sum(detail(r[6]).get('before_mb', 0) - detail(r[6]).get('after_mb', 0)
                     for r in prunes)
         print(f'Уборок базы: {len(prunes)}, освобождено суммарно {freed:.0f} МБ')
+    pauses = [detail(r[6]).get('minutes', 0) for r in rows if r[1] == 'backup_resume']
+    if pauses:
+        print(f'Пауз на бэкап: {len(pauses)}, суммарно {dur(sum(pauses) * 60)}, '
+              f'самая длинная {dur(max(pauses) * 60)}')
     lows = [r for r in rows if r[1] == 'disk_low']
     if lows:
         print(f'Остановок из-за места: {len(lows)}')

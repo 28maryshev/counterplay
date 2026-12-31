@@ -858,6 +858,79 @@ def check_disk():
         raise DiskLow(free, need)
 
 
+# Ночной бэкап на несколько минут занимает место полным снимком базы и его
+# архивом, а потом отдаёт обратно. С 29.12.2026 база выросла настолько, что в эти
+# минуты свободного меньше порога check_disk, и сбор каждую ночь останавливался
+# по DiskLow: лишняя публикация, уборка и круг с начала. Пока бэкап жив, нехватку
+# места пережидаем на месте; остановка — только если бэкапа нет.
+#
+# Жив ли он, говорит отметка (ops/backup-collector.sh): внутри — unix-время
+# начала, время изменения файла обновляется каждые 30 секунд. Упавший бэкап
+# перестаёт её обновлять, зависший упирается в BACKUP_MAX_SEC — вечно паузу не
+# держит ни тот ни другой.
+BACKUP_MARK = ''           # путь к отметке; ставит сервис. Пусто — пауз нет
+BACKUP_PULSE_SEC = 180     # отметку не обновляли дольше — бэкап умер
+BACKUP_MAX_SEC = 7200      # дольше бэкап не идёт (худший за декабрь — 1 ч 48 мин)
+PAUSE_POLL = 5             # секунд между проверками места на паузе
+on_pause = None            # сервис: on_pause(DiskLow) — встали, on_pause(None) — пошли
+
+_stop = threading.Event()  # «стоп» текущего круга: ставит run_continuous
+_paused = 0                # сколько потоков-регионов ждут места
+_pause_lock = threading.Lock()
+
+
+def backup_running() -> bool:
+    """Идёт ли сейчас бэкап — живой и не зависший."""
+    if not BACKUP_MARK:
+        return False
+    try:
+        mark = Path(BACKUP_MARK)
+        pulse = mark.stat().st_mtime
+        started = int(mark.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    now = time.time()
+    return now - pulse < BACKUP_PULSE_SEC and now - started < BACKUP_MAX_SEC
+
+
+def _pause_changed(delta: int, low: DiskLow | None):
+    """Встал или пошёл один поток. Сервису говорим о первом вставшем и о
+    последнем ушедшем: потоков пятнадцать, а пауза одна."""
+    global _paused
+    with _pause_lock:
+        _paused += delta
+        if on_pause and _paused == (1 if delta > 0 else 0):
+            try:
+                on_pause(low)
+            except Exception as e:
+                print(f'[пауза] статус не обновился: {e}', flush=True)
+
+
+def wait_disk():
+    """check_disk для круга сбора: нехватку места, которую создал идущий бэкап,
+    пережидает; любую другую бросает как есть (DiskLow)."""
+    paused = False
+    try:
+        while True:
+            # Бэкап спрашиваем ДО места: он сначала освобождает диск, потом
+            # снимает отметку. В обратном порядке его конец между двумя
+            # проверками выглядел бы настоящей нехваткой.
+            backup = backup_running()
+            try:
+                check_disk()
+                return
+            except DiskLow as e:
+                if not backup or _stop.is_set():
+                    raise
+                if not paused:
+                    paused = True
+                    _pause_changed(+1, e)
+            _stop.wait(PAUSE_POLL)
+    finally:
+        if paused:
+            _pause_changed(-1, None)
+
+
 class KeyExpired(RuntimeError):
     """Dev-ключ истёк или отозван (401/403). Живёт 24 ч, так что за длинный
     прогон это норма: CLI печатает подсказку и выходит, сервис-коллектор шлёт
@@ -1181,7 +1254,7 @@ def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
             match = api_call(watcher.match.by_id, regional, mid)
             if not match:
                 continue
-            check_disk()   # предохранитель: не забиваем диск до отказа
+            wait_disk()   # предохранитель: не забиваем диск до отказа
             # Разбор+запись матча — под локом: пишем из нескольких потоков-регионов.
             with DB_LOCK:
                 if process_match(con, match, bucket, tier) and _live:
@@ -1226,7 +1299,7 @@ def collect_bucket(watcher, con, platform: str, regional: str, bucket: str,
 
 def run_continuous(api_key: str, db_path: str, regions: list, buckets: list,
                    days: int, cap: int):
-    global COMPLETED_ITEMS, _db_file, _live
+    global COMPLETED_ITEMS, _db_file, _live, _stop
     COMPLETED_ITEMS = load_completed_items()  # без него предметы не собираем
     _db_file = db_path                        # для check_disk
 
@@ -1254,7 +1327,7 @@ def run_continuous(api_key: str, db_path: str, regions: list, buckets: list,
     # Ключ протух или кончился диск — пробросим ПОСЛЕ штатного сохранения базы.
     expired: KeyExpired | DiskLow | None = None
     total_lock = threading.Lock()
-    stop = threading.Event()
+    stop = _stop = threading.Event()          # _stop — чтобы пауза (wait_disk) его видела
 
     def run_region(region: str) -> int:
         """Один регион: бакеты сверху вниз кругами, по норме ROUND_QUOTA за круг

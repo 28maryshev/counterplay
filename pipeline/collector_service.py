@@ -18,6 +18,8 @@ Dev-ключ живёт 24 ч, поэтому истечение ключа — 
 Файлы в CONTROL_DIR (общий том с ботом):
     key      — Riot API-ключ (пишет бот; сервис удаляет после протухания)
     status   — JSON со статусом для `/collect status`
+    backup   — отметка идущего бэкапа (ops/backup-collector.sh), см. collect.wait_disk
+    key-tally — с чего начался счёт «собрано за ключ» (сам ключ — только хешем)
 
 Переменные окружения:
     CONTROL_DIR      каталог обмена с ботом (по умолчанию /control)
@@ -29,6 +31,7 @@ Dev-ключ живёт 24 ч, поэтому истечение ключа — 
     PUBLISH_TIMEOUT  потолок времени на публикацию, сек (по умолчанию 5400)
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -58,6 +61,7 @@ GH_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 DAYS = int(os.environ.get('COLLECT_DAYS', '30'))
 KEY_FILE = CONTROL / 'key'
 STATUS_FILE = CONTROL / 'status'
+TALLY_FILE = CONTROL / 'key-tally'
 POLL = 15  # секунд между проверками файла ключа
 
 # Свежий ключ Riot начинает работать не в ту же секунду, в которую его выдали:
@@ -129,6 +133,50 @@ def db_matches() -> int | None:
             con.close()
     except Exception:
         return None
+
+
+def db_total() -> int | None:
+    """Матчей собрано за всё время, вместе с удалёнными уборкой (collect.db_total).
+    Только это число годится для разности через публикацию: уборка после неё
+    удаляет отметки, и db_matches падает на десятки тысяч."""
+    try:
+        con = sqlite3.connect(f'file:{DB_PATH}?mode=ro', uri=True)
+        try:
+            return collect.db_total(con)
+        finally:
+            con.close()
+    except Exception:
+        return None
+
+
+def key_tally(key: str) -> dict:
+    """Начало счёта за ключ: {'id', 'at' — когда принят, 'base' — db_total тогда}.
+
+    Кругов за сутки ключа бывает несколько (круг пройден, остановка по диску,
+    переспрос после 401, падение), и каждый считает только своё: 29.12.2026
+    «собрано +82 270» было половиной суток. Поэтому считаем от начала ключа по
+    базе. Лежит в файле: перезапуск контейнера (выкладка) счёт не обнуляет."""
+    kid = hashlib.sha256(key.encode()).hexdigest()[:16]
+    try:
+        t = json.loads(TALLY_FILE.read_text(encoding='utf-8'))
+        if t['id'] == kid and t['base'] is not None and t['at'] > 0:
+            return t
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    t = {'id': kid, 'at': time.time(), 'base': db_total()}
+    try:
+        TALLY_FILE.write_text(json.dumps(t), encoding='utf-8')
+    except OSError as e:
+        print(f'[ключ] начало счёта не записалось: {e}', flush=True)
+    return t
+
+
+def key_collected(tally: dict, got: int = 0) -> int:
+    """Собрано за ключ всего. Базу не спросить — хотя бы последний круг (got)."""
+    n = db_total()
+    if n is None or tally['base'] is None:
+        return got
+    return max(got, n - tally['base'])
 
 
 def db_size_mb() -> float | None:
@@ -283,6 +331,26 @@ def update_status(**fields):
     with _state_lock:
         _state.update(fields)
     _write_status()
+
+
+_paused_at = 0.0
+
+
+def backup_pause(low: DiskLow | None):
+    """Сбор встал на время бэкапа (low) или пошёл дальше (None) — зовёт
+    collect.wait_disk. В Discord не пишем: это бывает каждую ночь и проходит само."""
+    global _paused_at
+    if low is not None:
+        _paused_at = time.monotonic()
+        print(f'[пауза] идёт бэкап, {low} — жду', flush=True)
+        update_status(state='backup_pause')
+        ops_log.record('backup_pause', state='backup_pause',
+                       free_mb=low.free_mb, need_mb=low.need_mb)
+    else:
+        minutes = round((time.monotonic() - _paused_at) / 60, 1)
+        print(f'[пауза] кончилась через {minutes} мин', flush=True)
+        update_status(state='collecting')
+        ops_log.record('backup_resume', state='collecting', minutes=minutes)
 
 
 def _heartbeat_loop():
@@ -631,6 +699,9 @@ def main():
     # (публикация делает полную копию), считается на лету внутри check_disk.
     collect.MIN_FREE_MB = int(os.environ.get('MIN_FREE_MB', '900'))
     collect._db_file = DB_PATH
+    # …а нехватку места на время ночного бэкапа сбор пережидает, не останавливаясь.
+    collect.BACKUP_MARK = str(CONTROL / 'backup')
+    collect.on_pause = backup_pause
     # Демон: статус остаётся свежим всё время сбора, а не только на переходах фаз.
     threading.Thread(target=_heartbeat_loop, daemon=True).start()
     collect.COMPLETED_ITEMS = collect.load_completed_items()
@@ -655,15 +726,18 @@ def main():
     while True:
         key = wait_for_key(key_gone_at)
         key_gone_at = None
-        # base_matches — точка отсчёта для «+N за текущий ключ» в heartbeat.
+        tally = key_tally(key)
+        # base_matches — точка отсчёта для «+N за текущий ключ» в heartbeat. Из
+        # неё вычтено собранное этим ключом в прошлых кругах.
+        n = db_matches()
         set_status(state='collecting', regions=regions, buckets=buckets,
-                   base_matches=db_matches())
+                   base_matches=None if n is None else n - key_collected(tally))
         if key != last_key:
             print('Ключ получен — старт сбора.', flush=True)
             notify('▶️ Ключ принят, сбор пошёл (регионы параллельно).')
             ops_log.record('key_accepted', matches=db_matches())
             last_key = key
-            key_at = time.time()
+            key_at = tally['at']   # не «сейчас»: после перезапуска ключ уже не новый
             warmups = 0
             rechecks = 0
         else:
@@ -686,12 +760,13 @@ def main():
             # трогаем: как только место появится, сбор продолжится сам.
             got = getattr(e, 'collected', 0) or 0
             publish_db(got, why='disk')
+            total = key_collected(tally, got)
             notify(f'🛑 **Сбор остановлен: мало места на диске.**\n'
                    f'Свободно {e.free_mb} МБ, нужно ≥ {e.need_mb} МБ. '
-                   f'За этот ключ собрано +{got}.\n{matches_line()}\n'
+                   f'За этот ключ собрано +{total}.\n{matches_line()}\n'
                    f'Собранное опубликовано. Освободи место — сбор продолжится сам.')
             set_status(state='disk_full', collected=got)
-            ops_log.record('disk_low', collected=got, matches=db_matches(),
+            ops_log.record('disk_low', collected=got, key_total=total, matches=db_matches(),
                            free_mb=e.free_mb, need_mb=e.need_mb)
             # Ждём места. Ключ на руках, так что как освободится — сразу в бой.
             while True:
@@ -729,6 +804,7 @@ def main():
             # у Riot напрямую, мёртв ли он. Этого шага не было 24.09, и живой
             # ключ с 22 часами впереди отправился в мусор после одного 401.
             alive = key_alive(key)
+            total = key_collected(tally, got)   # за весь ключ, а не за последний круг
             if alive is not False and rechecks < KEY_RECHECK_TRIES:
                 rechecks += 1
                 why = 'ключ отвечает' if alive else 'спросить не вышло'
@@ -741,7 +817,7 @@ def main():
                     notify(f'⚠️ Riot отказал по ключу ({e.code}), но сам ключ '
                            f'{"ещё отвечает" if alive else "проверить не удалось"} — '
                            f'похоже на сбой, а не на конец суток. Собрано за него '
-                           f'**+{got}**. Пробую тем же ключом, новый пока не нужен.')
+                           f'**+{total}**. Пробую тем же ключом, новый пока не нужен.')
                 time.sleep(KEY_RECHECK_PAUSE)
                 continue
 
@@ -758,11 +834,11 @@ def main():
             lived = time.time() - key_at if key_at else 0.0
             key_gone_at = time.time()
             drop_key(key)
-            set_status(state='key_expired', collected=got, lived_min=round(lived / 60))
-            ops_log.record('key_expired', collected=got, matches=db_matches(),
+            set_status(state='key_expired', collected=total, lived_min=round(lived / 60))
+            ops_log.record('key_expired', collected=total, last_round=got, matches=db_matches(),
                            lived_min=round(lived / 60))
             notify(f'⌛ Ключ истёк — прожил {human_span(lived)}, '
-                   f'собрано **+{got}** матчей.\n'
+                   f'собрано **+{total}** матчей.\n'
                    + (f'⚠️ Это мало: сутки ключа идут от его выпуска. Похоже, '
                       f'скопирован ключ, выпущенный раньше. Нажми на портале '
                       f'**Regenerate API Key** и пришли новый — тогда он '
@@ -770,7 +846,7 @@ def main():
                       if lived < SHORT_KEY_SEC else '')
                    + f'{matches_line()}\nПришли новый: `/collect key:RGAPI-…` — '
                    f'собранное сейчас публикую.')
-            publish_db(got, why='key')
+            publish_db(total, why='key')
         except Exception as e:
             print(traceback.format_exc(), flush=True)
             notify(f'❌ Сбор упал: `{type(e).__name__}: {e}`. Перезапущусь через минуту.')

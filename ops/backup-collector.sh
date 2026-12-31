@@ -96,7 +96,28 @@ prune_all() {
   prune "collector/weekly/" "$KEEP_WEEKLY"
   enforce_quota || true
 }
-trap 'rc=$?; prune_all; rm -rf "$TMP"; exit $rc' EXIT
+
+# Отметка «идёт бэкап» для сбора. Снимок и архив на несколько минут занимают
+# место размером с базу; видя отметку, сбор пережидает их на паузе, а не
+# останавливается с DiskLow (pipeline/collect.py, wait_disk). Внутри — время
+# начала, а время изменения обновляется, пока жив этот скрипт: упавший бэкап
+# паузу не держит. Снимается последней, когда место уже освобождено.
+MARK="$COL_DIR/control/backup"
+PULSE_PID=""
+start_mark() {
+  date +%s > "$MARK" || { log "внимание: отметка о бэкапе не поставилась — сбор может встать по диску"; return 0; }
+  # touch -c: не воскрешает снятую отметку. 9>&- — пульс не держит замок запуска.
+  ( trap - EXIT; while sleep 30 && kill -0 $$ 2>/dev/null; do touch -c "$MARK"; done ) 9>&- > /dev/null 2>&1 &
+  PULSE_PID=$!
+}
+finish() {
+  rm -rf "$TMP"    # место — сразу: чистка хранилища ходит в сеть, а сбор ждёт
+  prune_all
+  [ -z "$PULSE_PID" ] || kill "$PULSE_PID" 2>/dev/null || true
+  rm -f "$MARK"
+}
+trap 'rc=$?; finish; exit $rc' EXIT
+start_mark
 
 log "── бэкап коллектора $DAY ──"
 
