@@ -155,9 +155,9 @@ sealed partial class TestPanel
         return root;
     }
 
-    // ── Нижняя карточка: разбор подбора рун или сбор донатов ────────────────
+    // ── Нижняя карточка: разбор подбора рун, клиент или сбор донатов ────────────────
     //
-    // Два вида на одном месте, переключатель — в заголовке. Отдельной карточке
+    // Три вида на одном месте, переключатель — в заголовке. Отдельной карточке
     // для донатов места нет: на экране высотой 760 она съедала разбор рун
     // целиком (tests/SandboxPanel держит под него не меньше 60 точек). Разбор
     // нужен в драфте, сбор — на экране ожидания, одновременно они не нужны.
@@ -166,6 +166,7 @@ sealed partial class TestPanel
         var runes = RuneAiBody();
         var donate = DonateBody();
         donate.Visibility = Visibility.Collapsed;
+        var client = ClientBody();   // TestPanel.Client.cs
 
         // Переключатель — кнопками, как прочие в панели: словами в заголовке
         // его не замечали (владелец 03.12: «где?»). Кнопки мелкие — высота
@@ -186,25 +187,31 @@ sealed partial class TestPanel
             "Разбор подбора рун: что подбор увидел в драфте и почему выбрал такую страницу");
         var tabDonate = Tab("Сбор донатов",
             "Своя цель для полосы над кнопками донатов на экране ожидания — посмотреть до выпуска");
-        void Show(bool donating)
+        var tabClient = Tab("Клиент Лиги",
+            "Условный клиент: отказы, молчание, слоты, другой аккаунт — для окон со своими рунами и предметами");
+        var views = new (Button Tab, UIElement Body)[] { (tabRunes, runes), (tabClient, client), (tabDonate, donate) };
+        void Show(UIElement body)
         {
-            runes.Visibility = donating ? Visibility.Collapsed : Visibility.Visible;
-            donate.Visibility = donating ? Visibility.Visible : Visibility.Collapsed;
-            Mark(tabRunes, !donating, BtnKind.Plain);
-            Mark(tabDonate, donating, BtnKind.Plain);
-            if (donating) DonateTabOpened();
+            foreach (var v in views)
+            {
+                v.Body.Visibility = v.Body == body ? Visibility.Visible : Visibility.Collapsed;
+                Mark(v.Tab, v.Body == body, BtnKind.Plain);
+            }
+            if (body == donate) DonateTabOpened();
         }
-        tabRunes.Click += (_, _) => Show(false);
-        tabDonate.Click += (_, _) => Show(true);
-        Show(false);
-        head.Children.Add(tabRunes);
-        head.Children.Add(tabDonate);
+        foreach (var v in views)
+        {
+            v.Tab.Click += (_, _) => Show(v.Body);
+            head.Children.Add(v.Tab);
+        }
+        Show(runes);
 
         var dock = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
         dock.Children.Add(head);
         var bodies = new Grid();
         bodies.Children.Add(runes);
+        bodies.Children.Add(client);
         bodies.Children.Add(donate);
         dock.Children.Add(bodies);
         return new Border

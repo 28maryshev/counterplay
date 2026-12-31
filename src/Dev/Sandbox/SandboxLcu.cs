@@ -52,6 +52,36 @@ internal sealed class SandboxLcu : HttpMessageHandler
         RunesChanged?.Invoke();
     }
 
+    private readonly Dictionary<string, List<JsonObject>> _accounts = [];
+    private string _account = "";
+
+    /// Вошли в другой аккаунт. Страницы у каждого свои: вернулись — они на месте.
+    public void Enter(string account, params (string Name, RunePage Page)[] first)
+    {
+        bool known;
+        lock (_gate)
+        {
+            if (account == _account) return;
+            _accounts[_account] = [.. _pages];
+            _account = account;
+            _pages.Clear();
+            known = _accounts.TryGetValue(account, out var had);
+            if (known) _pages.AddRange(had!.Take(Owned));
+        }
+        if (known) RunesChanged?.Invoke(); else Fill(first);
+    }
+
+    /// Аккаунт даёт столько слотов; лишние страницы пропадают.
+    public void Give(int owned)
+    {
+        lock (_gate)
+        {
+            Owned = owned;
+            if (_pages.Count > owned) _pages.RemoveRange(owned, _pages.Count - owned);
+        }
+        RunesChanged?.Invoke();
+    }
+
     /// Игрок сам поменял страницу в клиенте: включённой — другую ключевую руну.
     public void EditCurrent(int keystone)
     {

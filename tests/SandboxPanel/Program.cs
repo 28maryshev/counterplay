@@ -20,7 +20,7 @@ namespace Counterplay.Tests;
 /// Панель и окно невидимые; база матчей настоящая, только чтение; данные
 /// песочницы — в своей папке. CP_SNAP=папка — снимок панели.
 /// </summary>
-internal static class Program
+internal static partial class Program
 {
     private static int _fails;
 
@@ -109,6 +109,10 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("сбор донатов:");
         Donate(panel, overlay, snap);
+
+        Console.WriteLine();
+        Console.WriteLine("клиент Лиги:");
+        LeagueClient(panel, overlay, snap);
 
         Console.WriteLine();
         Console.WriteLine("«Заново»:");
