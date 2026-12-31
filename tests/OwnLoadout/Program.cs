@@ -30,6 +30,21 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
+        var code = 1;
+        if (part == "drag") OnOwnDesktop(() => code = Run(args));   // спискам под мышью (panel) там не раскрыться
+        else code = Run(args);
+        if (part.Length > 0) return code;
+        // «Всё подряд» — и перетаскивание, но своим процессом: у него свой рабочий стол.
+        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = false };
+        info.Environment["OWN_PART"] = "drag";
+        using var drag = System.Diagnostics.Process.Start(info)!;
+        drag.WaitForExit();
+        return code != 0 ? code : drag.ExitCode;
+    }
+
+    private static int Run(string[] args)
+    {
         // Части идут порознь и одновременно: data — хранение и клиент без окон, panel —
         // панель и три окна, send — отправка, leave — закрытие и черновики,
         // life — смена клиента и чемпиона, удаление, подписи, мониторы, drag — перетаскивание
@@ -64,6 +79,8 @@ internal static partial class Program
             Items().GetAwaiter().GetResult();
             Advice();
             }
+            // Картинки заранее: доехав посреди проверки, они перерисовали бы окно под рукой.
+            if (part != "data") Task.Run(() => ItemIcons.WarmAsync(ItemCatalog.All.Select(i => i.Id), CancellationToken.None)).GetAwaiter().GetResult();
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/Counterplay;component/src/Ui/Theme.xaml", UriKind.Relative) });
@@ -78,7 +95,7 @@ internal static partial class Program
                 if (Runs("life")) Life(engine, args.FirstOrDefault());
                 if (Runs("steady")) Steady(engine, args.FirstOrDefault());
                 if (Runs("buttons")) SettingsButtons(args.FirstOrDefault());
-                if (Runs("drag")) MouseTurn(() => Dragging(engine));
+                if (part == "drag") Dragging(engine, args.FirstOrDefault());
             }
             else Console.WriteLine("базы нет — окно проверять нечем");
             app.Shutdown();

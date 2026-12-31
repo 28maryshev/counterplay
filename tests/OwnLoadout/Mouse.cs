@@ -69,13 +69,29 @@ internal static partial class Program
     // месте, и Windows успела бы сообщить кнопке, что мышь с неё ушла.
     private static void RealClick(FrameworkElement el) { Aim(el); Down(); Up(); Wait(0.15); }
 
-    // Что под курсором, WPF узнаёт у Windows, а части проверки идут разом: окно одной
-    // заслоняло бы другую. Мышь — по очереди, и окно на это время поверх прочих.
-    private static void MouseTurn(Action act)
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetThreadDesktop(IntPtr desktop);
+
+    // Что под курсором, WPF узнаёт у Windows: окно игрока, открытое в том же месте,
+    // заслоняло нашу карточку, а наше почти прозрачное ловило бы его щелчки. Поэтому
+    // проверка живёт на своём рабочем столе Windows — у каждого запуска он свой, его
+    // не видно, и исчезает он вместе с процессом.
+    private static void OnOwnDesktop(Action act)
     {
-        using var turn = new System.Threading.Mutex(false, "counterplay-test-mouse");
-        try { turn.WaitOne(TimeSpan.FromSeconds(60)); } catch (System.Threading.AbandonedMutexException) { }
-        try { act(); } finally { turn.ReleaseMutex(); }
+        Exception? broke = null;
+        var t = new System.Threading.Thread(() =>
+        {
+            const uint all = 0x10000000;   // GENERIC_ALL
+            var desk = CreateDesktop($"cp-test-{Environment.ProcessId}", 0, 0, 0, all, 0);
+            if (desk == 0 || !SetThreadDesktop(desk))
+                Console.WriteLine($"  свой рабочий стол не вышел ({Marshal.GetLastWin32Error()}) — проверяем на общем");
+            try { act(); } catch (Exception ex) { broke = ex; }
+        });
+        t.SetApartmentState(System.Threading.ApartmentState.STA);
+        t.Start();
+        t.Join();
+        if (broke is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(broke).Throw();
     }
 
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(long at);

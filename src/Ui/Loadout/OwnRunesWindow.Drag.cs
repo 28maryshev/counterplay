@@ -38,8 +38,8 @@ internal sealed partial class OwnRunesWindow
             if (_ghost is null)
             {
                 if ((p - _start).Length < 4) return;
-                CaptureMouse();
                 ShowGhost(_from.Page!);
+                CaptureMouse();   // тут же присылает ещё одно движение: раньше оно заводило вторую карточку
             }
             var at = e.GetPosition(_ghostLayer);
             Canvas.SetLeft(_ghost!, at.X - 24);

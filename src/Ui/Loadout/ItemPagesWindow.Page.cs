@@ -1,14 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
-using Point = System.Windows.Point;
 using TextBox = System.Windows.Controls.TextBox;
 using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Counterplay;
 
-// «Настроить» — страница справа: разделы, перетаскивание, «Отменить», «Сохранить», экспорт.
+// «Настроить» — страница справа: разделы, «Отменить», «Сохранить», экспорт.
 internal sealed partial class ItemPagesWindow
 {
     private readonly StackPanel _sections = new();
@@ -21,12 +19,7 @@ internal sealed partial class ItemPagesWindow
     private string? _exported;   // отпечаток страницы, которую принял клиент
     private string? _failed;     // почему экспорт не вышел
 
-    private readonly Canvas _ghostLayer = new() { IsHitTestVisible = false };
     private readonly List<(Border Box, WrapPanel Items)> _boxes = [];
-    private (FrameworkElement Tile, int Id, int Section, int Index)? _from;
-    private Point _start;
-    private FrameworkElement? _ghost;
-    private Border? _hot;
 
     private DockPanel PageColumn()
     {
@@ -60,6 +53,7 @@ internal sealed partial class ItemPagesWindow
 
     private void RenderPage()
     {
+        if (_ghost is not null) EndDrag();   // плитки сейчас сменятся, нести станет нечего
         _sections.Children.Clear();
         _boxes.Clear();
 
@@ -213,99 +207,4 @@ internal sealed partial class ItemPagesWindow
     }
 
     internal bool Dirty => _page.Print() != _saved;
-
-    // ── Перетаскивание ──────────────────────────────────────────────────────
-
-    /// Плитку можно нести или нажать: в каталоге нажатие добавляет в подсвеченный
-    /// раздел, на странице — убирает.
-    private void Carry(FrameworkElement el, int id, int section, int index) =>
-        el.MouseLeftButtonDown += (_, e) =>
-        {
-            e.Handled = true;
-            _from = (el, id, section, index);
-            _start = e.GetPosition(this);
-        };
-
-    private void WireDrag()
-    {
-        PreviewMouseMove += (_, e) =>
-        {
-            if (_from is not { } from) return;
-            if (e.LeftButton != MouseButtonState.Pressed) { EndDrag(); return; }
-            var p = e.GetPosition(this);
-            if (_ghost is null)
-            {
-                if ((p - _start).Length < 4) return;
-                CaptureMouse();
-                _ghost = LoadoutUi.Item(from.Id, 1, _ => { });
-                _ghost.Opacity = 0.92;
-                _ghostLayer.Children.Add(_ghost);
-            }
-            var at = e.GetPosition(_ghostLayer);
-            Canvas.SetLeft(_ghost, at.X - 39);
-            Canvas.SetTop(_ghost, at.Y - 30);
-            var to = SectionAt(p);
-            Aim(to < 0 ? null : _boxes[to].Box);
-        };
-        PreviewMouseLeftButtonUp += (_, e) =>
-        {
-            if (_from is not { } from) return;
-            var dragged = _ghost is not null;
-            var p = e.GetPosition(this);
-            var to = SectionAt(p);
-            var before = to < 0 ? -1 : IndexAt(to, p);
-            EndDrag();
-            e.Handled = true;
-            if (!dragged) Click(from.Id, from.Section, from.Index);
-            else if (to >= 0 && from.Section < 0) { Add(from.Id, to, before); Highlight(to); }
-            else if (to >= 0) Move(from.Section, from.Index, to, before);
-            // Вынесли со страницы — убрать совсем.
-            else if (from.Section >= 0) RemoveAll(from.Section, from.Index);
-        };
-        LostMouseCapture += (_, _) => { if (_ghost is not null) EndDrag(); };
-    }
-
-    internal void Click(int id, int section, int index)
-    {
-        if (section < 0) Add(id, _section);
-        else RemoveOne(section, index);
-    }
-
-    private void Aim(Border? box)
-    {
-        if (ReferenceEquals(box, _hot)) return;
-        if (_hot is not null) _hot.BorderBrush = System.Windows.Media.Brushes.Transparent;
-        _hot = box;
-        if (_hot is not null) _hot.BorderBrush = LoadoutUi.Cyan;
-    }
-
-    private void EndDrag()
-    {
-        var had = _ghost is not null;
-        Aim(null);
-        _ghostLayer.Children.Clear();
-        (_from, _ghost) = (null, null);
-        if (had && IsMouseCaptured) ReleaseMouseCapture();
-    }
-
-    private int SectionAt(Point p) => _boxes.FindIndex(b => Over(b.Box, p) && Over((FrameworkElement)_sections.Parent, p));
-
-    /// Перед каким предметом раздела отпустили; мимо предметов — в конец.
-    private int IndexAt(int section, Point p)
-    {
-        var tiles = _boxes[section].Items.Children;
-        for (var i = 0; i < tiles.Count - 1; i++)
-        {
-            var el = (FrameworkElement)tiles[i];
-            var at = TranslatePoint(p, el);
-            if (at.Y >= 0 && at.Y <= el.ActualHeight && at.X <= el.ActualWidth / 2) return i;
-        }
-        return -1;
-    }
-
-    private bool Over(FrameworkElement el, Point p)
-    {
-        var at = TranslatePoint(p, el);
-        return el.IsVisible && at.X >= 0 && at.Y >= 0 && at.X <= el.ActualWidth && at.Y <= el.ActualHeight;
-    }
 }

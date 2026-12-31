@@ -122,7 +122,7 @@ internal static partial class Program
         QuickRunes(w, shots, () => runes, Apply, Note);
         OwnRunes(w, shots, () => runes, Apply, Note);
         ItemPages(w, shots, () => page);
-        MouseTurn(() => Lists(w));
+        Lists(w);
         Menu(w, shots, () => page);
 
         Snap(w, shots, "1-panel.png");

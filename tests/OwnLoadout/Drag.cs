@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Counterplay;
 
 namespace Counterplay.Tests;
@@ -9,11 +10,9 @@ namespace Counterplay.Tests;
 // отпустили. Вызов Swap или DropOn поломки не видел: нажатие до них не доходило.
 internal static partial class Program
 {
-    private static void DragTo(FrameworkElement from, FrameworkElement to)
+    private static void DragTo(FrameworkElement from, FrameworkElement to, Action? held = null)
     {
         Aim(from);
-        // Точку могло заслонить чужое или всплывшее окно: переждём, а не выйдет — скажем чьё.
-        for (var i = 0; i < 10 && Covered() != ""; i++) { Wait(0.3); Aim(from); }
         if (Covered() is { Length: > 0 } who) Check("точка под мышью свободна", false, who);
         var a = _mouse;
         var b = to.PointToScreen(new System.Windows.Point(to.ActualWidth / 2, to.ActualHeight / 2));
@@ -23,6 +22,7 @@ internal static partial class Program
             _mouse = a + (b - a) * (i / 8.0);
             Tell("None");
         }
+        held?.Invoke();
         // Живая мышь отпускает кнопку на месте, без движения: движение с уже
         // отпущенной кнопкой окно справедливо считает брошенным переносом.
         Hold(false);
@@ -30,7 +30,7 @@ internal static partial class Program
         Wait(0.15);
     }
 
-    private static void Dragging(RecommendationEngine engine)
+    private static void Dragging(RecommendationEngine engine, string? shots)
     {
         Console.WriteLine("перетаскивание настоящей мышью:");
         Clean();
@@ -57,7 +57,6 @@ internal static partial class Program
         // Как у владельца 01.01: три слота заняты, запас пустой.
         var o = Runes(w);
         _home = o;
-        o.Topmost = true;
         o.Opacity = 0.02;   // совсем прозрачное окно система под курсором не находит
         FrameworkElement T(string text) => (FrameworkElement)ByText(o, text).First();
         string Spare() => string.Join(",", o.Board.Reserve.Select(p => p.Name));
@@ -105,7 +104,6 @@ internal static partial class Program
         var p = w.OpenItemPages()!; Wait(0.6);
         p.SwitchTo(x); Wait(0.3);
         _home = p;
-        p.Topmost = true;
         p.Opacity = 0.02;
         string Sec() => string.Join(" / ", p.Page.Sections.Select(s => string.Join(",", s.Items.Select(i => i.Id))));
         FrameworkElement[] Tiles() => [.. All<StackPanel>(p).Where(t => t is { Tag: int, IsVisible: true })];
@@ -118,10 +116,43 @@ internal static partial class Program
         DragTo(Left(), Hole());
         Check("предмет из каталога — в раздел", Sec() == $"3068 / {id}", Sec());
         FrameworkElement Right(int item) => Tiles().Where(t => t.Tag is int i && i == item).MaxBy(t => t.PointToScreen(new()).X)!;
-        DragTo(Right(id), Right(3068));
+        // Окно держит одну картинку, а не две (захват мыши присылал лишнее движение).
+        var layer = (Canvas)typeof(ItemPagesWindow).GetField("_ghostLayer", Hidden)!.GetValue(p)!;
+        bool Gap() => typeof(ItemPagesWindow).GetField("_gap", Hidden)!.GetValue(p) is not null;
+        double X(FrameworkElement el) => ((WrapPanel)el.Parent).Children.IndexOf(el) is var n && n < 0 ? -1 : VisualTreeHelper.GetOffset(el).X;
+        var wide = X(Right(3068));
+        Wait(0.2);   // прошлая картинка долетает
+        DragTo(Right(id), Right(3068), () =>
+        {
+            Check("за курсором одна картинка", layer.Children.Count == 1, layer.Children.Count);
+            Check("место показано, предмет подвинулся", Gap() && (X(Right(3068)) > wide || ((WrapPanel)Right(3068).Parent).Children.Count == 3), $"{Gap()}, {wide} → {X(Right(3068))}");
+            if (shots is not null) { Wait(0.05); Snap(p, shots, "drag-1-move.png"); Wait(0.3); Snap(p, shots, "drag-2-place.png"); }
+        });
+        Snap(p, shots, "drag-3-land.png");
         Check("из раздела в раздел", Sec().EndsWith(" / ") && Sec().Contains($"{id}"), Sec());
         DragTo(Right(id), Left());
         Check("вынесли со страницы — убран", Sec() == "3068 / ", Sec());
+        Wait(0.3);
+        Check("ничего не осталось на экране, плитки не бледные", layer.Children.Count == 0 && !Gap()
+              && Tiles().All(t => t.Opacity > 0.99), $"{layer.Children.Count}, {Tiles().Count(t => t.Opacity <= 0.99)}");
+        // Несколько предметов: в середину, сразу следующий, мимо страницы, в тот же раздел.
+        foreach (var i in new[] { 3047, 3143, 3075, 3110 }) p.Add(i, 0);
+        Wait(0.3);
+        var line = Sec();
+        DragTo(Left(), Right(3143), () => { if (shots is not null) { Wait(0.3); Snap(p, shots, "drag-4-middle.png"); } });
+        Check("в середину раздела — там, где отпустили", Sec() != line && !Sec().Split(" / ")[0].EndsWith($",{id}"), Sec());
+        line = Sec();
+        DragTo(Left(), Right(3075));
+        Check("такой уже есть — прибавилось количество", Sec() == line && p.Page.Sections[0].Items.First(i => i.Id == id).Count == 2, Sec());
+        DragTo(Left(), Left());
+        Check("вернули в каталог — ничего не добавилось", Sec() == line, Sec());
+        DragTo(Right(3047), Right(3110));
+        Check("внутри раздела — порядок поменялся", Sec() != line && Sec().Length == line.Length, Sec());
+        line = Sec();
+        DragTo(Right(3110), Right(3110));   // нажали и отпустили, не сдвинув
+        Check("нажатие по-прежнему убирает один", !Sec().Contains("3110"), Sec());
+        Wait(0.4);
+        Check("и снова чисто", layer.Children.Count == 0 && Tiles().All(t => t.Opacity > 0.99));
         p.Close();
 
         w.SandboxMode = false;

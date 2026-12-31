@@ -78,6 +78,8 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         {
             await ItemIcons.WarmAsync(ItemCatalog.All.Select(i => i.Id)
                 .Union(_page.Sections.SelectMany(s => s.Items).Select(i => i.Id)), CancellationToken.None);
+            // Картинки доехали посреди переноса — плитку из-под руки не выдёргиваем.
+            while (IsLoaded && _from is not null) await Task.Delay(100);
             if (!IsLoaded) return;
             _tiles.Clear();
             RenderAll();
