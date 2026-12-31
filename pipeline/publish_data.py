@@ -14,7 +14,8 @@ drafts/processed_matches и таблицы рун движку не нужны. 
 Ассеты:
     data.db              — тонкая, все бакеты (совместимость со старой программой)
     data-<bucket>.db     — тонкая, один бакет (новая программа по рангу)
-    data-version.json    — {version, patch, updated, buckets:{b:{version,size_mb}}}
+    data-version.json    — {version, patch, updated, buckets:{b:{version,size_mb}},
+                           seasons:[...]}
 
 Запуск:  python pipeline/publish_data.py [--db pipeline/data.db]
 Токен:   GITHUB_TOKEN (scope: Contents read/write). TMPDIR — на диске (не tmpfs)!
@@ -433,6 +434,13 @@ def build(db_path: str, tmp: Path, build_timeout: float | None = None) -> dict:
                         'size_mb': round(bf.stat().st_size / 1e6, 1)}
                     for b, bf in bucket_files.items()}
     }
+    # Границы сезонов для программы (SeasonCalendar): время сервера игрока,
+    # формат "2027-01-07T00:00". Файл правят, когда Riot назвал или перенёс дату.
+    seasons = Path(__file__).with_name('seasons.json')
+    try:
+        manifest['seasons'] = json.loads(seasons.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        print(f'[публикация] даты сезонов не прочитались ({e}) — манифест без них', flush=True)
     vfile = tmp / 'data-version.json'
     vfile.write_text(json.dumps(manifest), encoding='utf-8')
     _step('манифест готов, дальше заливка', t0)

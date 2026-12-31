@@ -402,6 +402,7 @@ public static class DataDb
                 var json = (await http.GetStringAsync(VersionUrlOn(src), ct)).TrimStart('﻿');
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
+                SeasonCalendar.Learn(root);   // заодно: когда начинается новый сезон
                 string? ver = null;
                 if (!string.IsNullOrEmpty(bucket)
                     && root.TryGetProperty("buckets", out var bs)
