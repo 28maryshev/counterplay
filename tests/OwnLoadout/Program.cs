@@ -31,7 +31,8 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         // Части идут порознь и одновременно: data — хранение и клиент без окон, panel —
-        // панель и три окна, send — отправка, leave — закрытие и черновики. Не названа — всё подряд.
+        // панель и три окна, send — отправка, leave — закрытие и черновики,
+        // life — смена клиента и чемпиона, удаление, подписи, мониторы. Не названа — всё подряд.
         var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
         bool Runs(string p) => part.Length == 0 || part == p;
         var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout" + part);
@@ -72,6 +73,7 @@ internal static partial class Program
                 if (Runs("panel")) Window(engine, args.FirstOrDefault());
                 if (Runs("send")) SendWindows(engine, args.FirstOrDefault());
                 if (Runs("leave")) Leaving(engine, args.FirstOrDefault());
+                if (Runs("life")) Life(engine, args.FirstOrDefault());
             }
             else Console.WriteLine("базы нет — окно проверять нечем");
             app.Shutdown();

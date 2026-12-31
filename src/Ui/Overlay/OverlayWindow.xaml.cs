@@ -228,6 +228,8 @@ public partial class OverlayWindow : Window
     private void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
+        // Открыт список своих страниц — Esc про него, а не про всё окно.
+        if (OwnItemsPopup.IsOpen) { OwnItemsPopup.IsOpen = false; e.Handled = true; return; }
         Hide();
     }
 

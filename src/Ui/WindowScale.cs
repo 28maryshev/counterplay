@@ -45,7 +45,16 @@ static class WindowScale
 
             // Больше рабочего стола окно не делаем: при «крупном» на маленьком
             // экране оно иначе вылезает за край вместе с кнопками.
-            var area = SystemParameters.WorkArea;
+            var areas = Areas(w);
+            var host = HostRect(w);
+            var (l, t, ww, hh) = remember?.Read() ?? default;
+            var known = ww > 0 && hh > 0;            // иначе ещё ни разу не двигали
+            var place = new Rect(l, t, Math.Max(ww, 0), Math.Max(hh, 0));
+            // Место принимаем, только если оно ещё на экране: монитор могли
+            // отключить, и окно уехало бы туда, откуда его не достать мышью.
+            var fits = known && OnScreen(place, areas);
+            // Экран — тот, где окно встанет, а не основной: на втором мониторе он другой.
+            var area = fits ? Monitors.Nearest(place, areas) : host is { } at ? Monitors.Nearest(at, areas) : SystemParameters.WorkArea;
             var maxW = Math.Max(320, area.Width  - 40);
             var maxH = Math.Max(240, area.Height - 40);
             w.MinWidth  = Math.Min(minW * k, maxW);
@@ -53,9 +62,7 @@ static class WindowScale
             w.Width     = Math.Min(baseW * k, maxW);
             w.Height    = Math.Min(baseH * k, maxH);
 
-            if (remember is null) return;
-            var (l, t, ww, hh) = remember.Read();
-            if (ww <= 0 || hh <= 0) return;          // ещё ни разу не двигали
+            if (!known) return;
 
             // Не отбрасываем, а поджимаем под нынешние границы. Масштаб зависит
             // от разрешения клиента LoL: человек поменял его — и запомненный
@@ -64,14 +71,16 @@ static class WindowScale
             w.Width  = Math.Clamp(ww, w.MinWidth, maxW);
             w.Height = Math.Clamp(hh, w.MinHeight, maxH);
 
-            // Место принимаем, только если оно ещё на экране: монитор могли
-            // отключить, и окно уехало бы туда, откуда его не достать мышью.
-            if (OnScreen(l, t))
+            // Шапка была бы не на мониторе — ставим по центру окна драфта.
+            if (!fits)
             {
-                w.WindowStartupLocation = WindowStartupLocation.Manual;
-                w.Left = l;
-                w.Top  = t;
+                if (host is not { } h) return;
+                (l, t) = (Math.Clamp(h.X + (h.Width - w.Width) / 2, area.Left, Math.Max(area.Left, area.Right - w.Width)),
+                          Math.Clamp(h.Y + (h.Height - w.Height) / 2, area.Top, Math.Max(area.Top, area.Bottom - w.Height)));
             }
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = l;
+            w.Top  = t;
         };
 
         if (remember is not null) Remember(w, remember);
@@ -98,7 +107,7 @@ static class WindowScale
                 ? new Rect(w.Left, w.Top, w.Width, w.Height)
                 : w.RestoreBounds;
             if (double.IsNaN(r.Width) || r.Width <= 0 || r.Height <= 0) return;
-            if (!OnScreen(r.X, r.Y)) return;
+            if (!OnScreen(r, Areas(w))) return;
             // То же, что уже лежит, — файл не трогаем.
             var (l, t, ww, hh) = remember.Read();
             if (Math.Abs(l - r.X) < 0.5 && Math.Abs(t - r.Y) < 0.5 &&
@@ -121,19 +130,25 @@ static class WindowScale
     }
 
     /// <summary>
-    /// Виден ли левый верхний угол настолько, чтобы окно можно было схватить.
-    ///
-    /// Меряем по ВСЕМ мониторам, а не по рабочей области основного: у второго
-    /// монитора слева координаты отрицательные, и проверка по основному экрану
-    /// отказывалась бы запоминать совершенно нормальное место.
+    /// Видна ли шапка хоть на одном мониторе настолько, чтобы окно схватить.
+    /// Меряем по каждому, а не по общему прямоугольнику: у мониторов разной высоты
+    /// в нём есть углы, которых ни на одном экране нет.
     /// </summary>
-    private static bool OnScreen(double l, double t)
+    private static bool OnScreen(Rect r, IReadOnlyList<Rect> areas) => areas.Any(a =>
+        Math.Min(r.Right, a.Right) - Math.Max(r.Left, a.Left) > 100 && r.Top > a.Top - 50 && r.Top < a.Bottom - 80);
+
+    /// Рабочие области мониторов в координатах окна.
+    private static IReadOnlyList<Rect> Areas(Window w)
     {
-        var left   = SystemParameters.VirtualScreenLeft;
-        var top    = SystemParameters.VirtualScreenTop;
-        var right  = left + SystemParameters.VirtualScreenWidth;
-        var bottom = top  + SystemParameters.VirtualScreenHeight;
-        return l > left - 50 && l < right - 100 &&
-               t > top  - 50 && t < bottom - 80;
+        var to = PresentationSource.FromVisual(w)?.CompositionTarget?.TransformToDevice;
+        return Monitors.WorkAreas(to?.M11 ?? 1, to?.M22 ?? 1);
+    }
+
+    /// Где хозяин окна, а без него — окно драфта. null — на экране их нет.
+    private static Rect? HostRect(Window w)
+    {
+        var host = w.Owner is { IsVisible: true } o ? o
+            : System.Windows.Application.Current?.Windows.OfType<OverlayWindow>().FirstOrDefault(v => v.IsVisible);
+        return host is { WindowState: WindowState.Normal, ActualWidth: > 0 } ? new Rect(host.Left, host.Top, host.ActualWidth, host.ActualHeight) : null;
     }
 }

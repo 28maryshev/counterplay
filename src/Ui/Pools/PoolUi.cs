@@ -303,7 +303,7 @@ static class PoolUi
     }
 
     // Кастомная тёмная верхушка окна: заголовок + крестик, перетаскивание, рамка.
-    public static FrameworkElement Chrome(Window w, string title, FrameworkElement inner, bool resizable = false)
+    public static FrameworkElement Chrome(Window w, string title, FrameworkElement inner, bool resizable = false, FrameworkElement? side = null)
     {
         w.WindowStyle = WindowStyle.None;
         w.ResizeMode = resizable ? ResizeMode.CanResize : ResizeMode.NoResize;
@@ -339,6 +339,11 @@ static class PoolUi
         close.Click += (_, _) => w.Close();
         DockPanel.SetDock(close, Dock.Right);
         barDock.Children.Add(close);
+        if (side is not null)
+        {
+            DockPanel.SetDock(side, Dock.Right);
+            barDock.Children.Add(side);
+        }
         barDock.Children.Add(new TextBlock
         {
             Text = title, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD2, 0xDC)),

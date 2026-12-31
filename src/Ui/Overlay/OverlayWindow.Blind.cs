@@ -53,7 +53,7 @@ public partial class OverlayWindow
             PlanPanel.Margin = new Thickness(0, 6, 0, BlindPickBarRoom + PhraseRoomNow);
 
         // Нижняя строка: руны, пришедшие при другом виде, ждут — встают сейчас.
-        if (_runesWaiting && _runeStats is { Keystones.Count: > 0 } && AppSettings.Current.DraftRunes)
+        if (_runesWaiting && _runeStats is not null && AppSettings.Current.DraftRunes)
             RunesBar.Visibility = Visibility.Visible;
         _runesWaiting = false;
         if (RunesBar.Visibility == Visibility.Visible) TierListBar.Visibility = Visibility.Collapsed;

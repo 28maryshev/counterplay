@@ -59,7 +59,10 @@ partial class Program
                           $"{(role is null ? "связка не найдена" : $"«{role}» нет в данных")}, " +
                           $"манифест {(RunesClient.ManifestLoaded ? "загружен" : "НЕ ЗАГРУЖЕН, пробую ещё")}");
             }
-            if (!retry) overlay.HideRunes();
+            // Свои руны и предметы работают и без статистики.
+            overlay.ShowRunes(null, champ, DataDragon.Name(champ), role ?? wanted, draft.DirectOpponent?.EffectiveChampionId,
+                              loading: !RunesClient.ManifestLoaded);
+            _runesShownFor = "";
             // Список не загружен — это сеть, а не отсутствие данных: после пика
             // событий драфта может и не быть, поэтому повторяем сами.
             if (!RunesClient.ManifestLoaded) RetryRunesLater(overlay, draft, ct);
@@ -82,7 +85,7 @@ partial class Program
                 _runesFailLogged = key;
                 Log.Write($"руны: {DataDragon.Name(champ)} на роли «{role}» — данные не пришли, пробую ещё");
             }
-            if (!retry) overlay.ShowRunes(null, champ, DataDragon.Name(champ), role, opponent);
+            if (!retry) overlay.ShowRunes(null, champ, DataDragon.Name(champ), role, opponent, loading: true);
             RetryRunesLater(overlay, draft, ct);
             return;
         }
@@ -115,7 +118,7 @@ partial class Program
                 _runesFailLogged = key;
                 Log.Write($"руны тролл-пика: {DataDragon.Name(champ)} на роли «{troll.Role}» — данные не пришли, пробую ещё");
             }
-            if (!retry) overlay.ShowRunes(null, champ, DataDragon.Name(champ), troll.Role, opponent);
+            if (!retry) overlay.ShowRunes(null, champ, DataDragon.Name(champ), troll.Role, opponent, loading: true);
             RetryRunesLater(overlay, draft, ct);
             return;
         }
@@ -151,5 +154,6 @@ partial class Program
     {
         _runesDraft = null;
         _runesShownFor = "";
+        DraftClock.Stop();
     }
 }

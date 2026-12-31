@@ -63,10 +63,16 @@ internal sealed partial class OwnRunesWindow
     private void DropOn(DragRow from, DragRow? to, bool overReserve)
     {
         if (to is { Slot: >= 0 })
-            if (from.Slot >= 0) _board.Swap(from.Slot, to.Slot);
-            else _board.Place(from.Page!.Id, to.Slot);
-        else if (from.Slot >= 0 && to?.Page is { } other) _board.Place(other.Id, from.Slot);   // обмен
-        else if (from.Slot >= 0 && overReserve && !_board.ToReserve(from.Slot)) Say(Loc.T("own.full"), LoadoutUi.Bad);
+            if (from.Slot >= 0)
+            {
+                _board.Swap(from.Slot, to.Slot);
+                if (from.Slot != to.Slot) Say(Loc.T("own.nowInSlot", from.Page!.Name, to.Slot + 1));
+            }
+            else PlaceAt(from.Page!.Id, to.Slot);
+        else if (from.Slot >= 0 && to?.Page is { } other) PlaceAt(other.Id, from.Slot);   // обмен
+        else if (from.Slot >= 0 && overReserve)
+            if (_board.ToReserve(from.Slot)) Say(Loc.T("own.wentToReserve", from.Page!.Name));
+            else Say(Loc.T("own.full"), LoadoutUi.Bad);
         Render();
     }
 
@@ -101,8 +107,8 @@ internal sealed partial class OwnRunesWindow
     }
 
     private DragRow? RowAt(Point p) => _editing ? null : _rows.FirstOrDefault(r => Over(r.Box, p)
-        // Строка запаса, прокрученная за край списка, под курсором не лежит.
-        && (r.Slot >= 0 || Over(_reserveList.Parent as FrameworkElement, p)));
+        // Строка, прокрученная за край своего списка, под курсором не лежит.
+        && Over((r.Slot >= 0 ? _slotList : _reserveList).Parent as FrameworkElement, p));
 
     private bool Over(FrameworkElement? el, Point p)
     {

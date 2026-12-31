@@ -261,9 +261,10 @@ internal static partial class Program
         Wait(0.2);
         var slots = All<TextBlock>(q).Where(t => t.Text.StartsWith("1 · ") || t.Text.StartsWith("2 · ") || t.Text.StartsWith("3 · ")).ToList();
         Check("«В слот» показывает три слота и запас", slots.Count == 3 && ByText(q, Loc.T("own.toReserve")).Any(), slots.Count);
+        var third = slots[2].Text[4..];
         Press(slots[2]);
         Wait(0.6);
-        Check("страница в слоте", ByText(q, Loc.T("own.savedToSlot", 3)).Any());
+        Check("страница в слоте, прежняя названа", ByText(q, Loc.T("own.savedToSlotMoved", 3, third)).Any(), third);
         q.Close();
     }
 
@@ -311,6 +312,7 @@ internal static partial class Program
         Wait(0.2);
         Press(ByText(o, Loc.T("own.delete")).First());
         Check("первое нажатие «Удалить» только переспрашивает", o.Board.Reserve.Count == count);
+        Wait(0.6);
         Press(ByText(o, Loc.T("own.deleteSure")).First());
         Check("второе удаляет", o.Board.Reserve.Count == count - 1);
         o.Close();
@@ -425,6 +427,7 @@ internal static partial class Program
               && Loadouts.SelectedFor(Shen)!.Sections is [{ Items.Count: 0 }, _, _]);
         Press(ByText(p, Loc.T("own.delete")).First());
         Check("«Удалить» сначала переспрашивает", Loadouts.ItemsFor(Shen).Count == 2);
+        Wait(0.6);
         Press(ByText(p, Loc.T("own.deleteSure")).First());
         Check("потом удаляет, открыта прежняя", Loadouts.ItemsFor(Shen).Count == 1 && export.BorderBrush == Green);
         p.Close();

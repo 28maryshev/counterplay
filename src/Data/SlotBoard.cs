@@ -207,6 +207,10 @@ public sealed partial class SlotBoard
     public Loadouts.SavedRunes? Find(string id) =>
         Slots.OfType<Loadouts.SavedRunes>().Concat(Reserve).FirstOrDefault(p => p.Id == id);
 
+    /// Другая страница запаса с теми же рунами.
+    public Loadouts.SavedRunes? Twin(Loadouts.SavedRunes page) =>
+        Reserve.Find(r => r.Id != page.Id && Loadouts.Same(r.ToPage(), page.ToPage()));
+
     private bool InReserve(Loadouts.SavedRunes page) =>
         Reserve.Any(r => Loadouts.Same(r.ToPage(), page.ToPage()));
 

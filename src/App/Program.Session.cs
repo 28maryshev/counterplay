@@ -548,6 +548,7 @@ partial class Program
                             var timer = DraftTimer.Parse(ev.Data);
                             DraftTimer.LogTurn(timer);   // настоящие сроки ходов — в журнал
                             draftTray.OnTimer(timer.Phase, timer.LeftMs);
+                            DraftClock.Set(timer);   // «До игры» в шапке окон рун и предметов
                             overlay.SetPickTimer(timer.PickTurnDeadline(draft, DateTime.UtcNow), timer.TotalMs,
                                                  mine: draft.MyPickInProgress);
                         }

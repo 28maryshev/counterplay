@@ -28,8 +28,13 @@ internal sealed partial class OwnRunesWindow : ILoadoutWindow
             Say(Loc.T("own.layoutStale"), LoadoutUi.Bad);
         }
         Render();
-        if (LoadoutDrafts.Edit is { Open: true } edit && !_editing) Edit(edit.Id is null ? null : _board.Find(edit.Id));
+        if (LoadoutDrafts.Edit is { Open: true } edit && !_editing) Edit(TargetOf(edit));
     }
+
+    /// Какую страницу правили. У страниц слотов номера каждый раз новые — ищем и по
+    /// содержимому. null — новую, или той больше нет: правка станет новой страницей.
+    private Loadouts.SavedRunes? TargetOf(LoadoutDrafts.PageDraft d) =>
+        d.Id is null ? null : d.Was is { } was ? SlotLike(was) : _board.Find(d.Id);
 
     /// Несохранённое — на диск. Зовётся после каждой правки: свет может погаснуть.
     private void Remember()

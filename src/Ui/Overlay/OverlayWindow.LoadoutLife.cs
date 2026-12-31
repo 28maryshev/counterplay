@@ -79,6 +79,7 @@ public partial class OverlayWindow
     /// </summary>
     public void FollowAccount() => Dispatcher.InvokeAsync(async () =>
     {
+        if (_ownRunes is { IsVisible: true } open) await open.ClientAgainAsync(reconnected: false);
         if (_followingAccount || _lastDraft is not null || _gameActive || Slots is null || LoadoutWindows.Open.Any()) return;
         _followingAccount = true;
         try

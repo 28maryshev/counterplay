@@ -16,6 +16,7 @@ internal sealed partial class ItemPagesWindow
     private readonly ContentControl _saveHost = new() { Margin = new Thickness(8, 0, 8, 0) };
     private readonly ContentControl _goHost = new();
     private readonly TextBlock _failText = LoadoutUi.Text("", 12, LoadoutUi.Bad);
+    private readonly ContentControl _note = new();
     private Border _go = new();
     private string? _exported;   // отпечаток страницы, которую принял клиент
     private string? _failed;     // почему экспорт не вышел
@@ -32,6 +33,8 @@ internal sealed partial class ItemPagesWindow
         var foot = new DockPanel { Margin = new Thickness(0, 10, 12, 0) };
         DockPanel.SetDock(_failText, Dock.Bottom);
         foot.Children.Add(_failText);
+        DockPanel.SetDock(_note, Dock.Top);
+        foot.Children.Add(_note);
         // Три кнопки в ряд, по порядку действий (владелец, 31.12).
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -61,13 +64,7 @@ internal sealed partial class ItemPagesWindow
         _boxes.Clear();
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 6, 4) };
-        var sure = false;
-        Border del = null!;
-        del = LoadoutUi.Button(Loc.T("own.delete"), LoadoutUi.Look.Plain, () =>
-        {
-            if (!sure) { sure = true; ((TextBlock)del.Child).Text = Loc.T("own.deleteSure"); return; }
-            DeletePage();
-        }, 36);
+        var del = LoadoutUi.Delete(DeletePage);
         del.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(del, Dock.Right);
         var (box, name) = LoadoutUi.Input(Loc.T("own.name"), _page.Name, LoadoutUi.Bronze);
@@ -115,7 +112,7 @@ internal sealed partial class ItemPagesWindow
         x.Padding = new Thickness(8, 4, 8, 4);
         x.Cursor = System.Windows.Input.Cursors.Hand;
         x.ToolTip = Loc.T("own.removeSection");
-        LoadoutUi.OnClick(x, () => Change(() => _page.Sections.RemoveAt(index)));
+        LoadoutUi.OnClick(x, () => Remove(sec.Name, () => _page.Sections.RemoveAt(index)));
         DockPanel.SetDock(x, Dock.Right);
         head.Children.Add(x);
         var name = new TextBox
@@ -188,11 +185,31 @@ internal sealed partial class ItemPagesWindow
         _go = LoadoutUi.Button(Loc.T("own.export"), done ? LoadoutUi.Look.Green : LoadoutUi.Look.CyanFull,
                                () => _ = ExportAsync(), 44, 14);
         LoadoutUi.Enable(_go, _page.Sections.Any(s => s.Items.Count > 0));
-        _goHost.Content = _go;
+        _goHost.Content = _elsewhere is null ? _go : Elsewhere(_elsewhere);
+        _note.Content = _removed is { } what ? Note(Loc.T("own.removed", what), Undo)
+            : _gone is { } gone ? Note(Loc.T("own.pageDeleted", gone.Edited.Name), BringPageBack) : null;
         _failText.Text = _failed ?? "";
         _failText.TextWrapping = TextWrapping.Wrap;
         _failText.Visibility = _failed is null ? Visibility.Collapsed : Visibility.Visible;
         _failed = null;
+    }
+
+    /// Окно осталось от прошлого чемпиона: отправлять отсюда уже незачем.
+    private static TextBlock Elsewhere(string champion)
+    {
+        var t = LoadoutUi.Text(Loc.T("own.otherChamp", champion), 13, LoadoutUi.GoldText, bold: true);
+        t.TextWrapping = TextWrapping.Wrap;
+        t.TextAlignment = TextAlignment.Center;
+        return t;
+    }
+
+    /// Что убрали или удалили — и «Вернуть».
+    private static DockPanel Note(string text, Action back)
+    {
+        var b = LoadoutUi.Button(Loc.T("own.bringBack"), LoadoutUi.Look.Cyan, back, 30);
+        b.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(b, Dock.Right);
+        return new DockPanel { Margin = new Thickness(2, 0, 0, 8), Children = { b, LoadoutUi.Text(text, 13, LoadoutUi.Muted) } };
     }
 
     internal bool Dirty => _page.Print() != _saved;
@@ -243,7 +260,7 @@ internal sealed partial class ItemPagesWindow
             else if (to >= 0 && from.Section < 0) { Add(from.Id, to, before); Highlight(to); }
             else if (to >= 0) Move(from.Section, from.Index, to, before);
             // Вынесли со страницы — убрать совсем.
-            else if (from.Section >= 0) Change(() => _page.Sections[from.Section].Items.RemoveAt(from.Index));
+            else if (from.Section >= 0) RemoveAll(from.Section, from.Index);
         };
         LostMouseCapture += (_, _) => { if (_ghost is not null) EndDrag(); };
     }

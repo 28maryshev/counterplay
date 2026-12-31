@@ -91,6 +91,35 @@ internal static class LoadoutUi
         return b;
     }
 
+    /// «Удалить»: срабатывает второе нажатие. Двойной щелчок за два не считаем, а
+    /// передумал — через четыре секунды кнопка снова обычная.
+    public static Border Delete(Action act)
+    {
+        DateTime? asked = null;
+        Border b = null!;
+        var calm = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        calm.Tick += (_, _) =>
+        {
+            calm.Stop();
+            asked = null;
+            ((TextBlock)b.Child).Text = Loc.T("own.delete");
+        };
+        b = Button(Loc.T("own.delete"), Look.Plain, () =>
+        {
+            if (asked is { } at)
+            {
+                if (DateTime.UtcNow - at < TimeSpan.FromMilliseconds(500)) return;
+                calm.Stop();
+                act();
+                return;
+            }
+            asked = DateTime.UtcNow;
+            ((TextBlock)b.Child).Text = Loc.T("own.deleteSure");
+            calm.Start();
+        }, 36);
+        return b;
+    }
+
     public static void Enable(FrameworkElement b, bool on)
     {
         b.IsEnabled = on;

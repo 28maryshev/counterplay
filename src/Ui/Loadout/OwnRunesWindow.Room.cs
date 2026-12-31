@@ -111,6 +111,22 @@ internal sealed partial class OwnRunesWindow
         }, 32);
     }
 
+    private Loadouts.SavedRunes? _deleted;   // удалили в этом окне — можно вернуть
+
+    private void OfferDeleted(Loadouts.SavedRunes page)
+    {
+        _deleted = page;
+        Offer(Loc.T("own.pageDeleted", page.Name), () =>
+        {
+            if (_board.ReserveFull) { Say(Loc.T("own.full"), LoadoutUi.Bad); return Task.CompletedTask; }
+            _deleted = null;
+            Loadouts.Keep([page]);
+            _board.Refresh();
+            Say(Loc.T("own.pageBack", page.Name), LoadoutUi.Green);
+            return Task.CompletedTask;
+        });
+    }
+
     /// «Включить» в запасе (Р1): слоты не переставляем, страница встаёт временной.
     private async Task EnableReserveAsync(Loadouts.SavedRunes page)
     {

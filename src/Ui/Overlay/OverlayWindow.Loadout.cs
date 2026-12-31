@@ -78,6 +78,7 @@ public partial class OverlayWindow
     private void RenderApplyButton()
     {
         var done = RunesInGame;
+        LoadoutUi.Enable(ApplyRunesBtn, _runeChoices.Count > 0 || _appliedOwn);   // без статистики — только своё
         ApplyRunesText.Text = Loc.T(_runesSending > 0 ? "runes.applying" : "runes.apply");
         ApplyRunesText.Foreground = done ? LoadoutUi.Green : LoadoutUi.Strong;
         ApplyRunesBtn.Background = done ? LoadoutUi.GreenDim : RuneOnFill;
@@ -314,6 +315,7 @@ public partial class OverlayWindow
                 OwnItemsPopup.IsOpen = false;
                 Loadouts.Select(_runeChampId, p.Id);
                 RenderOwnItems();
+                ItemPagesOf(_runeChampId)?.SwitchTo(p);   // открытое «Настроить» — на ту же страницу
             }, 30, 12);
             b.Margin = new Thickness(0, 0, 0, 4);
             OwnItemsList.Children.Add(b);
@@ -332,6 +334,14 @@ public partial class OverlayWindow
         if (_runeStats is null) return null;
         if (ItemPagesOf(_runeChampId) is { } open) return Raise(open, null);
         return ShowItemPages(_runeChampId, _runeChampName, StarterPage(_runeChampId, _runeRole, _runeStats), null);
+    }
+
+    /// Окно прошлого чемпиона осталось с несохранённым: экспорт в нём ни к чему.
+    /// Открытые из пулов и настроек правят кого угодно — их не трогаем.
+    private void TellWhoPlays(bool drafting)
+    {
+        foreach (var w in _itemPages)
+            if (w.Owner is null or OverlayWindow) w.PlayingNow(drafting && w.Champ != _runeChampId ? _runeChampName : null);
     }
 
     /// Две правки одной страницы сразу затирали бы друг друга.

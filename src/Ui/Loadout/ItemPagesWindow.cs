@@ -69,7 +69,7 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         layers.Children.Add(root);
         layers.Children.Add(_ghostLayer);
 
-        var chrome = PoolUi.Chrome(this, Title, layers, resizable: true);
+        var chrome = PoolUi.Chrome(this, Title, layers, resizable: true, side: DraftClock.Face(this));
         Content = chrome;
         WindowScale.Apply(this, chrome, 880, 720, 720, 460, AppSettings.PlaceOf("items"));
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
@@ -132,9 +132,35 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     internal void NewPage()
     {
         if (!Leave()) return;
-        Show(Blank(_champ, Loc.T("own.itemsPageN", Loadouts.ItemsFor(_champ).Count + 1)));
+        Show(Blank(_champ, NextName()));
         RenderAll();
         PageChanged?.Invoke();
+    }
+
+    /// «Страница N» с первым свободным номером.
+    private string NextName()
+    {
+        var taken = Loadouts.ItemsFor(_champ).Concat(LoadoutDrafts.ItemsFor(_champ)).Select(p => p.Name).ToHashSet();
+        return Enumerable.Range(1, taken.Count + 1).Select(n => Loc.T("own.itemsPageN", n)).First(n => !taken.Contains(n));
+    }
+
+    /// Выбрали другую страницу в списке на панели: здесь — та же (С7). Несохранённое
+    /// уже в черновике, спрашивать не о чем.
+    internal void SwitchTo(Loadouts.ItemPage page)
+    {
+        if (_busy || page.Id == _page.Id) return;
+        Show(page);
+        RenderAll();
+    }
+
+    private string? _elsewhere;   // драфт уже за другого чемпиона — вот за кого
+
+    /// null — чемпион тот же или драфта нет.
+    internal void PlayingNow(string? other)
+    {
+        if (_elsewhere == other) return;
+        _elsewhere = other;
+        RenderFoot();
     }
 
     /// Пустая страница: три привычных раздела.
@@ -155,6 +181,7 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         _saved = have is not null ? have.Print() : draft is null ? page.Print() : "";
         _page = Copy(draft ?? page);
         _undo.Clear();
+        _removed = null;
         _section = CoreIndex();
     }
 
@@ -162,10 +189,26 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
 
     private void DeletePage()
     {
+        _gone = _stored || Dirty ? (Loadouts.ItemsFor(_champ).FirstOrDefault(p => p.Id == _page.Id), Copy(_page)) : null;
         LoadoutDrafts.DropItems(_page.Id);
         Loadouts.RemoveItems(_page.Id);
         // Удалили последнюю — страниц нет; пустая перед глазами пока ничья.
-        Show(Loadouts.SelectedFor(_champ) ?? Blank(_champ, Loc.T("own.itemsPageN", 1)));
+        Show(Loadouts.SelectedFor(_champ) ?? Blank(_champ, NextName()));
+        RenderAll();
+        PageChanged?.Invoke();
+    }
+
+    // Удалённая страница: сохранённой и с правками. Вернуть можно, пока окно открыто.
+    private (Loadouts.ItemPage? Saved, Loadouts.ItemPage Edited)? _gone;
+
+    private void BringPageBack()
+    {
+        if (_gone is not { } gone || !Leave()) return;
+        _gone = null;
+        if (gone.Saved is { } was) Loadouts.SaveItems(Copy(was));
+        if (gone.Saved?.Print() != gone.Edited.Print()) LoadoutDrafts.SetItems(gone.Edited);
+        if (gone.Saved is not null) Loadouts.Select(_champ, gone.Edited.Id);
+        Show(gone.Edited);
         RenderAll();
         PageChanged?.Invoke();
     }
@@ -179,6 +222,7 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     private void Change(Action edit, bool render = true)
     {
         _undo.Push(JsonSerializer.Serialize(_page));
+        _removed = null;
         edit();
         _section = Math.Clamp(_section, 0, Math.Max(0, _page.Sections.Count - 1));
         if (render) RenderPage(); else RenderFoot();
@@ -188,6 +232,7 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     {
         if (!_undo.TryPop(out var was)) return;
         _page = JsonSerializer.Deserialize<Loadouts.ItemPage>(was)!;
+        _removed = null;
         _section = Math.Clamp(_section, 0, Math.Max(0, _page.Sections.Count - 1));
         RenderPage();
     }
@@ -231,9 +276,12 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     /// Предмет в раздел. Уже лежит — прибавить количество.
     internal void Add(int id, int section, int before = -1)
     {
-        if (section < 0 || section >= _page.Sections.Count) return;
+        // Разделов не осталось — предмету нужен хотя бы один.
+        if (_page.Sections.Count == 0) section = 0;
+        else if (section < 0 || section >= _page.Sections.Count) return;
         Change(() =>
         {
+            if (_page.Sections.Count == 0) _page.Sections.Add(new Loadouts.ItemSection { Name = Loc.T("own.secNew") });
             var items = _page.Sections[section].Items;
             if (items.FirstOrDefault(i => i.Id == id) is { } have) { have.Count = Math.Min(9, have.Count + 1); return; }
             var item = new Loadouts.ItemCount { Id = id };
@@ -246,15 +294,26 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     {
         if (section < 0 || section >= _page.Sections.Count || index < 0
             || index >= _page.Sections[section].Items.Count) return;
-        Change(() =>
-        {
-            var items = _page.Sections[section].Items;
-            if (--items[index].Count <= 0) items.RemoveAt(index);
-        });
+        if (_page.Sections[section].Items[index].Count <= 1) RemoveAll(section, index);
+        else Change(() => _page.Sections[section].Items[index].Count--);
     }
 
     /// Крестик: убрать предмет из раздела совсем, сколько бы его ни было.
-    internal void RemoveAll(int section, int index) => Change(() => _page.Sections[section].Items.RemoveAt(index));
+    internal void RemoveAll(int section, int index)
+    {
+        var item = _page.Sections[section].Items[index];
+        Remove(ItemIcons.InPatch(item.Id) ? ItemIcons.NameOf(item.Id) : item.Name ?? $"#{item.Id}",
+               () => _page.Sections[section].Items.RemoveAt(index));
+    }
+
+    private string? _removed;   // что убрали последней правкой: «Вернуть» её отменит
+
+    private void Remove(string what, Action edit)
+    {
+        Change(edit, render: false);
+        _removed = what;
+        RenderPage();
+    }
 
     /// Перенести между разделами или на другое место в своём.
     internal void Move(int from, int index, int to, int before)

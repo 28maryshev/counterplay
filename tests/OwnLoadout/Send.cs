@@ -196,7 +196,13 @@ internal static partial class Program
         bool Lit() => apply.BorderBrush == Green;
 
         Console.WriteLine("правда о клиенте:");
+        for (var i = 0; i < 30 && Note().Length == 0; i++) Wait(0.2);
         Check("до отправки — что сейчас в клиенте", Note() == Loc.T("own.inClient", "Shen - Top") && !Lit(), Note());
+        lcu.Fill(("Новая", SandboxLcu.Tank), ("Ahri - Mid", SandboxLcu.Mage));
+        lcu.Now = SandboxLcu.Mood.Off; Wait(0.6);
+        lcu.Now = SandboxLcu.Mood.Fine; Wait(1.6);
+        Check("клиент не ответил с первого раза — переспросили", Note() == Loc.T("own.inClient", "Новая"), Note());
+        lcu.Fill(("Shen - Top", SandboxLcu.Tank), ("Ahri - Mid", SandboxLcu.Mage)); Wait(0.6);
         lcu.DelayMs = 200;
         Press(apply); Pump();
         Check("пока клиент думает — «Применяю», второе нажатие не принято", Get<TextBlock>("ApplyRunesText").Text == Loc.T("runes.applying"));

@@ -367,7 +367,7 @@ public partial class OverlayWindow
         BanBar.Visibility      = Visibility.Collapsed;  // бан-плашка — только в банфазе
         TierListBar.Visibility = Visibility.Collapsed;  // тир-лист — только под банами
         // Пока рун нет (чемпион не выбран) — показываем пул роли в той же строке.
-        if (_runesWaiting && _runeStats is { Keystones.Count: > 0 } && AppSettings.Current.DraftRunes)
+        if (_runesWaiting && _runeStats is not null && AppSettings.Current.DraftRunes)
             RunesBar.Visibility = Visibility.Visible;   // руны пришли, пока держалась панель банов
         _runesWaiting = false;
         if (RunesBar.Visibility == Visibility.Visible) RolePoolBar.Visibility = Visibility.Collapsed;

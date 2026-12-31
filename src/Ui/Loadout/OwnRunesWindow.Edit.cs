@@ -23,7 +23,7 @@ internal sealed partial class OwnRunesWindow
     private bool EditChanged => _editing && EditPrint != _was;
 
     private LoadoutDrafts.PageDraft EditDraft(bool open) => new()
-    { Id = _edited?.Id, Page = Loadouts.SavedRunes.From(EditName, Picker!.Draft.ToPage()), Open = open };
+    { Id = _edited?.Id, Was = _edited, Page = Loadouts.SavedRunes.From(EditName, Picker!.Draft.ToPage()), Open = open };
 
     /// null — новая страница: пустая, как «Быстрый выбор».
     internal void Edit(Loadouts.SavedRunes? page)
@@ -42,15 +42,12 @@ internal sealed partial class OwnRunesWindow
         head.Children.Add(back);
         if (page is not null && slot < 0)
         {
-            // Удаление — со второго нажатия.
-            var sure = false;
-            Border del = null!;
-            del = LoadoutUi.Button(Loc.T("own.delete"), LoadoutUi.Look.Plain, () =>
+            var del = LoadoutUi.Delete(() =>
             {
-                if (!sure) { sure = true; ((TextBlock)del.Child).Text = Loc.T("own.deleteSure"); return; }
                 _board.Delete(page.Id);
                 CloseEditor();
-            }, 36);
+                OfferDeleted(page);
+            });
             del.Margin = new Thickness(10, 0, 0, 0);
             DockPanel.SetDock(del, Dock.Right);
             head.Children.Add(del);
@@ -65,7 +62,7 @@ internal sealed partial class OwnRunesWindow
         _was = EditPrint;
 
         // Правили раньше и не сохранили — продолжаем с того же места.
-        if (LoadoutDrafts.Edit is { } draft && draft.Id == page?.Id)
+        if (LoadoutDrafts.Edit is { } draft && TargetOf(draft)?.Id == page?.Id)
         {
             picker.Draft.Restore(draft.Page.ToPage());
             picker.Render();
@@ -141,11 +138,18 @@ internal sealed partial class OwnRunesWindow
         // Сохранена одна правка слота — в клиент сразу. Если до неё что-то
         // переставляли, ждём «Сохранить расположение» вместе со всем остальным.
         var alone = !_board.Dirty;
-        if (!_board.Update(Loadouts.SavedRunes.From(EditName, picker.Draft.ToPage(), _edited?.Id)))
+        var fresh = Loadouts.SavedRunes.From(EditName, picker.Draft.ToPage(), _edited?.Id);
+        if (slot < 0 && _board.Twin(fresh) is { } twin && (_edited is null || !Loadouts.Same(_edited.ToPage(), fresh.ToPage())))
+        {
+            _editSay.Text = Loc.T("own.already", twin.Name);
+            return false;
+        }
+        if (!_board.Update(fresh))
         {
             _editSay.Text = Loc.T("own.full");
             return false;
         }
+        _search.Text = "";   // иначе сохранённая не видна: её отсеял бы прежний поиск
         CloseEditor();
         return slot < 0 || !alone || await SaveAsync();
     }

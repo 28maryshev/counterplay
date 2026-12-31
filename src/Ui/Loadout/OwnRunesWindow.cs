@@ -61,7 +61,7 @@ internal sealed partial class OwnRunesWindow : Window
         _root.Children.Add(_pages);
         _root.Children.Add(_ghostLayer);
 
-        var chrome = PoolUi.Chrome(this, Title, _root, resizable: true);
+        var chrome = PoolUi.Chrome(this, Title, _root, resizable: true, side: DraftClock.Face(this));
         Content = chrome;
         WindowScale.Apply(this, chrome, 840, 520, 700, 400, AppSettings.PlaceOf("runes"));
         PreviewKeyDown += (_, e) =>
@@ -152,7 +152,33 @@ internal sealed partial class OwnRunesWindow : Window
         await FollowOthersAsync();
         await RuneIcons.WarmAsync(CancellationToken.None);
         if (IsLoaded && !_editing) Render();
+        if (_again) await ClientAgainAsync();
     }
+
+    private bool _again;   // клиент сменился, пока окно было занято
+
+    /// Клиент подключился, пропал или в нём другой аккаунт (В10): показать его
+    /// слоты. Несохранённая перестановка ждёт в черновике своего аккаунта.
+    internal async Task ClientAgainAsync(bool reconnected = true)
+    {
+        if (_busy || !_started) { _again = true; return; }
+        _again = false;
+        var me = PoolStore.AccountPuuid ?? Puuid;
+        var moved = Puuid is not null && me != Puuid;
+        if (!moved && !reconnected && _board.Online) return;
+        Lock(true);
+        Puuid = me;
+        await _board.ReadAsync();
+        Lock(false);
+        if (_edited is { } e && SlotLike(e) is { } same) _edited = same;   // номера страниц слотов — новые
+        RestoreDrafts();
+        if (moved) Say(Loc.T("own.accountSwitched"));
+        if (_board.Online) await FollowOthersAsync();
+    }
+
+    /// Страница доски, как эта: та же или, если слоты перечитали, с теми же названием и рунами.
+    private Loadouts.SavedRunes? SlotLike(Loadouts.SavedRunes p) => _board.Find(p.Id)
+        ?? _board.Slots.FirstOrDefault(s => s is not null && s.Name == p.Name && Loadouts.Same(s.ToPage(), p.ToPage()));
 
     /// Расстановку сохранили на другом аккаунте или приехала с другого компьютера.
     internal async Task FollowOthersAsync(bool press = false)
@@ -170,6 +196,7 @@ internal sealed partial class OwnRunesWindow : Window
     {
         _busy = on;
         _pages.IsHitTestVisible = !on;
+        if (!on && _again) Dispatcher.InvokeAsync(() => _ = ClientAgainAsync());
     }
 
     /// Страницу добавили или убрали мимо окна: показать то, что есть.
@@ -181,6 +208,8 @@ internal sealed partial class OwnRunesWindow : Window
     private void Say(string text, Brush? brush = null)
     {
         _undo.Content = null;
+        // Сказать нечего — «Удалена. Вернуть» остаётся, пока окно открыто.
+        if (text.Length == 0 && _deleted is { } gone) { OfferDeleted(gone); return; }
         _say.Text = text;
         _say.Foreground = brush ?? LoadoutUi.Muted;
     }
@@ -230,6 +259,7 @@ internal sealed partial class OwnRunesWindow : Window
         {
             var empty = LoadoutUi.Text(Loc.T(q.Length > 0 ? "own.notFound" : "own.empty"), 13, LoadoutUi.Muted);
             empty.Margin = new Thickness(4, 8, 0, 0);
+            empty.TextWrapping = TextWrapping.Wrap;
             _reserveList.Children.Add(empty);
         }
     }
@@ -241,7 +271,7 @@ internal sealed partial class OwnRunesWindow : Window
         if (_pick is not null)
             Right(row, LoadoutUi.Button(Loc.T("own.here"), LoadoutUi.Look.CyanFull, () =>
             {
-                _board.Place(_pick!, slot);
+                PlaceAt(_pick!, slot);
                 _pick = null;
                 Render();
             }));
@@ -383,6 +413,15 @@ internal sealed partial class OwnRunesWindow : Window
     }
 
     // ── Действия ────────────────────────────────────────────────────────────
+
+    /// Из запаса в слот — и сказать, кто кого сменил.
+    private void PlaceAt(string id, int slot)
+    {
+        var (page, old) = (_board.Find(id), _board.Slots[slot]);
+        _board.Place(id, slot);
+        if (page is null || _board.Slots[slot]?.Id != id) return;
+        Say(old is null ? Loc.T("own.nowInSlot", page.Name, slot + 1) : Loc.T("own.nowInSlotMoved", page.Name, slot + 1, old.Name));
+    }
 
     /// true — клиент принял расстановку.
     private async Task<bool> SaveAsync()

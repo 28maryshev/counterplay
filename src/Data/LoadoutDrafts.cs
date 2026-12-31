@@ -17,6 +17,7 @@ public static class LoadoutDrafts
     public sealed class PageDraft
     {
         public string? Id { get; set; }          // null — новая страница
+        public Loadouts.SavedRunes? Was { get; set; }   // какой была до правки
         public Loadouts.SavedRunes Page { get; set; } = new();
         public bool Open { get; set; } = true;   // правку оставили открытой
     }

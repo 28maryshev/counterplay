@@ -61,7 +61,8 @@ public partial class OverlayWindow
                 RenderCurrentState();
                 // Панель рун открыта — перерисовать с переведёнными названиями.
                 if (_runeStats is not null && RunesBar.Visibility == Visibility.Visible)
-                    ShowRunes(_runeStats, _runeChampId, _runeChampName, _runeRole, _lastOpponentId);
+                    ShowRunes(_runeStats, _runeChampId, _runeChampName, _runeRole, _lastOpponentId,
+                              loading: _runeFew is { Loading: true });
             });
         }
         catch { /* офлайн — имена обновятся при следующей загрузке */ }

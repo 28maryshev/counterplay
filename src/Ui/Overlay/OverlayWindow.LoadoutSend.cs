@@ -25,6 +25,7 @@ public partial class OverlayWindow
         ApplySpellsHandler = http is null ? null : spells => RunesImporter.ApplySpellsAsync(http, spells, ct);
         ExportBuildHandler = http is null ? null : (core, full, alt, role, id, name) =>
             RunesImporter.ExportItemSetAsync(http, core, full, alt, role, id, name, ct);
+        Dispatcher.InvokeAsync(() => _ = _ownRunes?.ClientAgainAsync());
     }
 
     // ── Руны в клиент ───────────────────────────────────────────────────────
@@ -67,7 +68,7 @@ public partial class OverlayWindow
     private async void ApplyRunes_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        if (ApplyRunesHandler is null || _runeChoices.Count == 0 || _runesSending > 0) return;
+        if (ApplyRunesHandler is null || _runesSending > 0 || _runeChoices.Count == 0 && !_appliedOwn) return;
         ShowRunesStatus(Loc.T("runes.applying"));
         // Выбрана своя страница — её и отправляем, а не карточку без рамки.
         if (_appliedOwn && _appliedRunes is { } own) { await SendOwnAgainAsync(own.Page, own.Label); return; }
@@ -161,15 +162,22 @@ public partial class OverlayWindow
         && (!_clientKnown || _clientRunes is { } now && Loadouts.Same(now.Page, a.Page));
 
     /// Клиент сообщил о страницах рун. События идут пачкой — спросим, когда стихнут.
-    public void ClientRunesChanged() => Dispatcher.InvokeAsync(() => _ = SeeClientRunesAsync(300));
+    public void ClientRunesChanged() => Dispatcher.InvokeAsync(() => _ = SeeClientRunesAsync(300, again: 3));
 
-    private async Task SeeClientRunesAsync(int wait)
+    private async Task SeeClientRunesAsync(int wait, int again)
     {
         var ask = ++_clientAsk;
         await Task.Delay(wait);
         // Посреди своей отправки в слотах полработы: спросим, когда кончится.
         if (ask != _clientAsk || _runesSending > 0 || _runeStats is null || Slots is not { } slots) return;
-        if (await slots.Read() is not { } now || ask != _clientAsk || _runesSending > 0) return;
+        var got = await slots.Read();
+        if (ask != _clientAsk || _runesSending > 0) return;
+        if (got is not { } now)
+        {
+            // Клиент занят и не ответил, а событий может больше не быть — переспросим.
+            if (again > 0) await SeeClientRunesAsync(1000, again - 1);
+            return;
+        }
         var (was, live) = (_clientRunes, RunesLive);
         (_clientRunes, _clientKnown) = (now.Pages.FirstOrDefault(p => p.Current), true);
         if (_runeStats is null) return;

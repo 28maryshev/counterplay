@@ -89,9 +89,16 @@ public partial class OverlayWindow
     private string _runeRole = "";
 
     /// Показать панель рун/билда. stats=null — панели нет (данных мало/нет сети).
-    public void ShowRunes(ChampStats? stats, int championId, string championName, string role, int? opponentId) =>
+    /// Статистики нет, а чемпион взят — панель остаётся со своими рунами и предметами.
+    /// <param name="loading">Данные ещё не пришли; иначе их просто мало.</param>
+    public void ShowRunes(ChampStats? stats, int championId, string championName, string role, int? opponentId,
+                          bool loading = false) =>
         Dispatcher.InvokeAsync(() =>
         {
+            var few = stats is not { Keystones.Count: > 0 };
+            // Без данных панель зовут показать на каждое событие драфта: та же — не трогаем.
+            if (few && _runeFew == (championId, role, loading) && RunesBar.Visibility == Visibility.Visible) return;
+            _runeFew = few && championId != 0 ? (championId, role, loading) : null;
             var sameChamp = _runeStats is not null && _runeChampId == championId && _runeRole == role;
             _runeStats = stats;
             _runeChampId = championId;
@@ -99,7 +106,7 @@ public partial class OverlayWindow
             _runeRole = role;
             _lastOpponentId = opponentId;
 
-            if (stats is null || stats.Keystones.Count == 0)
+            if (championId == 0)
             {
                 _runesWaiting = false;
                 RunesBar.Visibility = Visibility.Collapsed;
@@ -109,7 +116,11 @@ public partial class OverlayWindow
                 return;
             }
 
+            _runeStats = stats ??= new ChampStats(championId, role, "", 0, [], new Dictionary<int, (int, Dictionary<int, double>)>(), [], []);
             if (!sameChamp) { CloseLoadoutWindows(all: false); ResetApplied(); }
+            TellWhoPlays(drafting: true);
+            RunesFew.Text = few ? Loc.T(loading ? "own.notLoaded" : "own.fewGames", championName) : "";
+            RunesFew.Visibility = few ? Visibility.Visible : Visibility.Collapsed;
             // Одна страница — с лучшим винрейтом (владелец, 31.12); вторая карточка — подбор.
             _runeChoices = [.. RunesClient.Choices(stats, opponentId)
                 .OrderByDescending(c => c.Winrate + c.VsDelta).Take(1)];
@@ -135,7 +146,7 @@ public partial class OverlayWindow
                 ? Visibility.Visible : Visibility.Collapsed;
             TierListBar.Visibility = Visibility.Collapsed;   // руны заняли Row 1 — тир-лист прячем
             RolePoolBar.Visibility = Visibility.Collapsed;   // и пул роли тоже
-            if (!RunesInGame) PulseApplyButton();   // сразу подсвечиваем: вариант выбран по умолчанию
+            PulseApplyButton(on: !RunesInGame && !few);   // сразу подсвечиваем: вариант выбран по умолчанию
         });
 
     private static readonly Brush RuneOnFill   = new SolidColorBrush(Color.FromArgb(0x28, 0x36, 0xD6, 0xE7));
@@ -286,7 +297,7 @@ public partial class OverlayWindow
     /// Выбранный вариант и строка сборки сохраняются.
     public void RefsArrived() => Dispatcher.InvokeAsync(() =>
     {
-        if (_runeStats is not { Keystones.Count: > 0 } stats) return;
+        if (_runeStats is not { } stats) return;
         RenderRuneOptions(_lastOpponentId);
         RenderBuilds(stats);
         RenderSpells();
@@ -299,6 +310,8 @@ public partial class OverlayWindow
         RunesBar.Visibility = Visibility.Collapsed;
         CloseLoadoutWindows(all: false);
         ResetApplied();
+        _runeFew = null;
+        TellWhoPlays(drafting: false);
         if (_lastDraft?.InBanPhase != true && !CenterNotPicks) RunesGoneRow();
     });
 
@@ -310,6 +323,9 @@ public partial class OverlayWindow
         TierListBar.Visibility = Visibility.Collapsed;   // тир-лист — только под банами
         RenderRolePool(_lastDraft);
     }
+
+    // Показана панель без статистики: чей, на какой роли и ждём ли ещё данных.
+    private (int Champ, string Role, bool Loading)? _runeFew;
 
     // Руны пришли, пока на экране были баны: показать, когда окно перейдёт к пикам.
     private bool _runesWaiting;

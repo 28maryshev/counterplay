@@ -73,7 +73,7 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         {
             Child = body, Stretch = Stretch.Uniform, Margin = new Thickness(16, 14, 16, 16),
             HorizontalAlignment = HorizontalAlignment.Center,
-        }, resizable: true);
+        }, resizable: true, side: DraftClock.Face(this));
         Content = chrome;
         WindowScale.Apply(this, chrome, 700, 378, 430, 260, AppSettings.PlaceOf("quick"));
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
@@ -131,7 +131,7 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
     private async Task ToggleSlotsAsync()
     {
         if (_slots.Visibility == Visibility.Visible) { _slots.Visibility = Visibility.Collapsed; return; }
-        if (!_board.Online) await _board.ReadAsync();
+        await _board.ReadAsync();   // каждый раз: клиент мог подключиться или сменить аккаунт
         _slots.Children.Clear();
         for (var i = 0; i < _board.Slots.Length; i++)
         {
@@ -140,6 +140,7 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         }
         Add(Loc.T("own.toReserve"), ToReserve);
         _slots.Visibility = Visibility.Visible;
+        if (!_board.Online) Say(Loc.T("own.onlyReserve"));
 
         void Add(string text, Action click)
         {
@@ -159,6 +160,7 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
     {
         if (_busy || !_picker.Draft.Complete) return;
         var page = _picker.Draft.ToPage();
+        var old = _board.Slots[slot];
         if (!_board.Put(slot, Loadouts.SavedRunes.From(PageName(page), page))) { Say(Loc.T("own.full")); return; }
         _busy = true;
         Say(Loc.T("own.sending"), ok: true);
@@ -167,15 +169,21 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         _slots.Visibility = Visibility.Collapsed;
         if (sent == Sent.Ok) Used();
         if (sent == Sent.Ok && _board.Switched is { } on) Switched?.Invoke(on.Name, on.ToPage());
-        Say(sent == Sent.Ok ? Loc.T("own.savedToSlot", slot + 1) : sent.Say(), sent == Sent.Ok);
+        Say(sent != Sent.Ok ? sent.Say() : old is null ? Loc.T("own.savedToSlot", slot + 1)
+            : Loc.T("own.savedToSlotMoved", slot + 1, old.Name), sent == Sent.Ok);
     }
 
     private void ToReserve()
     {
         if (!_picker.Draft.Complete) return;
         var page = _picker.Draft.ToPage();
-        var ok = Loadouts.AddRunes(PageName(page), page);
         _slots.Visibility = Visibility.Collapsed;
+        if (Loadouts.Reserve.FirstOrDefault(r => Loadouts.Same(r.ToPage(), page)) is { } twin)
+        {
+            Say(Loc.T("own.already", twin.Name));
+            return;
+        }
+        var ok = Loadouts.AddRunes(PageName(page), page);
         if (ok) Used();
         Say(Loc.T(ok ? "own.savedToReserve" : "own.full"), ok);
     }
