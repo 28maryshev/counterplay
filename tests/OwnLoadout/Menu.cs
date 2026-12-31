@@ -49,8 +49,8 @@ internal static partial class Program
         var export = (Border)w.FindName("OwnItemsExport");
         Check("она в клиенте — кнопка зелёная", export.BorderBrush == Green);
         Press(ByText(page, Loc.T("own.export")).First()); Wait(0.3);
-        Check("выгрузили страницу другого чемпиона — на панели зелёное погасло",
-              sent()?.Champ == Ahri && export.BorderBrush != Green);
+        Check("выгрузили страницу другого чемпиона — у Шена набор свой, на панели по-прежнему зелёная",
+              sent()?.Champ == Ahri && export.BorderBrush == Green);
         Check("того же чемпиона второй раз не открывает",
               w.OpenItemPagesAsync(Shen, pools).GetAwaiter().GetResult() == draft && w.OpenItemPages() == draft);
         draft.Close();

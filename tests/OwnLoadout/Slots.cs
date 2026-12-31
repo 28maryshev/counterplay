@@ -17,6 +17,7 @@ internal static partial class Program
         public int Most, Refused;
         private int _next = 100;
         public bool Broken;   // клиент не принимает записи
+        public string? Refuse;   // не примет новую страницу с такой руной
         public bool RefuseOnce;   // откажет одной новой странице
 
         public void Add(string name, RunePage p, bool current = false, bool riot = false) => Pages.Add(new JsonObject
@@ -41,6 +42,7 @@ internal static partial class Program
                 if (method == "POST")
                 {
                     if (RefuseOnce) { RefuseOnce = false; return (400, "{}"); }
+                    if (Refuse is not null && body.Contains(Refuse)) return (400, "{}");
                     if (Mine.Count() >= owned) { Refused++; return (400, """{"message":"Max pages reached"}"""); }
                     var p = JsonNode.Parse(body)!.AsObject();
                     (p["id"], p["isDeletable"]) = (_next++, true);
@@ -159,7 +161,7 @@ internal static partial class Program
             if (ours) await RunesImporter.ApplyRunesAsync(http, With(8021), Shen, "Шен", CancellationToken.None);
             for (var i = 0; Loadouts.Reserve.Count < Loadouts.MaxReserve; i++) Loadouts.AddRunes($"Своя {i}", Page with { Shards = [5008, 5001, 5001 + i] });
             var names = perks.Names;
-            var got = await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None);
+            var got = (await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None)).Result;
             if (ours)
                 Check(what, got == Sent.Ok && perks.Names.Contains("Игрока 0") && perks.Names.Contains("Игрока 1"), $"{got}: {perks.Names}");
             else
@@ -168,12 +170,12 @@ internal static partial class Program
         await Full("запас полон — не применяем, все страницы игрока в слотах", ours: false);
         Loadouts.SetReserve([.. Loadouts.Reserve.Skip(1)]);
         Check("удалили одну — применяется, вытесненная в запасе",
-              await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None) == Sent.Ok
+              (await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None)).Result == Sent.Ok
               && Loadouts.Reserve.Count == 20 && Loadouts.Reserve.Any(p => p.Name.StartsWith("Игрока")), perks.Names);
         await Full("слот занят нашей прошлой — полный запас не мешает", ours: true);
         var stood = perks.Names;
         perks.RefuseOnce = true;
-        var late = await RunesImporter.ApplyRunesAsync(http, With(8010), Shen, "Шен", CancellationToken.None);
+        var late = (await RunesImporter.ApplyRunesAsync(http, With(8010), Shen, "Шен", CancellationToken.None)).Result;
         Check("клиент отказал, когда наша прошлая уже убрана, — она возвращается, страницы игрока целы",
               late == Sent.ReserveFull && perks.Names == stood, $"{late}: {stood} → {perks.Names}");
 

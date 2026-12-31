@@ -6,16 +6,16 @@ public sealed partial class SlotBoard
     private enum How { Add, Replace, Follow }
 
     public Loadouts.SlotSync SyncFor(string? puuid) =>
-        Online ? Loadouts.SyncFor(puuid, [.. Slots.Select(p => p?.ToPage())]) : Loadouts.SlotSync.Nothing;
+        Online ? Loadouts.SyncFor(puuid, [.. Lasting.Select(p => p?.ToPage())]) : Loadouts.SlotSync.Nothing;
 
     /// Аккаунт расстановку видел: больше о ней не спрашиваем.
-    public void Seen(string? puuid) => Loadouts.MarkSeen(puuid, Slots.Select(p => p?.ToPage()));
+    public void Seen(string? puuid) => Loadouts.MarkSeen(puuid, Lasting.Select(p => p?.ToPage()));
 
     /// Страницы слотов, которых нет в расстановке с другого аккаунта, и её страницы,
     /// которых нет здесь. Второе пусто — брать оттуда нечего.
     public (IReadOnlyList<string> Here, IReadOnlyList<string> There) Differ()
     {
-        var mine = Slots.OfType<Loadouts.SavedRunes>().ToList();
+        var mine = Lasting.OfType<Loadouts.SavedRunes>().ToList();
         var theirs = Loadouts.Arrangement;
         static bool In(IEnumerable<Loadouts.SavedRunes> l, Loadouts.SavedRunes p) => l.Any(x => Loadouts.Same(x.ToPage(), p.ToPage()));
         return ([.. mine.Where(p => !In(theirs, p)).Select(p => p.Name)], [.. theirs.Where(p => !In(mine, p)).Select(p => p.Name)]);
@@ -25,14 +25,17 @@ public sealed partial class SlotBoard
     private (List<Loadouts.SavedRunes> Order, List<Loadouts.SavedRunes> Extra) Plan(How how)
     {
         static bool In(List<Loadouts.SavedRunes> l, Loadouts.SavedRunes p) => l.Any(x => Loadouts.Same(x.ToPage(), p.ToPage()));
-        var mine = Slots.OfType<Loadouts.SavedRunes>().ToList();
+        var mine = Lasting.OfType<Loadouts.SavedRunes>().ToList();
         var theirs = Loadouts.Arrangement.Select(p => Loadouts.SavedRunes.From(p.Name, p.ToPage())).ToList();
         List<Loadouts.SavedRunes> order = how == How.Add
             ? [.. mine, .. theirs.Where(p => !In(mine, p))]
             // Здешние — следом: заменённая страница не пропадает, а уходит в запас.
             : [.. theirs, .. mine.Where(p => !In(theirs, p))];
         var stand = how == How.Replace ? Math.Min(theirs.Count, Slots.Length) : Slots.Length;
-        return ([.. order.Take(stand)], [.. order.Skip(stand).Where(p => !InReserve(p))]);
+        var extra = order.Skip(stand).Where(p => !InReserve(p)).ToList();
+        // Временная — на то, что осталось; не влезла — в запасе ей делать нечего.
+        order = [.. order.Take(stand)];
+        return ([.. order, .. Slots.OfType<Loadouts.SavedRunes>().Where(IsTemp).Take(Slots.Length - order.Count)], extra);
     }
 
     /// Каким страницам не хватит места в запасе; Need — сколько там освободить.

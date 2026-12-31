@@ -35,6 +35,9 @@ public partial class OverlayWindow
     /// Вопрос перед «D ⇄ F»; проверки отвечают за игрока.
     internal Func<string, bool>? AskSwap { get; set; }
 
+    /// Отправленная пара стоит в клиенте до сих пор — игрок не поменял её там.
+    private bool SpellsLive => _spellsDone is { } s && (_clientSpells is not { } now || now == (s.D, s.F));
+
     private void ResetSpells()
     {
         _spellSelected = 0;
@@ -83,18 +86,18 @@ public partial class OverlayWindow
 
         // Выбрана ровно та пара, что уже в клиенте, — зелёная и сама кнопка
         // (владелец, 31.12). Другая пара или «D ⇄ F» — снова обычная.
-        var sent = SpellsAt(_spellSelected) is { } k && _spellsDone == (_spellSelected, k.D, k.F);
+        var sent = SpellsLive && SpellsAt(_spellSelected) is { } k && _spellsDone == (_spellSelected, k.D, k.F);
         SpellsExportBtn.Background = sent ? LoadoutUi.GreenDim : SpellsFill;
         SpellsExportBtn.BorderBrush = sent ? LoadoutUi.Green : SpellsEdge;
         SpellsExportText.Foreground = sent ? LoadoutUi.Green : LoadoutUi.Strong;
-        SpellsExportText.Text = Loc.T("runes.export");
+        SpellsExportText.Text = Loc.T(_spellsBusy ? "own.sending" : "runes.export");
         SwapKeysBtn.ToolTip = Loc.T("own.swapAsk");
     }
 
     private Border SpellCard(int index, SpellPair? pair)
     {
         var keys = SpellsAt(index);
-        var done = keys is { } k && _spellsDone == (index, k.D, k.F);
+        var done = SpellsLive && keys is { } k && _spellsDone == (index, k.D, k.F);
         var on = index == _spellSelected && keys is not null;
         var row = LoadoutUi.Row(SpellFace(keys?.D, "D"), SpellFace(keys?.F, "F"));
         if (pair is not null)
@@ -167,16 +170,16 @@ public partial class OverlayWindow
         if (_spellsBusy || ApplySpellsHandler is null || SpellsAt(_spellSelected) is not { } k) return;
         var (index, champ) = (_spellSelected, _runeChampId);
         _spellsBusy = true;
+        SpellsExportText.Text = Loc.T("own.sending");
         try
         {
             var got = await ApplySpellsHandler([k.D, k.F]);
             if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
             // Прошлых игр не видно — сторону Флеша отправка узнала у клиента.
-            if (got == Sent.Ok && SpellsAt(index) is { } sent) _spellsDone = (index, sent.D, sent.F);
+            if (got == Sent.Ok && SpellsAt(index) is { } sent) { _spellsDone = (index, sent.D, sent.F); _clientSpells = null; }
             ShowSent(got, null, "own.refusedSpells");
-            RenderSpells();
         }
-        finally { _spellsBusy = false; }
+        finally { _spellsBusy = false; RenderSpells(); }
     }
 
     private void SwapKeys_Click(object sender, MouseButtonEventArgs e)
@@ -188,16 +191,20 @@ public partial class OverlayWindow
     /// «D ⇄ F»: до подтверждения ничего не меняется. Сторону Флеша запоминаем.
     internal void SwapKeys()
     {
-        if (SpellsAt(_spellSelected) is not { } k) return;
+        if (_spellsBusy || SpellsAt(_spellSelected) is not { } k) return;
+        // Пара уже в клиенте — меняем и там: иначе игрок вошёл бы со старыми клавишами.
+        var there = _spellsDone == (_spellSelected, k.D, k.F);
         var flash = k.D == FlashSide.Flash || k.F == FlashSide.Flash;
         var (from, to) = k.D == FlashSide.Flash ? ("D", "F") : ("F", "D");
         var text = Loc.T("own.swapAsk") + "\n\n" + (flash
             ? Loc.T("own.swapFlash", SpellIcons.NameOf(FlashSide.Flash), from, to)
-            : Loc.T("own.swapPair", SpellIcons.NameOf(k.D), SpellIcons.NameOf(k.F)));
+            : Loc.T("own.swapPair", SpellIcons.NameOf(k.D), SpellIcons.NameOf(k.F)))
+            + (there ? "\n" + Loc.T("own.swapNow") : "");
         var yes = AskSwap is { } ask ? ask(text) : ConfirmWindow.Ask(text, Loc.T("own.swapYes"), Loc.T("own.cancel"), this);
         if (!yes) return;
         if (flash) FlashSide.SetManual(to == "D" ? 1 : 2, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         else _spellFlip = !_spellFlip;
         RenderSpells();
+        if (there) _ = ExportSpellsAsync();
     }
 }

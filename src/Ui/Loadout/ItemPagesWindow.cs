@@ -279,10 +279,11 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         Save();   // в клиенте и на диске должно быть одно и то же
         _busy = true;
         LoadoutUi.Enable(_go, false);
+        ((TextBlock)_go.Child).Text = Loc.T("own.sending");
         var sent = _page.Print();
         var result = await _export(Copy(_page));
         _busy = false;
-        if (result == Sent.Ok) _exported = sent;
+        if (result == Sent.Ok) (_exported, _failed) = (sent, LoadoutUi.Skipped(_page));
         else _failed = result.Say();
         RenderFoot();
         if (result == Sent.Ok && LoadoutAsk.InDraft()) CloseQuietly();   // дело сделано, драфт не ждёт (Р2)

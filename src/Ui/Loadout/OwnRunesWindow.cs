@@ -121,6 +121,8 @@ internal sealed partial class OwnRunesWindow : Window
         _others.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(_others, Dock.Right);
         foot.Children.Add(_others);
+        DockPanel.SetDock(_undo, Dock.Right);
+        foot.Children.Add(_undo);
         _say.Margin = new Thickness(12, 0, 0, 0);
         _say.TextWrapping = TextWrapping.Wrap;
         foot.Children.Add(_say);
@@ -132,7 +134,7 @@ internal sealed partial class OwnRunesWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(cols, 1);
         Grid.SetRow(foot, 2);
-        g.Children.Add(_count);
+        g.Children.Add(new StackPanel { Children = { _roomBar, _count } });
         g.Children.Add(cols);
         g.Children.Add(foot);
         return g;
@@ -170,13 +172,6 @@ internal sealed partial class OwnRunesWindow : Window
         _pages.IsHitTestVisible = !on;
     }
 
-    /// «Применить руны» не нашло места: лишнюю страницу удаляют здесь.
-    internal void AskForRoom()
-    {
-        _room = true;
-        Say(Loc.T("own.fullApply"), LoadoutUi.Bad);
-    }
-
     /// Страницу добавили или убрали мимо окна: показать то, что есть.
     private void OnStoreChanged() => Dispatcher.InvokeAsync(() =>
     {
@@ -185,6 +180,7 @@ internal sealed partial class OwnRunesWindow : Window
 
     private void Say(string text, Brush? brush = null)
     {
+        _undo.Content = null;
         _say.Text = text;
         _say.Foreground = brush ?? LoadoutUi.Muted;
     }
@@ -254,14 +250,14 @@ internal sealed partial class OwnRunesWindow : Window
             Right(row, Grip());
             Right(row, Pencil(page));
             var on = _board.Current == slot;
-            Right(row, LoadoutUi.Button(Loc.T(on ? "own.inGame" : "own.enable"),
-                on ? LoadoutUi.Look.Green : LoadoutUi.Look.Cyan, () => _ = EnableAsync(slot)));
+            Right(row, Turn(page, on, () => _ = EnableAsync(slot)));
         }
         var num = Number(slot + 1, new Thickness(0, 0, 8, 0));
         DockPanel.SetDock(num, Dock.Left);
         row.Children.Add(num);
-        row.Children.Add(page is null ? LoadoutUi.Text(Loc.T("own.slotEmpty"), 13, LoadoutUi.Muted) : Face(page));
-        var b = RowBox(row, _pick is not null ? LoadoutUi.GoldText : LoadoutUi.Cyan, dashed: false);
+        row.Children.Add(page is null ? LoadoutUi.Text(Loc.T("own.slotEmpty"), 13, LoadoutUi.Muted)
+            : Face(page, _board.IsTemp(page) ? Loc.T("own.temp") : null));
+        var b = RowBox(Warned(row, page), _pick is not null ? LoadoutUi.GoldText : LoadoutUi.Cyan, dashed: false);
         _rows.Add(new DragRow(b, slot, page));
         return b;
     }
@@ -273,6 +269,13 @@ internal sealed partial class OwnRunesWindow : Window
         grip.Margin = new Thickness(0, 0, 8, 0);
         DockPanel.SetDock(grip, Dock.Left);
         row.Children.Add(grip);
+        if (_room)
+        {
+            // Место нужно сейчас: удаляем с одного нажатия, «Вернуть» — на панели.
+            Right(row, LoadoutUi.Button(Loc.T("own.delete"), LoadoutUi.Look.Gold, () => _ = MakeRoomAsync(page)));
+            row.Children.Add(Face(page));
+            return RowBox(row, LoadoutUi.Edge, dashed: true);
+        }
         Right(row, Pencil(page));
         var on = _pick == page.Id;
         if (_board.Online)
@@ -281,10 +284,33 @@ internal sealed partial class OwnRunesWindow : Window
                 _pick = on ? null : page.Id;
                 Render();
             }));
+        if (_board.Online && _pick is null)
+        {
+            var playing = _board.Current >= 0 && Loadouts.Same(_board.Slots[_board.Current]!.ToPage(), page.ToPage());
+            Right(row, Turn(page, playing, () => _ = EnableReserveAsync(page)));
+        }
         row.Children.Add(Face(page));
-        var b = RowBox(row, on ? LoadoutUi.GoldText : LoadoutUi.Edge, dashed: true);
+        var b = RowBox(Warned(row, page), on ? LoadoutUi.GoldText : LoadoutUi.Edge, dashed: true);
         _rows.Add(new DragRow(b, -1, page));
         return b;
+    }
+
+    /// «Включить» или зелёное «В игре». Руны, которой в игре нет, клиент не примет.
+    private static Border Turn(Loadouts.SavedRunes page, bool on, Action click)
+    {
+        var b = LoadoutUi.Button(Loc.T(on ? "own.inGame" : "own.enable"), on ? LoadoutUi.Look.Green : LoadoutUi.Look.Cyan, click);
+        LoadoutUi.Enable(b, !LoadoutUi.Gone(page));
+        return b;
+    }
+
+    /// Под строкой страницы — что с ней не так.
+    private static UIElement Warned(DockPanel row, Loadouts.SavedRunes? page)
+    {
+        if (page is null || !LoadoutUi.Gone(page)) return row;
+        var gone = LoadoutUi.Text("⚠ " + Loc.T("own.runeGone"), 12, LoadoutUi.Bad);
+        gone.TextWrapping = TextWrapping.Wrap;
+        gone.Margin = new Thickness(4, 6, 0, 0);
+        return new StackPanel { Children = { row, gone } };
     }
 
     private static Border RowBox(UIElement child, Brush edge, bool dashed) => new()
@@ -331,7 +357,8 @@ internal sealed partial class OwnRunesWindow : Window
     }
 
     /// Ключевая крупно, название и остальные руны мелко.
-    private static Grid Face(Loadouts.SavedRunes page)
+    /// <param name="note">Приписка к названию: «Временная».</param>
+    private static Grid Face(Loadouts.SavedRunes page, string? note = null)
     {
         var key = LoadoutUi.Rune(page.Perks[0], 36);
         var minis = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
@@ -343,7 +370,9 @@ internal sealed partial class OwnRunesWindow : Window
         }
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         text.Children.Add(LoadoutUi.Text(page.Name, 14, LoadoutUi.Strong, bold: true));
-        text.Children.Add(minis);
+        if (note is not null) minis.Children.Insert(0, LoadoutUi.Text(note + "  ", 11, LoadoutUi.GoldText));
+        // Кнопки заняли место — руны мельче, а не обрезаны.
+        text.Children.Add(new Viewbox { Child = minis, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left });
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -365,6 +394,7 @@ internal sealed partial class OwnRunesWindow : Window
         var sent = await _board.SaveAsync(Puuid);
         Lock(false);
         Say(sent == Sent.Ok ? "" : sent.Say("own.saveFailed"), LoadoutUi.Bad);
+        if (sent == Sent.Ok && _board.Switched is { } on) Enabled?.Invoke(on.Name, on.ToPage());
         Render();
         Finish(sent == Sent.Ok);
         return sent == Sent.Ok;

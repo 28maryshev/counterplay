@@ -27,6 +27,9 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
 
     internal RunePicker Picker => _picker;
 
+    /// Страница встала в слот, который «В игре»: играть будут с ней.
+    public event Action<string, RunePage>? Switched;
+
     public QuickRunesWindow(int champ, string champion, Func<SlotsClient?> client, Func<RunePage, Task<Sent>> export)
     {
         _export = export;
@@ -116,8 +119,10 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         if (_busy || !_picker.Draft.Complete) return;
         _busy = true;
         LoadoutUi.Enable(_go, false);
+        ((TextBlock)_go.Child).Text = Loc.T("own.sending");
         var result = await _export(_picker.Draft.ToPage());
         _busy = false;
+        ((TextBlock)_go.Child).Text = Loc.T("own.export");
         if (result == Sent.Ok) { Used(); Close(); return; }
         LoadoutUi.Enable(_go, true);
         Say(result.Say("own.refusedRunes"));
@@ -156,10 +161,12 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         var page = _picker.Draft.ToPage();
         if (!_board.Put(slot, Loadouts.SavedRunes.From(PageName(page), page))) { Say(Loc.T("own.full")); return; }
         _busy = true;
+        Say(Loc.T("own.sending"), ok: true);
         var sent = await _board.SaveAsync(PoolStore.AccountPuuid);
         _busy = false;
         _slots.Visibility = Visibility.Collapsed;
         if (sent == Sent.Ok) Used();
+        if (sent == Sent.Ok && _board.Switched is { } on) Switched?.Invoke(on.Name, on.ToPage());
         Say(sent == Sent.Ok ? Loc.T("own.savedToSlot", slot + 1) : sent.Say(), sent == Sent.Ok);
     }
 

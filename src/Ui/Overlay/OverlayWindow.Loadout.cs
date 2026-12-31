@@ -38,7 +38,7 @@ public partial class OverlayWindow
     // Кнопка окна, из которого пришла своя страница: зелёная, пока та в клиенте.
     private Border? _appliedFrom;
 
-    // Что из предметов в клиенте: набор у нас там один, поэтому и зелёная кнопка
+    // Что из предметов в клиенте: набор у чемпиона там один, поэтому и зелёная кнопка
     // одна. Ключ — по содержимому: поменялось — уже не то, что в игре.
     private string? _exportedItems;
 
@@ -48,6 +48,7 @@ public partial class OverlayWindow
         _appliedOwn = false;
         _appliedFrom = null;
         _exportedItems = null;
+        _clientKnown = false;
         ResetSpells();
     }
 
@@ -55,6 +56,8 @@ public partial class OverlayWindow
     private void RunesApplied(RunePage page, string label, Border? from)
     {
         _appliedRunes = (page, label);
+        _clientKnown = false;   // прежний ответ клиента — про то, что было до отправки
+        _clientAsk++;
         _appliedFrom = from;
         _appliedOwn = from is not null;
         if (_appliedOwn) _runeTouched = true;   // своё включено — подбор выбор не перехватывает
@@ -69,23 +72,25 @@ public partial class OverlayWindow
         sent ? (LoadoutUi.GreenDim, LoadoutUi.Green) : selected ? (RowOn, RowOnEdge) : null;
 
     /// Выбранное на панели — ровно то, что в игре.
-    private bool RunesInGame => _appliedRunes is { } a
+    private bool RunesInGame => RunesLive && _appliedRunes is { } a
         && (_appliedOwn || PageAt(_runeSelected) is { } p && Loadouts.Same(p, a.Page));
 
     private void RenderApplyButton()
     {
         var done = RunesInGame;
-        ApplyRunesText.Text = Loc.T("runes.apply");
+        ApplyRunesText.Text = Loc.T(_runesSending > 0 ? "runes.applying" : "runes.apply");
         ApplyRunesText.Foreground = done ? LoadoutUi.Green : LoadoutUi.Strong;
         ApplyRunesBtn.Background = done ? LoadoutUi.GreenDim : RuneOnFill;
         ApplyRunesBtn.BorderBrush = done ? LoadoutUi.Green : RuneOnEdge;
-        ApplyRunesNote.Text = _appliedRunes is { } a ? Loc.T("runes.inGame", a.Label) : "";
+        // Своего ещё не отправляли или в клиенте уже другое — говорим, что там сейчас.
+        ApplyRunesNote.Text = RunesLive ? Loc.T("runes.inGame", _appliedRunes!.Value.Label)
+            : _clientKnown && _clientRunes is { } now ? Loc.T("own.inClient", now.Name) : "";
         ApplyRunesNote.Foreground = done ? LoadoutUi.Green : LoadoutUi.Muted;
-        ApplyRunesNote.Visibility = _appliedRunes is null ? Visibility.Collapsed : Visibility.Visible;
-        ApplyRunesBtn.ToolTip = _appliedRunes is null ? null : ApplyRunesNote.Text;
+        ApplyRunesNote.Visibility = ApplyRunesNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ApplyRunesBtn.ToolTip = ApplyRunesNote.Text.Length == 0 ? null : ApplyRunesNote.Text;
         foreach (var (btn, text) in new[] { (QuickRunesBtn, QuickRunesText), (OwnRunesBtn, OwnRunesText) })
         {
-            var from = _appliedFrom == btn;
+            var from = _appliedFrom == btn && RunesLive;
             btn.Background = from ? LoadoutUi.GreenDim : RowOn;
             btn.BorderBrush = from ? LoadoutUi.Green : RowOnEdge;
             text.Foreground = from ? LoadoutUi.Green : ExportText;
@@ -95,6 +100,8 @@ public partial class OverlayWindow
     /// Строка состояния над панелью; null — убрать.
     private void ShowRunesStatus(string? text, System.Windows.Media.Brush? brush = null)
     {
+        RunesUndo.Visibility = Visibility.Collapsed;
+        _bringBack = null;
         RunesStatus.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         if (text is null) return;
         RunesStatus.Text = text;
@@ -145,12 +152,11 @@ public partial class OverlayWindow
         var (champ, name) = (_runeChampId, _runeChampName);
         _quick = new QuickRunesWindow(champ, name, () => Slots, async page =>
             {
-                if (ApplyRunesHandler is null) return Sent.NoClient;
-                var result = await ApplyRunesHandler(page, champ, name);
-                if (result == Sent.ReserveFull) OpenOwnRunes().AskForRoom();
-                if (result == Sent.Ok && champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), QuickRunesBtn);
-                return result;
+                // Окно от прошлого чемпиона: отправили бы под чужим именем.
+                if (champ != _runeChampId) return Sent.Refused;
+                return (await SendRunesAsync(page, RuneIcons.NameOf(page.Perks[0]), QuickRunesBtn)).Result;
             });
+        _quick.Switched += (name, page) => RunesApplied(page, name, OwnRunesBtn);
         Present(_quick);
         return _quick;
     }
@@ -168,6 +174,9 @@ public partial class OverlayWindow
         _quick?.Close();
         _ownRunes = new OwnRunesWindow(() => Slots, [.. _runeStats?.Keystones.Select(k => k.Page) ?? []]);
         _ownRunes.Enabled += (name, page) => RunesApplied(page, name, OwnRunesBtn);
+        _ownRunes.Send = (page, name) => SendRunesAsync(page, name, OwnRunesBtn, name);
+        _ownRunes.MadeRoom += (page, back) => OfferBack(page, back);
+        _ownRunes.BringBack = BringBackAsync;
         Present(_ownRunes, over);
         return _ownRunes;
     }
@@ -199,6 +208,7 @@ public partial class OverlayWindow
         foreach (var w in _itemPages.ToList())
             if (w is { Owner: null or OverlayWindow, Dirty: false }) w.Close();
         OwnItemsPopup.IsOpen = false;
+        _ownRunes?.ForgetRoom();   // руны ждали места для прошлого чемпиона
         if (all && _ownRunes is { Owner: null or OverlayWindow, Board.Dirty: false }) _ownRunes.Close();
     }
 
@@ -376,11 +386,7 @@ public partial class OverlayWindow
         if (ExportItemPageHandler is null) return Sent.NoClient;
         var sent = await ExportItemPageHandler(page, name);
         if (sent != Sent.Ok) return sent;
-        // Набор в клиенте у нас один: выгруженного на панели драфта там больше нет.
-        _exportedItems = null;
-        if (_runeStats is { } stats) RenderBuilds(stats);
-        RenderOwnItems();
-        return sent;
+        return sent;   // у другого чемпиона набор свой: этот в клиенте остался
     }
 
     /// Первая страница чемпиона — не пустая: стартовые роли, лучшая сборка и что
@@ -413,6 +419,7 @@ public partial class OverlayWindow
         if (champ != _runeChampId) return sent;
         if (sent == Sent.Ok) _buildSelected = -1;   // выбрана теперь своя страница, а не строка сборки
         ItemsExported(sent, key);
+        if (sent == Sent.Ok && LoadoutUi.Skipped(page) is { } gone) ShowRunesStatus(gone, LossBrush);
         return sent;
     }
 

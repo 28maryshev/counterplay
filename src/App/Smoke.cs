@@ -464,7 +464,7 @@ internal static class Smoke
                 // Три окна блока: «Быстрый выбор», «Свои руны», «Настроить».
                 // Папка данных у дымовой проверки своя.
                 w.ShowLoadoutWindow = ShowHidden;
-                w.Slots = MockSlots.Client();
+                w.ConnectLoadouts(new SandboxLcu().Http(), ct);
                 try
                 {
                     // По одному: «Быстрый выбор» и «Свои руны» вместе не открыты.
@@ -477,7 +477,7 @@ internal static class Smoke
                         win.Close();
                     }
                 }
-                finally { w.Slots = null; }
+                finally { w.ConnectLoadouts(null, ct); }
             });
             await Step("тролл-пики", async () =>
             {

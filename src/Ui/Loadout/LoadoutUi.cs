@@ -175,6 +175,17 @@ internal static class LoadoutUi
         return all.Count < 2 ? string.Concat(all) : Loc.T("own.and", string.Join(Loc.ListSep, all.SkipLast(1)), all[^1]);
     }
 
+    /// На странице руна, которую Riot убрал из игры: клиент её не примет.
+    public static bool Gone(Loadouts.SavedRunes page) =>
+        RuneIcons.Loaded && page.Perks.Concat(page.Secondary).Any(id => id != 0 && !RuneIcons.Known(id));
+
+    /// «Пропущено: …» — предметы страницы, которых в игре больше нет. null — все на месте.
+    public static string? Skipped(Loadouts.ItemPage page)
+    {
+        var gone = page.Sections.SelectMany(s => s.Items).Where(i => !ItemIcons.InPatch(i.Id)).DistinctBy(i => i.Id).ToList();
+        return gone.Count == 0 ? null : Loc.T("own.skipped", Names(gone.Select(i => i.Name ?? $"#{i.Id}")));
+    }
+
     public static StackPanel Row(params UIElement[] items)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal };
@@ -184,8 +195,10 @@ internal static class LoadoutUi
 
     /// Плитка предмета: картинка, цена, название (окно «Настроить»).
     /// <param name="remove">Есть — под курсором в углу красный крестик.</param>
-    public static FrameworkElement Item(int id, int count, Action<FrameworkElement> wire, Action? remove = null)
+    /// <param name="was">Как предмет назывался: его могли убрать из игры.</param>
+    public static FrameworkElement Item(int id, int count, Action<FrameworkElement> wire, Action? remove = null, string? was = null)
     {
+        var gone = !ItemIcons.InPatch(id);
         const double pic = 48;
         var top = new Grid { Width = pic, Height = pic, HorizontalAlignment = HorizontalAlignment.Center };
         var img = new Image { Source = ItemIcons.Cached(id), Stretch = Stretch.UniformToFill };
@@ -202,7 +215,7 @@ internal static class LoadoutUi
         cost.HorizontalAlignment = HorizontalAlignment.Center;
         var name = new TextBlock
         {
-            Text = ItemIcons.NameOf(id), FontSize = 10.5, Foreground = Strong, TextWrapping = TextWrapping.Wrap,
+            Text = gone ? "⚠ " + (was ?? $"#{id}") : ItemIcons.NameOf(id), FontSize = 10.5, Foreground = gone ? Bad : Strong, TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center, MaxHeight = 44, TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var p = new StackPanel
@@ -213,7 +226,7 @@ internal static class LoadoutUi
         p.Children.Add(top);
         p.Children.Add(cost);
         p.Children.Add(name);
-        Tips.Item(p, id);
+        if (gone) p.ToolTip = Loc.T("own.itemGone"); else Tips.Item(p, id);
         wire(p);
         if (remove is not null)
         {

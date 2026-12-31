@@ -7,90 +7,13 @@ namespace Counterplay;
 /// <summary>
 /// Импорт рун и набора предметов прямо в клиент LoL (через LCU).
 ///
-/// Руны: у клиента лимит страниц — если места нет, удаляем СВОЮ прошлую
-/// страницу (с нашей меткой), чужие не трогаем.
+/// Руны — RunesImporter.Runes.cs.
 /// Предметы: набор появляется в магазине во время игры (вкладка «Наборы»).
 /// </summary>
-public static class RunesImporter
+public static partial class RunesImporter
 {
     // По этой метке узнаём свои страницы (и переиспользуем их вместо засорения).
     internal const string PageMark = "Counterplay";
-
-    /// <summary>
-    /// Применить страницу рун. Страница игрока ради неё не пропадает никогда: уходит в
-    /// запас, а запас полон — не применяем и просим освободить место (владелец, 31.12).
-    /// </summary>
-    public static Task<Sent> ApplyRunesAsync(
-        LcuHttpClient http, RunePage page, int championId, string championName, CancellationToken ct) =>
-        RuneSlots.InTurnAsync(() => ApplyNowAsync(http, page, championId, championName, ct), ct);
-
-    private static async Task<Sent> ApplyNowAsync(
-        LcuHttpClient http, RunePage page, int championId, string championName, CancellationToken ct)
-    {
-        try
-        {
-            // Лимит страниц — ownedPageCount. Не ответил клиент — считаем, что два:
-            // меньше у аккаунта не бывает, а больше положенного не заводим никогда.
-            var slots = await RuneSlots.ReadAsync(http, ct);
-            var owned = slots?.Owned ?? 2;
-            var pages = slots?.Pages ?? [];
-
-            // Свою прошлую страницу убираем (чтобы не плодить), прочие — слоты
-            // игрока: понадобятся, только если места не хватит.
-            var mine = pages.Where(p => p.Name.Contains(PageMark, StringComparison.Ordinal)).ToList();
-            var players = pages.Except(mine).ToList();
-
-            // Слот игрока уступает место, только когда иначе никак. Страница при
-            // этом уходит в запас программы; не легла туда — слот не трогаем.
-            async Task<Sent> FreeOneAsync()
-            {
-                var victim = players.FirstOrDefault(p => p.Current) ?? players[0];
-                if (!Loadouts.HasRunes(victim.Page) && !victim.Page.Perks.Contains(0))
-                {
-                    if (Loadouts.Reserve.Count >= Loadouts.MaxReserve) return Sent.ReserveFull;
-                    if (!Loadouts.AddRunes(victim.Name, victim.Page)) return Sent.Refused;
-                }
-                await http.DeleteAsync($"/lol-perks/v1/pages/{victim.Id}", ct);
-                players.Remove(victim);
-                return Sent.Ok;
-            }
-            // Место — раньше удаления своей страницы: отказ не меняет в клиенте ничего.
-            if (players.Count >= owned && players.Count > 0
-                && await FreeOneAsync() is not Sent.Ok and var refused) return refused;
-            foreach (var p in mine) await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
-
-            // Имя чемпиона и название руны спрашиваем у клиента: страницу видно
-            // в его окне рун, и на его языке. Своё берётся из языка программы, а
-            // они совпадают не всегда — в английском клиенте заводилась страница
-            // «Моргана - Казнь электричеством - Counterplay».
-            var champ = await ClientChampionNameAsync(http, championId, ct) ?? championName;
-            var keystone = await ClientPerkNameAsync(http, page.Perks[0], ct)
-                           ?? RuneIcons.NameOf(page.Perks[0]);
-
-            // Подпись: персонаж — название кейстоуна — Counterplay. Сразу активная.
-            var payload = RuneSlots.Body($"{champ} - {keystone} - {PageMark}", page, current: true);
-            var (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
-            // Слоты бывают заняты стандартными страницами Riot — освобождаем один
-            // и пробуем ещё раз.
-            if (s is >= 400 and < 500 && players.Count > 0)
-            {
-                if (await FreeOneAsync() is not Sent.Ok and var no)
-                {
-                    // Свою прошлую страницу уже убрали — возвращаем: в клиенте всё как было.
-                    if (mine.LastOrDefault() is { } old)
-                        await http.PostAsync("/lol-perks/v1/pages", RuneSlots.Body(old.Name, old.Page, old.Current), ct);
-                    return no;
-                }
-                (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
-            }
-            return SentText.Of(ClientActionStats.Record(ClientActionStats.Runes, s));
-        }
-        catch (Exception ex)
-        {
-            ClientActionStats.Record(ClientActionStats.Runes, ClientActionStats.NoAnswer);
-            return SentText.Of(ex);
-        }
-    }
 
     /// <summary>
     /// Навести чемпиона (hover) в клиенте — обратимо, ничего не лочит.
@@ -361,10 +284,11 @@ public static class RunesImporter
     {
         try
         {
-            var blocks = page.Sections.Where(s => s.Items.Count > 0).Select(s => (object)new
+            // Предмета больше нет в игре — не отправляем: игроку о нём скажет окно.
+            var blocks = page.Sections.Where(s => s.Items.Any(i => ItemIcons.InPatch(i.Id))).Select(s => (object)new
             {
                 type = s.Name, showIfSummonerSpell = "", hideIfSummonerSpell = "",
-                items = s.Items.Select(i => new { id = i.Id.ToString(), count = Math.Max(1, i.Count) }).ToArray(),
+                items = s.Items.Where(i => ItemIcons.InPatch(i.Id)).Select(i => new { id = i.Id.ToString(), count = Math.Max(1, i.Count) }).ToArray(),
             }).ToList();
             return blocks.Count == 0 ? Sent.Refused
                 : await PutSetAsync(http, page.Champ, championName, page.Name, blocks, ct);
@@ -399,8 +323,9 @@ public static class RunesImporter
             ClientActionStats.Record(ClientActionStats.Items, gs == 200 ? ClientActionStats.NoAnswer : gs, "sets");
             return Sent.SetsUnread;
         }
-        var existing = have.Where(s => !(s.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "")
-            .Contains(PageMark, StringComparison.Ordinal));   // свои старые наборы заменяем
+        // Наш набор у чемпиона один: новый встаёт вместо прежнего. Своя страница
+        // чужих чемпионов не трогает, а готовая сборка в клиенте одна на всех.
+        var existing = have.Where(s => !OurSet(s, championId, ready: pageName.Length == 0));
 
         // Имя чемпиона спрашиваем у самого клиента: он знает его на своём
         // языке точно, а наше берётся из языка программы — в английском
@@ -429,6 +354,16 @@ public static class RunesImporter
         var payload = JsonSerializer.Serialize(new { accountId = 0, itemSets = sets, timestamp = 0 });
         var (ps, _) = await http.PutAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", payload, ct);
         return SentText.Of(ClientActionStats.Record(ClientActionStats.Items, ps));
+    }
+
+    private static bool OurSet(JsonElement set, int championId, bool ready)
+    {
+        var title = set.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
+        if (!title.Contains(PageMark, StringComparison.Ordinal)) return false;
+        if (set.TryGetProperty("associatedChampions", out var ch) && ch.ValueKind == JsonValueKind.Array
+            && ch.EnumerateArray().Any(c => c.TryGetInt32(out var id) && id == championId)) return true;
+        // Готовая сборка: «Чемпион - Counterplay», без названия страницы посередине.
+        return ready && title.Split(" - ").Length <= 2;
     }
 
     /// Наборы из ответа клиента. null — ответ не тот: сколько их, мы не знаем.

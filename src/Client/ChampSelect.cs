@@ -97,6 +97,16 @@ public static class ChampSelectParser
                               planning, GameId: GetLong(session, "gameId"));
     }
 
+    /// Заклинания в моей строке сессии: (D, F). null — меня в ней нет.
+    public static (int D, int F)? MySpells(JsonElement session)
+    {
+        var cell = GetInt(session, "localPlayerCellId", -1);
+        if (cell < 0 || !session.TryGetProperty("myTeam", out var team) || team.ValueKind != JsonValueKind.Array) return null;
+        foreach (var p in team.EnumerateArray())
+            if (GetInt(p, "cellId", -1) == cell) return ((int)GetLong(p, "spell1Id"), (int)GetLong(p, "spell2Id"));
+        return null;
+    }
+
     // Мой бан завершён. Смотрим именно завершённое действие, а не «незавершённого
     // нет»: в фазе планирования действий может ещё не быть вовсе, и «нет
     // незавершённого» там значило бы «уже забанил».

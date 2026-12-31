@@ -156,7 +156,7 @@ public static class RuneSlots
     public static Task<Sent> EnableAsync(LcuHttpClient http, long id, CancellationToken ct) =>
         InTurnAsync(() => EnableNowAsync(http, id, ct), ct);
 
-    private static async Task<Sent> EnableNowAsync(LcuHttpClient http, long id, CancellationToken ct)
+    internal static async Task<Sent> EnableNowAsync(LcuHttpClient http, long id, CancellationToken ct)
     {
         try
         {
@@ -178,7 +178,7 @@ public static class RuneSlots
         current,
     });
 
-    private static long IdOf(string body)
+    internal static long IdOf(string body)
     {
         try
         {

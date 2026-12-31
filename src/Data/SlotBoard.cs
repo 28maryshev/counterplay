@@ -116,6 +116,22 @@ public sealed partial class SlotBoard
         return true;
     }
 
+    /// Временная страница: её завело «Применить руны», и игрок её не правил. Метка
+    /// при ней остаётся — следующее «Применить руны» её заменит, — а в расстановку
+    /// для других аккаунтов она не идёт.
+    public bool IsTemp(Loadouts.SavedRunes? p) => p is not null && _fromClient.TryGetValue(p.Id, out var c)
+        && c.Name.Contains(RunesImporter.PageMark) && Untouched(p, c);
+
+    private static bool Untouched(Loadouts.SavedRunes p, ClientPage c) =>
+        p.Name == Loadouts.Clip(Plain(c.Name)) && Loadouts.Same(p.ToPage(), c.Page);
+
+    /// Как страница называется в клиенте: не правили — ровно как там и называлась.
+    private string ClientName(Loadouts.SavedRunes p) =>
+        _fromClient.TryGetValue(p.Id, out var c) && Untouched(p, c) ? c.Name : p.Name;
+
+    /// Слоты для других аккаунтов: временная страница — всё равно что пустой слот.
+    private IReadOnlyList<Loadouts.SavedRunes?> Lasting => [.. Slots.Select(p => IsTemp(p) ? null : p)];
+
     // ── Перестановки ────────────────────────────────────────────────────────
 
     /// Из запаса в слот; прежняя страница слота занимает её место в запасе.

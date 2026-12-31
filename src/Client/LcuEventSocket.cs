@@ -181,11 +181,14 @@ public sealed class LcuEventSocket : IAsyncDisposable
     // аккаунта (15.11) — та же история: клиент присылает его событием, а без
     // темы здесь отметок «нет на аккаунте» не было весь сеанс. Темы проверяет
     // tests/OwnedChamps.
+    public const string RunesUri = "/lol-perks/v1/";   // страницу рун сменили в самом клиенте
+
     public static bool IsRelevant(string text) =>
         text.Contains("/lol-champ-select/v1/session",     StringComparison.Ordinal) ||
         text.Contains("/lol-gameflow/v1/session",         StringComparison.Ordinal) ||
         text.Contains("/lol-lobby/v2/lobby",              StringComparison.Ordinal) ||
         text.Contains("/lol-summoner/v1/current-summoner", StringComparison.Ordinal) ||
+        text.Contains(RunesUri,                           StringComparison.Ordinal) ||
         text.Contains(OwnedChamps.EventUri,               StringComparison.Ordinal);
 
     // Формат события: [8, "OnJsonApiEvent", { data, eventType, uri }]

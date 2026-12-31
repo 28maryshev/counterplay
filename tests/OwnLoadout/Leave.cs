@@ -25,10 +25,9 @@ internal static partial class Program
         LoadoutAsk.InDraft = () => _draftNow;
         ShowHidden(w);
         w.SetEngine(engine);
-        Gate gate = new(MockSlots.Client());
+        w.ConnectLoadouts(new SandboxLcu().Http(), None);
+        Gate gate = new(w.Slots!);
         w.Slots = gate.Client;
-        w.ApplyRunesHandler = (_, _, _) => Task.FromResult(Sent.Ok);
-        w.ExportItemPageHandler = (_, _) => Task.FromResult(Sent.Ok);
         for (var i = 0; i < 3; i++) Loadouts.AddRunes($"Запас {i}", With(new[] { 8437, 8439, 8112 }[i]));
         ShowRunes(w, Shen); Wait(1);
 

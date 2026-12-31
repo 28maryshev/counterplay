@@ -31,7 +31,7 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         // Части идут порознь и одновременно: data — хранение и клиент без окон, panel —
-        // панель и три окна, leave — закрытие и черновики. Не названа — всё подряд.
+        // панель и три окна, send — отправка, leave — закрытие и черновики. Не названа — всё подряд.
         var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
         bool Runs(string p) => part.Length == 0 || part == p;
         var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout" + part);
@@ -50,6 +50,7 @@ internal static partial class Program
             Assets();
             if (Runs("data")) {
             FlashMemory();
+            Sending().GetAwaiter().GetResult();
             ToClient().GetAwaiter().GetResult();
             Rules();
             Store(root);
@@ -69,6 +70,7 @@ internal static partial class Program
                 using var engine = RecommendationEngine.Create(db, "emerald");
                 engine.Mastery = new Dictionary<int, long>();
                 if (Runs("panel")) Window(engine, args.FirstOrDefault());
+                if (Runs("send")) SendWindows(engine, args.FirstOrDefault());
                 if (Runs("leave")) Leaving(engine, args.FirstOrDefault());
             }
             else Console.WriteLine("базы нет — окно проверять нечем");

@@ -196,6 +196,10 @@ public sealed class LcuHttpClient : IDisposable
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
     }
 
+    /// Клиент песочницы: отвечает <paramref name="handler"/>, сети нет.
+    internal LcuHttpClient(HttpMessageHandler handler, TimeSpan timeout) =>
+        _http = new HttpClient(handler) { BaseAddress = new Uri("http://sandbox/"), Timeout = timeout };
+
     /// GET без бросков на 4xx/5xx: возвращает (код, тело).
     public Task<(int Status, string Body)> GetAsync(string path, CancellationToken ct) =>
         SendAsync(c => _http.GetAsync(path, c), ct);

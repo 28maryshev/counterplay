@@ -44,6 +44,7 @@ public static partial class Loadouts
     {
         public int Id { get; set; }
         public int Count { get; set; } = 1;
+        public string? Name { get; set; }   // как назывался: уберут из игры — скажем, что пропало
     }
 
     public sealed class ItemSection
@@ -220,12 +221,16 @@ public static partial class Loadouts
     }
 
     /// В запас. false — полон или не записалось.
-    public static bool AddRunes(string name, RunePage page)
+    public static bool AddRunes(string name, RunePage page) => StoreRunes(name, page) is not null;
+
+    /// То же, но с номером новой страницы: её могут попросить обратно.
+    internal static string? StoreRunes(string name, RunePage page)
     {
         var s = Load();
-        if (s.Runes.Count >= MaxReserve) return false;
-        s.Runes.Add(SavedRunes.From(name, page));
-        return Save();
+        if (s.Runes.Count >= MaxReserve) return null;
+        var fresh = SavedRunes.From(name, page);
+        s.Runes.Add(fresh);
+        return Save() ? fresh.Id : null;
     }
 
     /// Есть ли такая страница в запасе (по самим рунам, не по названию).
@@ -266,6 +271,8 @@ public static partial class Loadouts
     {
         var s = Load();
         page.At = Now();
+        foreach (var it in page.Sections.SelectMany(x => x.Items))
+            if (ItemIcons.InPatch(it.Id) && ItemIcons.NameOf(it.Id) is var n && n[0] != '#') it.Name = n;
         var i = s.Items.FindIndex(p => p.Id == page.Id);
         if (i >= 0) s.Items[i] = page; else s.Items.Add(page);
         s.Deleted.Remove(page.Id);

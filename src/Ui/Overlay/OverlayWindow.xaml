@@ -1531,9 +1531,15 @@
                   <TextBlock x:Name="RunesTitle" Text="" HorizontalAlignment="Left"
                              FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Bold"
                              Foreground="#8AA0B2" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock x:Name="RunesStatus" Text="" HorizontalAlignment="Right"
-                             FontFamily="{StaticResource UiFont}" FontSize="10"
-                             Foreground="#57C98A" Visibility="Collapsed"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock x:Name="RunesStatus" Text=""
+                               FontFamily="{StaticResource UiFont}" FontSize="10"
+                               Foreground="#57C98A" Visibility="Collapsed"/>
+                    <TextBlock x:Name="RunesUndo" Text="" Margin="6,0,0,0" Cursor="Hand"
+                               FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Bold"
+                               Foreground="#36D6E7" TextDecorations="Underline" Visibility="Collapsed"
+                               MouseLeftButtonDown="RunesUndo_Click"/>
+                  </StackPanel>
                 </Grid>
 
                 <Grid>

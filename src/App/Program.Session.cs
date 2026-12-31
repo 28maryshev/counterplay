@@ -127,15 +127,8 @@ partial class Program
         _ = SyncClient.AutoAsync(account.Puuid, "запуск", ct);
 
         // Импорт рун и билда прямо в клиент — по кнопкам в панели.
-        overlay.ApplyRunesHandler  = (page, id, name) => RunesImporter.ApplyRunesAsync(http, page, id, name, ct);
-        overlay.Slots = new SlotsClient(() => RuneSlots.ReadAsync(http, ct),
-                                        (seen, want) => RuneSlots.WriteAsync(http, seen, want, ct),
-                                        id => RuneSlots.EnableAsync(http, id, ct));
+        overlay.ConnectLoadouts(http, ct);
         overlay.FollowAccount();
-        overlay.ExportItemPageHandler = (page, name) => RunesImporter.ExportItemPageAsync(http, page, name, ct);
-        overlay.ApplySpellsHandler = spells => RunesImporter.ApplySpellsAsync(http, spells, ct);
-        overlay.ExportBuildHandler = (core, full, alt, role, id, name) =>
-            RunesImporter.ExportItemSetAsync(http, core, full, alt, role, id, name, ct);
 
         // Id моих текущих действий пика/бана — обновляются на каждом снимке сессии.
         // Кнопки в оверлее (навести/залочить/забанить) используют именно их.
@@ -421,6 +414,12 @@ partial class Program
             if (account.Due) await ReloadAccountAsync("повтор");
             if (owned.TryHandle(ev)) continue;   // список чемпионов аккаунта
 
+            if (ev.Uri.StartsWith(LcuEventSocket.RunesUri, StringComparison.Ordinal))
+            {
+                overlay.ClientRunesChanged();
+                continue;
+            }
+
             switch (ev.Uri)
             {
                 case "/lol-summoner/v1/current-summoner":
@@ -520,6 +519,7 @@ partial class Program
                         _restartSafe = false;   // идёт драфт — не до перезапуска
                         _ = owned.EnsureAsync(ct);   // списка чемпионов всё нет — спросить ещё
                         FlashSide.SeeDraft(ev.Data);
+                        if (ChampSelectParser.MySpells(ev.Data) is { } spells) overlay.SetClientSpells(spells.D, spells.F);
                         if (ForQueue(ChampSelectParser.Parse(ev.Data), queueId) is not { } draft) break;
                         // До отпечатка: «успокоился» меняет подбор без всякой
                         // перемены в самом драфте. В ARAM наведений нет. Покой

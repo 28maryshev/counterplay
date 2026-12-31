@@ -3,6 +3,9 @@ namespace Counterplay;
 // Доска «Своих рун» — запись в клиент: «Сохранить расположение» и «Включить».
 public sealed partial class SlotBoard
 {
+    /// Последнее сохранение поменяло руны в слоте, который «В игре», — на эти.
+    public Loadouts.SavedRunes? Switched { get; private set; }
+
     /// <summary>
     /// «Сохранить расположение». Не принял клиент — расстановка остаётся на доске,
     /// можно нажать ещё раз. Поменяли страницы в самом клиенте — не пишем ничего и
@@ -12,6 +15,7 @@ public sealed partial class SlotBoard
     /// ничего не сохранял: новой для остальных аккаунтов она не считается.</param>
     public async Task<Sent> SaveAsync(string? puuid, bool bySync = false)
     {
+        Switched = null;
         if (_client() is not { } client) return Sent.NoClient;
         if (_seen is not { } before) return Sent.NoAnswer;
         Refresh();
@@ -23,7 +27,7 @@ public sealed partial class SlotBoard
         Loadouts.Keep([.. Reserve, .. coming]);
         Written();
 
-        var sent = await client.Write(before, [.. want.Select(p => p is null ? ((string, RunePage)?)null : (p.Name, p.ToPage()))]);
+        var sent = await client.Write(before, [.. want.Select(p => p is null ? ((string, RunePage)?)null : (ClientName(p), p.ToPage()))]);
         var now = await client.Read();
         if (sent == Sent.Changed)
         {
@@ -40,7 +44,10 @@ public sealed partial class SlotBoard
         Take(now);
         FromDisk();
         if (bySync) Seen(puuid);
-        else Loadouts.SaveArrangement(puuid, Slots);
+        else Loadouts.SaveArrangement(puuid, Lasting);
+        // Слот, который «В игре», занят теперь другими рунами: играть будут с ними.
+        if (Current >= 0 && Slots[Current] is { } on && before.Pages.FirstOrDefault(p => p.Current) is { } was
+            && !Loadouts.Same(was.Page, on.ToPage())) Switched = on;
         Written();
         return Sent.Ok;
     }

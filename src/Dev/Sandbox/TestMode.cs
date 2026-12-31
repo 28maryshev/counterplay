@@ -23,6 +23,9 @@ namespace Counterplay;
 // Подставные пулы, мастерство и история — в TestMode.Data.cs; панель — TestPanel*.cs.
 static partial class TestMode
 {
+    /// Условный клиент: им управляет карточка «Клиент» в панели.
+    internal static readonly SandboxLcu Lcu = new();
+
     // Сессии для тестовых сценариев: полная история и «первая игра».
     public const int FirstGameChampion = 86;   // Гарен — узнаваемая иконка
 
@@ -134,18 +137,11 @@ static partial class TestMode
         }
         Log.Write($"песочница: тролл-пиков {TrollPicks.Count} ({TrollPicks.Source})");
 
-        // Импорт в клиент из теста не делаем (клиента может не быть) —
-        // кнопки отвечают «как будто получилось», чтобы проверить сценарий.
+        // Настоящего клиента из песочницы не трогаем: руны, предметы и заклинания
+        // уходят в условный, боевым кодом (SandboxLcu).
         TestPanel? panel = null;
-        overlay.ApplyRunesHandler  = async (_, _, _) =>
-        {
-            await Task.Delay(400, ct);
-            return Loadouts.Reserve.Count >= Loadouts.MaxReserve ? Sent.ReserveFull : Sent.Ok;
-        };
-        overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return Sent.Ok; };
-        overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return Sent.Ok; };
-        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return Sent.Ok; };
-        overlay.Slots = MockSlots.Client();
+        overlay.ConnectLoadouts(Lcu.Http(), ct);
+        Lcu.RunesChanged += overlay.ClientRunesChanged;
         // Наведение из оверлея ставит чемпиона в мой слот, как это делает клиент:
         // он отвечает на ховер полем championPickIntent, и сайдбар показывает
         // уже нового. Раньше хендлер отвечал «200» и выбрасывал чемпиона — в
@@ -389,11 +385,8 @@ static partial class TestMode
             overlay.SetChampsPreview(null);
             overlay.ShowSession(null);
             overlay.UpdateRecommendations(null, null);
-            overlay.ApplyRunesHandler = null;
-            overlay.ApplySpellsHandler = null;
-            overlay.Slots = null;
-            overlay.ExportItemPageHandler = null;
-            overlay.ExportBuildHandler = null;
+            Lcu.RunesChanged -= overlay.ClientRunesChanged;
+            overlay.ConnectLoadouts(null, ct);
             overlay.HoverHandler = null;
             overlay.LockHandler = null;
             overlay.BanHoverHandler = null;

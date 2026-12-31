@@ -133,7 +133,7 @@ internal sealed partial class ItemPagesWindow
         {
             var at = i;
             items.Children.Add(LoadoutUi.Item(sec.Items[i].Id, sec.Items[i].Count, el => Carry(el, sec.Items[at].Id, index, at),
-                () => RemoveAll(index, at)));
+                () => RemoveAll(index, at), sec.Items[i].Name));
         }
         var hint = LoadoutUi.Text(sec.Items.Count == 0 ? Loc.T("own.dropHere") : "+", sec.Items.Count == 0 ? 13 : 20, LoadoutUi.Muted);
         hint.HorizontalAlignment = HorizontalAlignment.Center;

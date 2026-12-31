@@ -28,11 +28,18 @@ internal static partial class Program
         IReadOnlyList<int>? spells = null, items = null;
         Loadouts.ItemPage? page = null;
         bool accepts = true, full = false;
-        w.ApplyRunesHandler = (p, _, _) => { runes = p; return Task.FromResult(full ? Sent.ReserveFull : accepts ? Sent.Ok : Sent.Refused); };
+        var lcu = new SandboxLcu { DelayMs = 0 };
+        w.ConnectLoadouts(lcu.Http(), CancellationToken.None);
+        lcu.RunesChanged += w.ClientRunesChanged;
+        var real = w.ApplyRunesHandler!;
+        w.ApplyRunesHandler = (p, id, name) =>
+        {
+            runes = p;
+            return full || !accepts ? Task.FromResult<RunesSent>(full ? Sent.ReserveFull : Sent.Refused) : real(p, id, name);
+        };
         w.ApplySpellsHandler = x => { spells = x; return Task.FromResult(accepts ? Sent.Ok : Sent.Refused); };
         w.ExportBuildHandler = (_, full, _, _, _, _) => { items = full; return Task.FromResult(accepts ? Sent.Ok : Sent.Refused); };
         w.ExportItemPageHandler = (p, _) => { page = p; return Task.FromResult(accepts ? Sent.Ok : Sent.Refused); };
-        w.Slots = MockSlots.Client();
         T Get<T>(string name) => (T)w.FindName(name);
         Border Apply() => Get<Border>("ApplyRunesBtn");
         string Note() => Get<TextBlock>("ApplyRunesNote").Text;
@@ -76,7 +83,7 @@ internal static partial class Program
         w.ChooseSpells(0);
         Check("вернулись к отправленной — снова зелёная", Get<Border>("SpellsExportBtn").BorderBrush == Green);
 
-        Check("руны не применены — кнопка не зелёная, подписи нет", Apply().BorderBrush != Green && Note() == "");
+        Check("руны не применены — кнопка не зелёная, подпись про клиент", Apply().BorderBrush != Green && Note() == Loc.T("own.inClient", "Shen - Top"), Note());
         w.RuneOption_Click(new Border { Tag = 0 }, Click());
         Check("выбрана, но не применена — рамка карточки жёлтая", Gold(Cards(w)[0].BorderBrush), Cards(w)[0].BorderBrush);
         accepts = false;
@@ -86,7 +93,7 @@ internal static partial class Program
         Press(Apply()); Wait(0.6);
         var room = Open<OwnRunesWindow>();
         Check("запас полон — просим освободить место и открываем «Свои руны»", Apply().BorderBrush != Green
-              && Get<TextBlock>("RunesStatus").Text == Loc.T("own.fullApply") && room is not null && ByText(room, Loc.T("own.fullApply")).Any());
+              && Get<TextBlock>("RunesStatus").Text == Loc.T("own.fullApply") && room is not null && ByText(room, Loc.T("own.roomRunes", 20, DataDragon.Name(Shen))).Any());
         Snap(w, shots, "10-full.png");
         if (room is not null) { Snap(room, shots, "10-full-own.png"); room.Close(); }
         accepts = true;
@@ -111,7 +118,7 @@ internal static partial class Program
         Wait(0.3);
         Snap(w, shots, "9-frames.png");
 
-        Swap(w);
+        Swap(w, () => spells);
         QuickRunes(w, shots, () => runes, Apply, Note);
         OwnRunes(w, shots, () => runes, Apply, Note);
         ItemPages(w, shots, () => page);
@@ -153,7 +160,7 @@ internal static partial class Program
         }
 
         ShowRunes(w, Braum); Wait(0.5);
-        Check("другой чемпион — ничего не зелёное, подписи нет", Apply().BorderBrush != Green && Note() == ""
+        Check("другой чемпион — ничего не зелёное, подписи нет", Apply().BorderBrush != Green && !Note().StartsWith(Loc.T("runes.inGame", ""))
               && !Greens(Get<StackPanel>("SpellPairs")).Any() && Rows(w)[0].ExportStroke != Green
               && Get<Border>("OwnItemsExport").BorderBrush != Green);
         Check("и страниц предметов у него нет", Get<TextBlock>("OwnItemsName").Text == Loc.T("own.itemsNone"));
@@ -178,19 +185,21 @@ internal static partial class Program
         Check("и без базы её снова нет, выбрана ходовая", pairs().Children.Count == 3 && w.SelectedSpells == 0);
     }
 
-    private static void Swap(OverlayWindow w)
+    private static void Swap(OverlayWindow w, Func<IReadOnlyList<int>?> sent)
     {
         var asked = "";
         var before = w.SpellsAt(0);
         w.AskSwap = t => { asked = t; return false; };
         Press((UIElement)w.FindName("SwapKeysBtn"));
         Check("«D ⇄ F» спрашивает и до ответа ничего не меняет",
-              asked.StartsWith(Loc.T("own.swapAsk")) && w.SpellsAt(0) == before && FlashSide.Slot == 2, asked);
+              asked.StartsWith(Loc.T("own.swapAsk")) && asked.EndsWith(Loc.T("own.swapNow")) && w.SpellsAt(0) == before && FlashSide.Slot == 2, asked);
         w.AskSwap = _ => true;
         Press((UIElement)w.FindName("SwapKeysBtn"));
-        Check("«Поменять» — Флеш на D и запомнен, зелёное погасло",
-              w.SpellsAt(0) is { D: 4 } && FlashSide.Slot == 1 && !Greens((StackPanel)w.FindName("SpellPairs")).Any());
+        Wait(0.2);
+        Check("«Поменять» — Флеш на D и запомнен, пара уже была в клиенте — ушла и туда",
+              w.SpellsAt(0) is { D: 4 } && FlashSide.Slot == 1 && Greens((StackPanel)w.FindName("SpellPairs")).Any() && sent() is [4, _], string.Join(",", sent()!));
         Press((UIElement)w.FindName("SwapKeysBtn"));
+        Wait(0.2);
         Check("вернули — снова ровно то, что в клиенте", Greens((StackPanel)w.FindName("SpellPairs")).Any());
     }
 
@@ -250,7 +259,7 @@ internal static partial class Program
         Press(ByTag(q, RuneIcons.NameOf(8465)));
         Press(ByText(q, Loc.T("own.toSlot")).First());
         Wait(0.2);
-        var slots = All<TextBlock>(q).Where(t => t.Text.StartsWith("1 · ") || t.Text.StartsWith("2 · ") || t.Text == "3").ToList();
+        var slots = All<TextBlock>(q).Where(t => t.Text.StartsWith("1 · ") || t.Text.StartsWith("2 · ") || t.Text.StartsWith("3 · ")).ToList();
         Check("«В слот» показывает три слота и запас", slots.Count == 3 && ByText(q, Loc.T("own.toReserve")).Any(), slots.Count);
         Press(slots[2]);
         Wait(0.6);

@@ -37,9 +37,6 @@ public partial class OverlayWindow
 
     private string _runeChampName = "";
 
-    /// Функция импорта в клиент. Ставится из Program (в тестовом режиме — null).
-    public Func<RunePage, int, string, Task<Sent>>? ApplyRunesHandler { get; set; }
-
     /// (core, полный билд, ситуативные, role, championId, имя) → успех.
     public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<Sent>>? ExportBuildHandler { get; set; }
 
@@ -129,7 +126,8 @@ public partial class OverlayWindow
             RenderSpells();
             RenderOwnItems();
 
-            RunesStatus.Visibility = Visibility.Collapsed;
+            ShowRunesStatus(null);
+            ClientRunesChanged();   // что включено в клиенте сейчас
             // Ещё видна панель банов (первые секунды пиков) — руны готовы, но
             // строку не трогаем: покажет RenderFull, когда окно перейдёт к пикам.
             if (CenterNotPicks) { _runesWaiting = true; return; }
@@ -215,7 +213,7 @@ public partial class OverlayWindow
     private RuneOptionVm RuneCard(RuneChoice c, int index, string tip, IReadOnlySet<int> changed)
     {
         // Своя страница включена — выбор она, а не карточка.
-        var look = ChoiceLook(sent: _appliedRunes is { } a && Loadouts.Same(c.Page, a.Page),
+        var look = ChoiceLook(sent: RunesLive && Loadouts.Same(c.Page, _appliedRunes!.Value.Page),
                               selected: index == _runeSelected && !_appliedOwn);
 
         RuneVm Vm(int id) => new(RuneIcons.Icon(id), RuneIcons.NameOf(id), RuneIcons.DescOf(id))
@@ -270,7 +268,7 @@ public partial class OverlayWindow
         _appliedOwn = false;     // теперь кнопка — про выбранную карточку
         RenderRuneOptions(_lastOpponentId);
         PulseApplyButton(!RunesInGame);   // выбор сменился — подсветка вспыхивает заново
-        RunesStatus.Visibility = Visibility.Collapsed;  // прошлый «применено» уже неактуален
+        ShowRunesStatus(null);  // прошлый «применено» уже неактуален
         e.Handled = true;
     }
 
@@ -281,34 +279,6 @@ public partial class OverlayWindow
         : null;
 
     private int? _lastOpponentId;
-
-    private async void ApplyRunes_Click(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        if (ApplyRunesHandler is null || _runeChoices.Count == 0) return;
-        // Выбрана своя страница — её и отправляем ещё раз, а не карточку без рамки.
-        var own = _appliedOwn ? _appliedRunes : null;
-        var from = own is null ? null : _appliedFrom;
-        // Страница из «Своих рун» уже стоит в слоте: копия вытеснила бы ещё одну.
-        if (own is not null && from == OwnRunesBtn) return;
-        var ai = PageAt(_runeSelected) is not null && _runeSelected == _runeChoices.Count;
-        var page = own?.Page ?? PageAt(_runeSelected) ?? _runeChoices[0].Page;
-        var champ = _runeChampId;
-
-        RunesStatus.Text = Loc.T("runes.applying");
-        RunesStatus.Foreground = MuteBrush;
-        RunesStatus.Visibility = Visibility.Visible;
-
-        var result = await ApplyRunesHandler(page, _runeChampId, _runeChampName);
-        var ok = result == Sent.Ok;
-
-        if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
-
-        // Заклинания — своей кнопкой, в строке выше (OverlayWindow.Spells.cs).
-        ShowSent(result, "runes.applied", "own.refusedRunes");
-        if (result == Sent.ReserveFull) OpenOwnRunes().AskForRoom();
-        if (ok) RunesApplied(page, own?.Label ?? (ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0])), from);
-    }
 
     /// Справочники Riot доехали позже панели — так бывает, когда программу
     /// запустили без сети. Перерисовать то, что уже на экране: без справочника
