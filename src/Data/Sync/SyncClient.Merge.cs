@@ -23,7 +23,9 @@ public static partial class SyncClient
                     ["body"] = File.ReadAllText(path)
                 };
             }
-            catch { /* занят или битый — пропускаем, остальное поедет */ }
+            // Непрочитанный журнал — не отсутствующий: сочли бы, что здесь его нет,
+            // и положили бы поверх копию с сервера. Лучше сходить ещё раз позже.
+            catch when (name != "session.json") { /* занят — пропускаем, остальное поедет */ }
         }
         return o;
     }
@@ -440,7 +442,8 @@ public static partial class SyncClient
     /// <param name="only">Проход под чужим для пароля аккаунтом
     /// (<see cref="OwnerOf"/>): в <paramref name="data"/> только его журнал, и
     /// в своём журнале заменяется только его запись.</param>
-    private static List<string> Apply(JsonObject data, string? only = null)
+    /// <param name="read">Журнал, каким его прочитали перед проходом.</param>
+    private static List<string> Apply(JsonObject data, string? only, string? read)
     {
         var changed = new List<string>();
         foreach (var name in Files)
@@ -460,6 +463,13 @@ public static partial class SyncClient
                     if (name != "session.json") continue;
                     body = WithJournal(File.Exists(path) ? File.ReadAllText(path) : null, body, only);
                     if (body is null) continue;
+                }
+                if (name == "session.json")
+                {
+                    if (body == read) continue;
+                    if (SessionTracker.TakeMerged(body, read)) changed.Add(name);
+                    else Log.Write("синхронизация: за время прохода записалась новая игра, журнал сольётся в следующий раз");
+                    continue;
                 }
                 if (File.Exists(path) && File.ReadAllText(path) == body) continue;
                 // Копия рядом: если слияние ошиблось, прежнее не потеряно.

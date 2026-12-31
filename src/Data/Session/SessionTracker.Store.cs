@@ -212,6 +212,11 @@ public static partial class SessionTracker
         // Кем играли в прошлый раз — чтобы панель не пустела до ответа LCU.
         public string? LastAccount { get; set; }
 
+        /// Основной файл не прочитался, взята копия (или не нашлось и её).
+        [JsonIgnore] public bool FromCopy { get; set; }
+        /// Файл был занят: в нём может быть больше, чем здесь, — такой не пишем.
+        [JsonIgnore] public bool Unread { get; set; }
+
         // ── Наследие одноаккаунтного формата (мигрирует при первом запуске) ──
         public string? SelectedQueue { get; set; }
         public bool QueueChosen { get; set; }

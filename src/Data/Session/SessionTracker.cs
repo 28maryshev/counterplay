@@ -83,9 +83,6 @@ public static partial class SessionTracker
         _                         => null,
     };
 
-    private static string StorePath =>
-        Path.Combine(AppPaths.Root, "session.json");
-
     // Один Refresh за раз: конец матча порождает шквал gameflow-событий, и
     // параллельные вызовы гонялись на файле журнала (затирали его пустым).
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -118,24 +115,6 @@ public static partial class SessionTracker
                     games[i].Lp = null;
                 }
             }
-    }
-
-    private static Store Load()
-    {
-        // Основной файл, затем резервная копия — журнал не теряется из-за
-        // одного битого чтения.
-        foreach (var path in new[] { StorePath, StorePath + ".bak" })
-        {
-            try
-            {
-                if (!File.Exists(path)) continue;
-                var store = JsonSerializer.Deserialize<Store>(File.ReadAllText(path)) ?? new Store();
-                FixImpossibleLp(store);
-                return store;
-            }
-            catch { /* пробуем следующий */ }
-        }
-        return new Store();
     }
 
     /// <summary>
@@ -207,29 +186,6 @@ public static partial class SessionTracker
         var sorted = games.OrderBy(g => g.Ts).ToList();
         games.Clear();
         games.AddRange(sorted);
-    }
-
-    private static void Save(Store s)
-    {
-        // Песочница журнал не пишет: рядом работает боевая программа, и две
-        // записи одного файла теряли бы игры. Выбор очереди в песочнице так и
-        // остаётся в её окне, а не переключает график в боевом сайдбаре.
-        if (Sandbox.Active) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-            // Атомарная запись: tmp + подмена; прошлая версия остаётся как .bak.
-            var tmp = StorePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(s));
-            if (File.Exists(StorePath))
-                File.Copy(StorePath, StorePath + ".bak", overwrite: true);
-            File.Move(tmp, StorePath, overwrite: true);
-            // Журнал переписан — статистика из кэша устарела. Без этого игры,
-            // добитые из истории при первом запуске, 20 секунд не видела лента
-            // «мои чемпионы»: экран успевал закэшировать пустой журнал.
-            DropCache();
-        }
-        catch { /* не критично */ }
     }
 
     // ── Выбранная очередь (переключатель в панели) ──────────────────────────

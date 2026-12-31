@@ -97,6 +97,7 @@ internal static class Program
         Console.WriteLine("\nстарые игры дочитываются понемногу:");
         File.Delete(Path.Combine(root, "session.json"));
         File.Delete(Path.Combine(root, "session.json.bak"));
+        File.Delete(Path.Combine(root, "session.json.daily"));
         SessionTracker.DropCache();
         var games = Enumerable.Range(0, 30).Select(i => (i % 3 == 0 ? Blitz : Leona, i % 2 == 0)).ToList();
         using var lcu = Client(games);

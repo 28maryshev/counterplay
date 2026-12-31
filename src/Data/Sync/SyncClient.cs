@@ -123,12 +123,14 @@ public static partial class SyncClient
                 var (rev, theirs, empty) = await FetchAsync(http, id, key, ct);
 
                 // 2. Слить с тем, что на этом компьютере.
-                var mine = only is null ? Collect() : JournalOnly(Collect(), only);
+                var here = Collect();
+                var read = (string?)here["session.json"]?["body"];
+                var mine = only is null ? here : JournalOnly(here, only);
                 if (only is not null && theirs is not null) theirs = JournalOnly(theirs, only);
                 var merged = theirs is null ? mine : Merge(mine, theirs);
                 if (theirs is not null)
                 {
-                    foreach (var f in Apply(merged, only))
+                    foreach (var f in Apply(merged, only, read))
                         if (!changed.Contains(f)) changed.Add(f);
                     got = got.Plus(Came(mine, merged));
                 }
