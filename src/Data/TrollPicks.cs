@@ -169,6 +169,11 @@ public static class TrollPicks
             double D(string name) => p.TryGetProperty(name, out var v) ? v.GetDouble() : 0;
             List<int> Ids(string name) => p.TryGetProperty(name, out var v)
                 ? [.. v.EnumerateArray().Select(x => x.GetInt32())] : [];
+            var build = BuildData.HeartFirst(Ids("build"));
+            var key = Ids("key");
+            // Первый в сборке — первый и на теге, даже если стоял в ней пятым.
+            if (key.Count > 0 && build.Contains(BuildData.Heartsteel) && !key.Contains(BuildData.Heartsteel))
+                key[^1] = BuildData.Heartsteel;
             list.Add(new TrollPick(
                 p.GetProperty("c").GetInt32(),
                 p.GetProperty("r").GetString()!,
@@ -179,8 +184,8 @@ public static class TrollPicks
                 D("clsShare"), D("rare"),
                 p.TryGetProperty("stats", out var s) ? RunesClient.Parse(s.GetRawText()) : null)
             {
-                Build = Ids("build"),
-                KeyItems = Ids("key"),
+                Build = build,
+                KeyItems = BuildData.HeartFirst(key),
                 Keystone = (int)D("ks"),
                 BuildClass = p.TryGetProperty("bcls", out var bc) ? bc.GetString() : null,
                 Novel = D("novel"),

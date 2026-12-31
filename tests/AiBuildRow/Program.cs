@@ -106,6 +106,46 @@ internal static class Program
         return _fails == 0 ? 0 : 1;
     }
 
+    /// Сердце стали в сборке — всегда первым предметом (владелец, 31.12): в
+    /// сборке с сайта, в её ядре, в подборе под состав и у тролл-пика.
+    private static void HeartFirst(ChampStats parsed)
+    {
+        const int heart = BuildData.Heartsteel;
+        static string S(IEnumerable<int> x) => string.Join(",", x);
+        ChampStats Of(string items, string core) => RunesClient.Parse(
+            "{\"champion\":98,\"role\":\"top\",\"patches\":[\"16.21\"],\"games\":9000,\"wr\":51.0," +
+            "\"keystones\":[],\"vs\":{},\"items\":[],\"spells\":[]," +
+            $"\"builds\":[{{\"items\":[{items}],\"core\":[{core}],\"games\":1500,\"wr\":52.0}}]}}");
+        var b = Of("3068,3047,3075,3084,3190,3065", "3068,3075,3084").Builds[0];
+        Check("Сердце стали четвёртым в данных — первым в сборке, остальные по порядку",
+              S(b.Items) == "3084,3068,3047,3075,3190,3065" && S(b.Core) == "3084,3068,3075", $"{S(b.Items)} | {S(b.Core)}");
+        var ai = b with { Items = [3068, 3111, heart, 3001, 3190, 3065] };
+        Check("и в подборе под состав, если оно встало туда заменой", S(ai.Items) == "3084,3068,3111,3001,3190,3065", S(ai.Items));
+        var none = Of("3068,3047,3075,3143,3190,3065", "3068,3075").Builds[0];
+        Check("без него порядок прежний", S(none.Items) == "3068,3047,3075,3143,3190,3065", S(none.Items));
+
+        // Пайк из troll.json: Сердце стали третьим.
+        const string pyke = "6697,3158,3084,6699,3814,6695";
+        TrollPicks.LoadFromJson("{\"patch\":\"16.21\",\"picks\":[{\"c\":555,\"r\":\"support\",\"kind\":\"build\",\"games\":300," +
+            $"\"build\":[{pyke}],\"key\":[6697,6699,3814],\"stats\":{{\"champion\":555,\"role\":\"support\",\"patches\":[\"16.21\"]," +
+            "\"games\":900,\"wr\":50.0,\"keystones\":[],\"vs\":{},\"items\":[],\"spells\":[]," +
+            $"\"builds\":[{{\"items\":[{pyke}],\"core\":[6697,3084,6699],\"games\":300,\"wr\":50.0}}]}}}}]}}");
+        var t = TrollPicks.ForRole("support")[0];
+        Check("тролл-Пайк: первым на теге, в подсказке, в панели и в наборе для клиента",
+              t.KeyItems[0] == heart && t.KeyItems.Count == 3 && S(t.Build) == "3084,6697,3158,6699,3814,6695"
+              && S(t.Stats!.Builds[0].Items) == S(t.Build) && t.Stats.Builds[0].Core[0] == heart,
+              $"{S(t.KeyItems)} | {S(t.Build)} | {S(t.Stats!.Builds[0].Core)}");
+        TrollPicks.LoadFromJson("{\"picks\":[]}");
+
+        // Своя страница игрока — как он её составил.
+        var page = new Loadouts.ItemPage { Champ = 98, Name = "моя", Sections = [new() { Name = "Кор",
+            Items = [new() { Id = 3068 }, new() { Id = heart }] }] };
+        Loadouts.SaveItems(page);
+        Check("на своей странице порядок игрока не меняется",
+              S(Loadouts.ItemsFor(98)[0].Sections[0].Items.Select(i => i.Id)) == "3068,3084", "");
+        Loadouts.RemoveItems(page.Id);
+    }
+
     private static void Window(RecommendationEngine engine, string? snap)
     {
         Console.WriteLine("окно:");
@@ -127,7 +167,7 @@ internal static class Program
         // Файл: вторая сборка — только с меткой alt. В файлах до 02.11 вторыми
         // шли сборки, отличавшиеся двумя предметами, хоть с 46% побед.
         static string B(int first, string alt) =>
-            $"{{\"items\":[{first},3047,3075,3084,3190,3065],\"core\":[{first},3075,3084],\"games\":1500,\"wr\":52.0{alt}}}";
+            $"{{\"items\":[{first},3047,3075,3193,3190,3065],\"core\":[{first},3075,3193],\"games\":1500,\"wr\":52.0{alt}}}";
         var parsed = RunesClient.Parse(
             "{\"champion\":98,\"role\":\"top\",\"patches\":[\"16.21\"],\"games\":9000,\"wr\":51.0," +
             "\"keystones\":[],\"vs\":{},\"items\":[],\"spells\":[]," +
@@ -135,6 +175,8 @@ internal static class Program
         Check("из файла — ходовая и вторая с меткой alt; без метки — мимо",
               parsed.Builds.Count == 2 && parsed.Builds[0].Items[0] == 3068 && parsed.Builds[1].Items[0] == 3143,
               string.Join(" | ", parsed.Builds.Select(b => string.Join(",", b.Items))));
+
+        HeartFirst(parsed);
 
         void Draft(int me, int enemies, int last = 0, bool picking = false)
         {

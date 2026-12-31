@@ -55,7 +55,27 @@ public sealed record ItemStat(int Id, int Games, double Winrate);
 
 public sealed record BuildData(
     IReadOnlyList<int> Items, IReadOnlyList<int> Core, int Games, double Winrate,
-    IReadOnlyList<int> Spells);
+    IReadOnlyList<int> Spells)
+{
+    // Правило порядка — здесь, а не в местах показа: так его получают и сборки
+    // с сайта, и тролл-пики, и подбор под состав (with { Items = … }), и всё,
+    // что уходит из них в клиент.
+    private readonly IReadOnlyList<int> _items = HeartFirst(Items), _core = HeartFirst(Core);
+    public IReadOnlyList<int> Items { get => _items; init => _items = HeartFirst(value); }
+    public IReadOnlyList<int> Core { get => _core; init => _core = HeartFirst(value); }
+
+    /// Сердце стали.
+    public const int Heartsteel = 3084;
+
+    /// <summary>
+    /// Сердце стали есть в сборке — оно первое (владелец, 31.12): здоровье оно
+    /// копит всю игру, поэтому каждый купленный раньше него предмет ему в минус. Остальные
+    /// предметы порядка не меняют. Свои страницы игрока сюда не попадают.
+    /// </summary>
+    public static IReadOnlyList<int> HeartFirst(IReadOnlyList<int> items) =>
+        items.Count > 1 && items[0] != Heartsteel && items.Contains(Heartsteel)
+            ? [Heartsteel, .. items.Where(i => i != Heartsteel)] : items;
+}
 
 /// <summary>Пара заклинаний призывателя и как с ней играют. Порядок не значит ничего.</summary>
 public sealed record SpellPair(int A, int B, int Games, double Winrate);
