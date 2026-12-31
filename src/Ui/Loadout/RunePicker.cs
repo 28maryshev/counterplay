@@ -16,7 +16,13 @@ namespace Counterplay;
 /// </summary>
 internal sealed class RunePicker : StackPanel
 {
-    private const double Icon = 46, Tree = 28, Gap = 6;
+    private const double Icon = 46, Tree = 28, Gap = 6, Inner = 5;
+
+    /// Высота шапки с деревьями и всего блока дерева: шапка и три ряда рун.
+    /// Столбец ключевых — ровно такой же, сколько бы их ни было. Рос бы он с
+    /// числом ключевых — окно, где всё масштабируется целиком, меняло бы масштаб
+    /// при смене дерева (владелец, 01.01.2027).
+    private const double Head = Tree + 14, Full = Head + 2 * Inner + 3 * (Icon + Gap);
 
     public RuneDraft Draft { get; }
 
@@ -40,8 +46,14 @@ internal sealed class RunePicker : StackPanel
         var main = RuneIcons.Trees.FirstOrDefault(t => t.Style == (mainLive ? Draft.Primary : Ghost(Draft.Sub)));
         var sub = RuneIcons.Trees.FirstOrDefault(t => t.Style == (subLive ? Draft.Sub : Ghost(main.Style)));
 
-        var keys = new StackPanel();
-        foreach (var id in main.Rows?.FirstOrDefault() ?? []) keys.Children.Add(Rune(id, Draft.Perks[0] == id, LoadoutUi.Gold, mainLive));
+        // Три или четыре ключевые делят одну и ту же высоту поровну.
+        var keys = new UniformGrid { Columns = 1, Height = Full - 2 * Inner };
+        foreach (var id in main.Rows?.FirstOrDefault() ?? [])
+        {
+            var key = Rune(id, Draft.Perks[0] == id, LoadoutUi.Gold, mainLive);
+            key.Margin = new Thickness(Gap / 2, 0, Gap / 2, 0);
+            keys.Children.Add(key);
+        }
         Children.Add(Block(keys, null));
         Children.Add(Block(Rows(main.Rows?.Skip(1), id => Draft.Perks.Contains(id), mainLive),
                            Trees(Draft.Primary, 0, Draft.SetPrimary)));
@@ -107,7 +119,7 @@ internal sealed class RunePicker : StackPanel
                 off: chosen == 0 ? 1 : 0.5));
         return new Border
         {
-            Child = row, Background = LoadoutUi.BlockHead, BorderBrush = LoadoutUi.GoldText,
+            Child = row, Height = Head, Background = LoadoutUi.BlockHead, BorderBrush = LoadoutUi.GoldText,
             BorderThickness = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(12, 12, 0, 0),
             Padding = new Thickness(5, 6, 5, 6),
         };
@@ -120,7 +132,7 @@ internal sealed class RunePicker : StackPanel
         if (head is not null) p.Children.Add(head);
         p.Children.Add(new Border
         {
-            Child = body, Background = LoadoutUi.Block, Padding = new Thickness(5),
+            Child = body, Background = LoadoutUi.Block, Padding = new Thickness(Inner),
             CornerRadius = head is null ? new CornerRadius(12) : new CornerRadius(0, 0, 12, 12),
         });
         return p;
