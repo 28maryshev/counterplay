@@ -214,7 +214,9 @@ public partial class OverlayWindow
     /// changed — руны, заменённые подбором: они в кольце.
     private RuneOptionVm RuneCard(RuneChoice c, int index, string tip, IReadOnlySet<int> changed)
     {
-        var selected = index == _runeSelected;
+        // Своя страница включена — выбор она, а не карточка.
+        var look = ChoiceLook(sent: _appliedRunes is { } a && Loadouts.Same(c.Page, a.Page),
+                              selected: index == _runeSelected && !_appliedOwn);
 
         RuneVm Vm(int id) => new(RuneIcons.Icon(id), RuneIcons.NameOf(id), RuneIcons.DescOf(id))
         {
@@ -244,8 +246,8 @@ public partial class OverlayWindow
             Tip: tip,
             KeystoneIcon: RuneIcons.Icon(c.Keystone),
             WinrateBrush: MuteBrush,
-            Background: selected ? RuneOnFill : RuneOffFill,
-            BorderBrush: selected ? RuneOnEdge : RuneOffEdge,
+            Background: look?.Fill ?? RuneOffFill,
+            BorderBrush: look?.Edge ?? RuneOffEdge,
             PrimaryMini: primaryMini,
             SecondaryMini: secondary,
             TreeTitle: $"{RuneIcons.NameOf(c.Keystone)} · {RuneIcons.StyleName(c.Page.Primary)}",
@@ -284,8 +286,13 @@ public partial class OverlayWindow
     {
         e.Handled = true;
         if (ApplyRunesHandler is null || _runeChoices.Count == 0) return;
+        // Выбрана своя страница — её и отправляем ещё раз, а не карточку без рамки.
+        var own = _appliedOwn ? _appliedRunes : null;
+        var from = own is null ? null : _appliedFrom;
+        // Страница из «Своих рун» уже стоит в слоте: копия вытеснила бы ещё одну.
+        if (own is not null && from == OwnRunesBtn) return;
         var ai = PageAt(_runeSelected) is not null && _runeSelected == _runeChoices.Count;
-        var page = PageAt(_runeSelected) ?? _runeChoices[0].Page;
+        var page = own?.Page ?? PageAt(_runeSelected) ?? _runeChoices[0].Page;
         var champ = _runeChampId;
 
         RunesStatus.Text = Loc.T("runes.applying");
@@ -298,7 +305,7 @@ public partial class OverlayWindow
 
         // Заклинания — своей кнопкой, в строке выше (OverlayWindow.Spells.cs).
         ShowRunesStatus(ok ? "runes.applied" : "runes.failed", ok);
-        if (ok) RunesApplied(page, ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0]), own: false);
+        if (ok) RunesApplied(page, own?.Label ?? (ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0])), from);
     }
 
     /// Справочники Riot доехали позже панели — так бывает, когда программу

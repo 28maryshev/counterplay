@@ -77,14 +77,18 @@ internal static partial class Program
 
         Check("руны не применены — кнопка не зелёная, подписи нет", Apply().BorderBrush != Green && Note() == "");
         w.RuneOption_Click(new Border { Tag = 0 }, Click());
+        Check("выбрана, но не применена — рамка карточки жёлтая", Gold(Cards(w)[0].BorderBrush), Cards(w)[0].BorderBrush);
         accepts = false;
         Press(Apply()); Wait(0.2);
-        Check("клиент отказал — не зелёная", Apply().BorderBrush != Green);
+        Check("клиент отказал — не зелёная, рамка жёлтая", Apply().BorderBrush != Green && Gold(Cards(w)[0].BorderBrush));
         accepts = true;
         Press(Apply()); Wait(0.2);
         var keystone = RuneIcons.NameOf(runes!.Perks[0]);
         Check("применили — зелёная, снизу — что применено", Apply().BorderBrush == Green && Note() == Loc.T("runes.inGame", keystone), Note());
+        Check("и рамка карточки зелёная", Cards(w)[0].BorderBrush == Green, Cards(w)[0].BorderBrush);
         w.RuneOption_Click(new Border { Tag = 1 }, Click());
+        Check("выбрали другую — у неё рамка жёлтая, зелёная осталась у той, что в игре",
+              Cards(w)[0].BorderBrush == Green && (Gold(Cards(w)[1].BorderBrush) || Loadouts.Same(PageOf(w, 1), runes)), Cards(w)[1].BorderBrush);
         var same = Loadouts.Same(runes, runes);
         Check("выбрана другая карточка — не зелёная, подпись осталась",
               (Apply().BorderBrush != Green) == same && Note().Contains(keystone));
@@ -92,9 +96,15 @@ internal static partial class Program
         w.ExportBuild_Click(new Border { Tag = 0 }, Click()); Wait(0.2);
         Check("сборка выгружена — зелёная ровно её кнопка", Rows(w)[0].ExportStroke == Green && Rows(w)[1].ExportStroke != Green && items?.Count == 6);
 
+        Check("рамка строки зелёная вместе с кнопкой", Rows(w)[0].RowStroke == Green && Rows(w)[1].RowStroke != Green);
+        w.BuildRow_Click(new Border { Tag = 1 }, Click());
+        Check("выбрали другую сборку — рамка у неё жёлтая, выгруженная зелёная", Gold(Rows(w)[1].RowStroke) && Rows(w)[0].RowStroke == Green);
+        Wait(0.3);
+        Snap(w, shots, "9-frames.png");
+
         Swap(w);
         QuickRunes(w, shots, () => runes, Apply, Note);
-        OwnRunes(w, shots, Apply, Note);
+        OwnRunes(w, shots, () => runes, Apply, Note);
         ItemPages(w, shots, () => page);
         Lists(w);
         Menu(w, shots, () => page);
@@ -215,6 +225,10 @@ internal static partial class Program
         Wait(0.3);
         Check("«Экспортировать» отдал выбранное и закрыл окно", sent()?.Perks[0] == 8439 && !q.IsVisible, sent()?.Perks[0]);
         Check("кнопка на панели зелёная с этой руной", apply().BorderBrush == Green && note().Contains(RuneIcons.NameOf(8439)), note());
+        Check("зелёная и рамка «Быстрого выбора», у карточек рамок нет", ((Border)w.FindName("QuickRunesBtn")).BorderBrush == Green
+              && Cards(w).All(c => c.BorderBrush != Green && !Gold(c.BorderBrush)));
+        Press(apply()); Wait(0.2);
+        Check("«Применить» ещё раз отправляет её же, а не карточку", sent()?.Perks[0] == 8439 && note().Contains(RuneIcons.NameOf(8439)), sent()?.Perks[0]);
 
         q = w.OpenQuickRunes()!;
         Wait(0.4);
@@ -234,7 +248,7 @@ internal static partial class Program
         q.Close();
     }
 
-    private static void OwnRunes(OverlayWindow w, string? shots, Func<Border> apply, Func<string> note)
+    private static void OwnRunes(OverlayWindow w, string? shots, Func<RunePage?> sent, Func<Border> apply, Func<string> note)
     {
         Console.WriteLine("«Свои руны»:");
         string[] names = ["Танк", "Поддержка", "Против магов", "Мид", "Лес"];
@@ -260,6 +274,11 @@ internal static partial class Program
         Wait(0.4);
         Check("«Включить» — в слоте «В игре», на панели зелёная кнопка с именем страницы",
               ByText(o, Loc.T("own.inGame")).Count() == 1 && apply().BorderBrush == Green && note() == Loc.T("runes.inGame", moved), note());
+        Check("зелёная рамка перешла к «Своим рунам»", ((Border)w.FindName("OwnRunesBtn")).BorderBrush == Green
+              && Gold(((Border)w.FindName("QuickRunesBtn")).BorderBrush));
+        var before = sent();
+        Press(apply()); Wait(0.2);
+        Check("она уже в слоте — «Применить» копию не заводит", ReferenceEquals(sent(), before));
         Press(ByText(o, "✎").First());
         Wait(0.2);
         Check("карандаш открывает правку здесь же", ByText(o, Loc.T("own.save")).Any());
@@ -350,10 +369,15 @@ internal static partial class Program
         Check("«Экспортировать» отдал страницу, кнопка на панели зелёная",
               sent()?.Print() == p.Page.Print() && export.BorderBrush == Green);
         Check("сборка больше не зелёная: набор в клиенте один", Rows(w).All(r => r.ExportStroke != Green));
+        var face = (Border)w.FindName("OwnItemsBtn");
+        Check("рамка своей страницы зелёная, у сборок рамок нет", face.BorderBrush == Green
+              && Rows(w).All(r => r.RowStroke != Green && !Gold(r.RowStroke)));
+        Snap(w, shots, "9-own-sent.png");
         p.Click(3031, -1, -1);
         Wait(0.8);
         Check("правка ещё не записана: ждёт «Сохранить»", p.Dirty && Loadouts.SelectedFor(Shen)!.Print() != p.Page.Print());
         Press(ByText(p, Loc.T("own.save")).First());
+        Check("страница поменялась — рамка снова жёлтая", Gold(face.BorderBrush), face.BorderBrush);
         Check("«Сохранить» записало, зелёное погасло: в игре прежняя", !p.Dirty && ByText(p, Loc.T("own.saved")).Any()
               && export.BorderBrush != Green && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
         var sure = LoadoutAsk.Sure;
@@ -413,6 +437,12 @@ internal static partial class Program
         [.. ((ItemsControl)w.FindName("BuildList")).ItemsSource as IEnumerable<OverlayWindow.BuildRowVm> ?? []];
 
     private static IEnumerable<Border> Greens(StackPanel p) => p.Children.OfType<Border>().Where(b => b.BorderBrush == Green);
+
+    private static bool Gold(System.Windows.Media.Brush b) =>
+        b is SolidColorBrush { Color: { A: 0xFF, R: 0xC8, G: 0x9B, B: 0x3C } };
+
+    private static RunePage PageOf(OverlayWindow w, int card) => (RunePage)typeof(OverlayWindow).GetMethod("PageAt",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, [card])!;
 
     private static int Selected(OverlayWindow w) => (int)typeof(OverlayWindow).GetField("_spellSelected",
         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;

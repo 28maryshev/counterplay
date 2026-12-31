@@ -144,7 +144,7 @@ public partial class OverlayWindow
             return card with
             {
                 IsAi = true,
-                BorderBrush = index == _runeSelected ? card.BorderBrush : RuneAiEdge,
+                BorderBrush = card.BorderBrush == RuneOffEdge ? RuneAiEdge : card.BorderBrush,
                 KeystoneRing = newKeystone ? AiBrush : Brushes.Transparent,
                 WhyHead = news ? Loc.T("runes.aiTipHead") : Capitalize(Loc.T("runes.aiRunesCovered")),
                 WhyItems = RuneWhy(adv, newKeystone ? _runeChoices[0].Keystone : 0),

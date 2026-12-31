@@ -239,9 +239,9 @@ public partial class OverlayWindow
             var whyItems = isAi ? RowWhy(b.Items, _buildWhy[i], core, stats) : [];
             if (whyItems.Count > 0) reason = "";
 
-            var selected = i == _buildSelected;
             // Именно этот набор уже в клиенте — кнопка зелёная (владелец, 31.12).
             var sent = _exportedItems == BuildKey(isAi, b.Items);
+            var look = ChoiceLook(sent, selected: i == _buildSelected);   // и рамка строки тоже
             rows.Add(new BuildRowVm(
                 Index: i,
                 Slots: slots,
@@ -251,8 +251,8 @@ public partial class OverlayWindow
                 // «Под драфт», а не «под состав» (с 07.12.2026, письмо игрока): сборка
                 // подобрана до игры и не видит ни золота, ни того, кто раскормлен.
                 GamesText: isAi ? Loc.T("runes.aiForDraft") : FormatGames(b.Games),
-                RowBg: selected ? RowOn : RowOff,
-                RowStroke: selected ? RowOnEdge : RowOffEdge,
+                RowBg: look?.Fill ?? RowOff,
+                RowStroke: look?.Edge ?? RowOffEdge,
                 Reason: reason,
                 ReasonVis: reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
                 WrVis: isAi ? Visibility.Collapsed : Visibility.Visible,
@@ -467,7 +467,7 @@ public partial class OverlayWindow
         ringGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.ColorProperty, heat.Clone());
     }
 
-    /// Клик по строке сборки — выбор (подсветка золотом), без экспорта.
+    /// Клик по строке сборки — выбор (рамка золотом, у выгруженной зелёная), без экспорта.
     internal void BuildRow_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not int idx) return;

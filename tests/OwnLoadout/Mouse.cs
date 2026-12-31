@@ -63,9 +63,10 @@ internal static partial class Program
             [System.Windows.Input.Mouse.PrimaryDevice, report], null)!;
         args.RoutedEvent = (RoutedEvent)typeof(System.Windows.Input.InputManager).GetField("PreviewInputReportEvent", Hidden)!.GetValue(null)!;
         System.Windows.Input.InputManager.Current.ProcessInput(args);
-        Pump();
     }
 
+    // Между нажатием и отпусканием очередь не крутим: настоящий курсор стоит в другом
+    // месте, и Windows успела бы сообщить кнопке, что мышь с неё ушла.
     private static void RealClick(FrameworkElement el) { Aim(el); Down(); Up(); Wait(0.15); }
 
     private static ContextMenu? OpenMenu() => PresentationSource.CurrentSources.OfType<HwndSource>()

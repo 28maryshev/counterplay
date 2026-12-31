@@ -35,6 +35,9 @@ public partial class OverlayWindow
     // Она своя, а не с карточки: кнопка зелёная, пока игрок не выберет карточку.
     private bool _appliedOwn;
 
+    // Кнопка окна, из которого пришла своя страница: зелёная, пока та в клиенте.
+    private Border? _appliedFrom;
+
     // Что из предметов в клиенте: набор у нас там один, поэтому и зелёная кнопка
     // одна. Ключ — по содержимому: поменялось — уже не то, что в игре.
     private string? _exportedItems;
@@ -43,18 +46,27 @@ public partial class OverlayWindow
     {
         _appliedRunes = null;
         _appliedOwn = false;
+        _appliedFrom = null;
         _exportedItems = null;
         ResetSpells();
     }
 
-    private void RunesApplied(RunePage page, string label, bool own)
+    /// <param name="from">Кнопка своих рун; null — страница с карточки.</param>
+    private void RunesApplied(RunePage page, string label, Border? from)
     {
         _appliedRunes = (page, label);
-        _appliedOwn = own;
-        if (own) _runeTouched = true;   // своё включено — подбор выбор не перехватывает
+        _appliedFrom = from;
+        _appliedOwn = from is not null;
+        if (_appliedOwn) _runeTouched = true;   // своё включено — подбор выбор не перехватывает
         PulseApplyButton(on: false);
-        RenderApplyButton();
+        // Рамка карточки зеленеет вместе с кнопкой (владелец, 31.12).
+        if (_runeStats is not null) RenderRuneOptions(_lastOpponentId); else RenderApplyButton();
     }
+
+    /// Рамка выбора у рун и предметов, как у заклинаний: в клиенте — зелёная,
+    /// выбрано, но не отправлено — жёлтая. null — ни то, ни другое.
+    private static (System.Windows.Media.Brush Fill, System.Windows.Media.Brush Edge)? ChoiceLook(bool sent, bool selected) =>
+        sent ? (LoadoutUi.GreenDim, LoadoutUi.Green) : selected ? (RowOn, RowOnEdge) : null;
 
     /// Выбранное на панели — ровно то, что в игре.
     private bool RunesInGame => _appliedRunes is { } a
@@ -71,6 +83,13 @@ public partial class OverlayWindow
         ApplyRunesNote.Foreground = done ? LoadoutUi.Green : LoadoutUi.Muted;
         ApplyRunesNote.Visibility = _appliedRunes is null ? Visibility.Collapsed : Visibility.Visible;
         ApplyRunesBtn.ToolTip = _appliedRunes is null ? null : ApplyRunesNote.Text;
+        foreach (var (btn, text) in new[] { (QuickRunesBtn, QuickRunesText), (OwnRunesBtn, OwnRunesText) })
+        {
+            var from = _appliedFrom == btn;
+            btn.Background = from ? LoadoutUi.GreenDim : RowOn;
+            btn.BorderBrush = from ? LoadoutUi.Green : RowOnEdge;
+            text.Foreground = from ? LoadoutUi.Green : ExportText;
+        }
     }
 
     /// Строка состояния над панелью; null — убрать.
@@ -117,7 +136,7 @@ public partial class OverlayWindow
         _quick = new QuickRunesWindow(name, Slots, async page =>
             {
                 if (ApplyRunesHandler is null || !await ApplyRunesHandler(page, champ, name)) return false;
-                if (champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), own: true);
+                if (champ == _runeChampId) RunesApplied(page, RuneIcons.NameOf(page.Perks[0]), QuickRunesBtn);
                 return true;
             });
         Present(_quick);
@@ -135,7 +154,7 @@ public partial class OverlayWindow
     {
         if (_ownRunes is { IsVisible: true }) return Raise(_ownRunes, over);
         _ownRunes = new OwnRunesWindow(Slots, [.. _runeStats?.Keystones.Select(k => k.Page) ?? []]);
-        _ownRunes.Enabled += (name, page) => RunesApplied(page, name, own: true);
+        _ownRunes.Enabled += (name, page) => RunesApplied(page, name, OwnRunesBtn);
         Present(_ownRunes, over);
         return _ownRunes;
     }
@@ -174,6 +193,9 @@ public partial class OverlayWindow
     /// Страницы сменились вне окна драфта (синхронизация).
     public void RefreshOwnItems() => Dispatcher.InvokeAsync(RenderOwnItems);
 
+    // Обычный вид кнопки своей страницы — тот же, что в разметке.
+    private static readonly System.Windows.Media.Brush OwnItemsFill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x18, 0xC8, 0x9B, 0x3C));
+
     /// Сколько предметов страницы видно на панели.
     private const int OwnFace = 3;
 
@@ -210,6 +232,9 @@ public partial class OverlayWindow
         OwnItemsExport.Background = done ? LoadoutUi.GreenDim : ExportFill;
         OwnItemsExport.BorderBrush = done ? LoadoutUi.Green : ExportEdge;
         OwnItemsExportText.Foreground = done ? LoadoutUi.Green : ExportText;
+        OwnItemsBtn.Background = done ? LoadoutUi.GreenDim : OwnItemsFill;
+        OwnItemsBtn.BorderBrush = done ? LoadoutUi.Green : RowOnEdge;
+        OwnItemsName.Foreground = done ? LoadoutUi.Green : ExportText;
         LoadoutUi.Enable(OwnItemsExport, page is not null && page.Sections.Any(s => s.Items.Count > 0));
     }
 
@@ -258,7 +283,9 @@ public partial class OverlayWindow
         OwnItemsList.Children.Clear();
         foreach (var p in pages)
         {
-            var b = LoadoutUi.Button(p.Name, p.Id == now ? LoadoutUi.Look.Gold : LoadoutUi.Look.Plain, () =>
+            var look = _exportedItems == PageKey(p) ? LoadoutUi.Look.Green
+                : p.Id == now ? LoadoutUi.Look.Gold : LoadoutUi.Look.Plain;
+            var b = LoadoutUi.Button(p.Name, look, () =>
             {
                 OwnItemsPopup.IsOpen = false;
                 Loadouts.Select(_runeChampId, p.Id);
@@ -368,6 +395,7 @@ public partial class OverlayWindow
         var (champ, name) = (_runeChampId, _runeChampName);
         var ok = await ExportItemPageHandler(page, name);
         if (champ != _runeChampId) return ok;
+        if (ok) _buildSelected = -1;   // выбрана теперь своя страница, а не строка сборки
         ItemsExported(ok ? key : null);
         return ok;
     }
