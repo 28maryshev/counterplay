@@ -139,7 +139,7 @@ public sealed partial class PoolSettingsWindow
         }
 
         row.Children.Add(Make(Loc.T("pool.periodRecent", SessionTracker.RecentDays), false));
-        row.Children.Add(Make(Loc.T("pool.periodAll"), true));
+        row.Children.Add(Make(Loc.T(SessionTracker.CountsSeason ? "pool.periodSeason" : "pool.periodAll"), true));
     }
 
     /// Заголовок раздела винрейтов.
@@ -315,7 +315,7 @@ public sealed partial class PoolSettingsWindow
         // Ник берём по порядку: из файла, которым обменялись; если его нет —
         // из самих связок, там он лежит рядом с играми; и только потом
         // отступаем к подписи плитки.
-        var nick = DuoNaming.PartnerNick(fav, pairs);
+        var nick = DuoNaming.PartnerNick(fav, SessionTracker.TopPairs(who, 1, SessionTracker.WholeJournal));
 
         // Пары показаны СО ВСЕМИ, а подпись обещала бы одного человека — так
         // подписывать нельзя: пул собран руками, напарник ещё не опознан.

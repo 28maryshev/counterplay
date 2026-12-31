@@ -593,6 +593,7 @@
     "needGames": "Play a few games with Counterplay running — per-game LP and the winrate chart will fill in.",
     "signIn": "Sign in to the League client — your profile will appear on its own.",
     "needGamesWr": "Play a few games with Counterplay running — the winrate chart appears from the fifth game.",
+    "newSeason": "New season — your stats start from zero. Your past games are saved.",
     "wl": "W:{0} - L:{1}",
     "queue": {
       "solo": "Solo/Duo",
@@ -770,6 +771,7 @@
     "inPool": "pair from the pool",
     "periodRecent": "Last {0} days",
     "periodAll": "All time",
+    "periodSeason": "This season",
     "myWinratesShort": "Your win rate",
     "myWinratesPoolShort": "Your win rate · pool “{0}”",
     "winsShort": "{0}W",

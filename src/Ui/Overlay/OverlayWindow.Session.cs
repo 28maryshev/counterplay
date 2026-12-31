@@ -266,7 +266,9 @@ public partial class OverlayWindow
         // Свежая установка/очередь: журнал этой очереди пуст — статистика
         // появится после сыгранных при запущенной программе игр. В нормалах и
         // ARAM LP не бывает — и подсказка про него молчит.
-        SessionHint.Text = Loc.T(_selectedQueue is "solo" or "flex" ? "session.needGames" : "session.needGamesWr");
+        // Новый сезон, а в очереди ещё ни игры: пусто не потому, что потерялось.
+        SessionHint.Text = Loc.T(d!.NewSeason && v.Last5.Count == 0 ? "session.newSeason"
+            : _selectedQueue is "solo" or "flex" ? "session.needGames" : "session.needGamesWr");
         SessionHint.Visibility = v.WinrateHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         FillLast5(v.Last5);
