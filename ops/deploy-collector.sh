@@ -7,25 +7,29 @@
 #        файлы (имена — внутри pipeline/, можно и с префиксом pipeline/);
 #   --force — выложить, даже если демон публикует базу или файл не закоммичен.
 #
-# Шаги — в том порядке, в каком их легко забыть руками:
-#   1. файл закоммичен — на сервер едет то, что есть в git, а не черновик;
-#   2. демон не публикует и не убирает базу: перезапуск посреди публикации рвёт
-#      заливку, и база ждёт следующего круга;
-#   3. прежняя версия на сервере остаётся рядом как <файл>.bak-<дата>;
-#   4. заливка scp и пересборка образа — код запечён в образ, простой restart
-#      поднимает СТАРЫЙ код (2026-09-20). Скрипты хоста (publish_site.sh,
-#      site_watch.sh, export*.py) работают без контейнера — для них пересборки нет;
-#   5. сверка: sha256 файла внутри контейнера (или на хосте) совпадает с локальным,
-#      контейнер работает, в логе — свежий старт демона.
+# Работа разделена надвое, чтобы обрыв связи или отключение ПК не бросили её на
+# полпути (31.12.2026 сессия оборвалась посреди выкладки):
+#   здесь, на ПК — файл закоммичен (едет то, что в git, а не черновик), заливка в
+#     отдельный каталог ~/collector-deploy/<метка>. Оборвётся — рабочие файлы и
+#     контейнер не тронуты, просто запусти ещё раз;
+#   на сервере — ops/deploy-collector-remote.sh, отвязанный от ssh: сверка
+#     доехавшего, фаза демона (публикацию и уборку перезапуском не рвём), копии
+#     <файл>.bak-<метка>, замена, пересборка образа (код запечён в образ, простой
+#     restart поднимает СТАРЫЙ код, 2026-09-20), сверка sha256 и свежего старта.
+#     Скрипты хоста (publish_site.sh, site_watch.sh, export*.py) — без пересборки.
+# ПК после запуска только показывает лог. Связь пропала — итог последней выкладки
+# покажет запуск без аргументов.
 #
-# Коды выхода: 0 — выложено и сверено (или нечего сравнивать), 1 — остановился.
+# Коды выхода: 0 — выложено и сверено (или нечего сравнивать), 1 — остановился,
+# 2 — связь пропала после запуска: чем кончилось, отсюда не видно.
 set -uo pipefail
 
 COLLECTOR="${COLLECTOR_SSH:-collector}"
 REMOTE_DIR="counterplay-collector"
-CONTAINER="counterplay-collector"
+STAGES="collector-deploy"          # каталоги выкладок, в домашнем каталоге сервера
+POLL="${DEPLOY_POLL:-3}"            # секунд между запросами лога
 DIR=$(cd "$(dirname "$0")/.." && pwd)
-SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 $COLLECTOR"
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 $COLLECTOR"
 HOST_ONLY='^(publish_site\.sh|site_watch\.sh|export(_[a-z]+)?\.py)$'
 
 force=0
@@ -55,6 +59,13 @@ if [ ${#files[@]} -eq 0 ]; then
     elif [ "$l" != "$r" ]; then echo "  отличается:     $f"; diff=1; fi
   done
   [ $diff -eq 0 ] && echo "  всё совпадает"
+  $SSH "d=\$(ls -d $STAGES/*/ 2>/dev/null | tail -1); [ -n \"\$d\" ] || exit 0
+    echo \"── последняя выкладка: \$(basename \$d)\"
+    if [ -f \$d/result ]; then echo \"  закончена, код \$(cat \$d/result)\"; tail -3 \$d/log | sed 's/^/  │ /'
+    elif [ ! -f \$d/log ]; then echo '  оборвалась до запуска: рабочие файлы не тронуты'
+    elif flock -n .collector-deploy.lock true; then echo '  ОБОРВАЛАСЬ на сервере, итога нет:'; tail -5 \$d/log | sed 's/^/  │ /'
+    else echo '  ещё идёт:'; tail -3 \$d/log | sed 's/^/  │ /'; fi" \
+    || echo "  итог последней выкладки не прочитал"
   echo "Выложить: bash ops/deploy-collector.sh <файл> [<файл> …]"
   exit 0
 fi
@@ -62,6 +73,8 @@ fi
 # ── 1. файлы есть и закоммичены ──
 rebuild=0
 for f in "${files[@]}"; do
+  # Имя попадает в команду на сервере — только простые, внутри pipeline/.
+  [[ "$f" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$f" != *..* ]] || { echo "странное имя файла: $f"; exit 1; }
   [ -f "pipeline/$f" ] || { echo "нет такого файла: pipeline/$f"; exit 1; }
   if ! git diff --quiet HEAD -- "pipeline/$f" 2>/dev/null; then
     if [ $force -eq 1 ]; then echo "внимание: pipeline/$f не закоммичен — выкладываю (--force)"
@@ -70,67 +83,51 @@ for f in "${files[@]}"; do
   [[ "$f" =~ $HOST_ONLY ]] || rebuild=1
 done
 
-# ── 2. фаза демона ──
-state=$($SSH "cat $REMOTE_DIR/control/status" 2>/dev/null | tr -d '\n' \
-  | sed -n 's/.*"state": *"\([a-z_]*\)".*/\1/p')
-[ -n "$state" ] || { echo "не прочитал статус демона на $COLLECTOR — не выкладываю"; exit 1; }
-echo "── демон сейчас: $state"
-if [ $rebuild -eq 1 ]; then
-  case "$state" in
-    publishing|pruning|key_expired)
-      if [ $force -eq 1 ]; then echo "внимание: перезапуск посреди «$state» (--force)"
-      else echo "демон в фазе «$state» — перезапуск оборвёт публикацию. Подожди конца или --force"; exit 1; fi ;;
-  esac
-  busy=$($SSH "ls -A $REMOTE_DIR/data/publtmp 2>/dev/null | head -3")
-  [ -n "$busy" ] && echo "внимание: в data/publtmp что-то лежит (фоновая заливка или остатки): $busy"
-fi
-
-# ── 3. копия прежних версий ──
-stamp=$(date -u +%Y%m%d-%H%M)
+# ── 2. заливка в сторону: рабочих файлов не касается ──
+stamp=$(date -u +%Y%m%d-%H%M%S)
+stage="$STAGES/$stamp"
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/files"
+: > "$tmp/host-only"
 for f in "${files[@]}"; do
-  $SSH "cd $REMOTE_DIR && if [ -f '$f' ]; then cp -p '$f' '$f.bak-$stamp'; echo '  копия: $f.bak-$stamp'; fi" \
-    || { echo "не сделал копию $f — не выкладываю"; exit 1; }
+  mkdir -p "$tmp/files/$(dirname "$f")" && cp "pipeline/$f" "$tmp/files/$f" || exit 1
+  [[ "$f" =~ $HOST_ONLY ]] && echo "$f" >> "$tmp/host-only"
 done
+(cd "$tmp/files" && find . -type f -exec sha256sum {} +) > "$tmp/manifest" || exit 1
+cp ops/deploy-collector-remote.sh "$tmp/run.sh" || exit 1
 
-# ── 4. заливка и пересборка ──
-for f in "${files[@]}"; do
-  scp -q -o BatchMode=yes "pipeline/$f" "$COLLECTOR:$REMOTE_DIR/$f" || { echo "scp $f не прошёл"; exit 1; }
-  echo "  залит: $f"
-done
+$SSH "mkdir -p $STAGES && mkdir $stage" || { echo "не достучался до $COLLECTOR — ничего не менял"; exit 1; }
+scp -q -r -o BatchMode=yes -o ConnectTimeout=15 "$tmp/files" "$tmp/manifest" "$tmp/host-only" "$tmp/run.sh" \
+  "$COLLECTOR:$stage/" || { echo "заливка не прошла — рабочие файлы на сервере не тронуты"; exit 1; }
+echo "  залито: $stage"
 
-if [ $rebuild -eq 1 ]; then
-  echo "── пересборка образа и перезапуск"
-  started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  $SSH "cd $REMOTE_DIR && docker compose build -q collector && docker compose up -d collector" 2>&1 | tail -5
-  [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "пересборка не прошла — на сервере новые файлы, старый контейнер; копии *.bak-$stamp"; exit 1; }
-else
-  echo "── только скрипты хоста — контейнер не трогаю"
-fi
+# ── 3. запуск на сервере: дальше ПК не нужен ──
+$SSH "cd $stage && { setsid nohup bash run.sh $stamp $force $rebuild > log 2>&1 < /dev/null & }"
+rc=$?
+if [ $rc -eq 255 ]; then echo "связь оборвалась на запуске — началась ли выкладка, спрошу у сервера"
+elif [ $rc -ne 0 ]; then echo "запустить не вышло — рабочие файлы на сервере не тронуты"; exit 1
+else echo "── запущено на сервере, дальше ПК и связь не нужны"; fi
 
-# ── 5. сверка ──
-fail=0
-for f in "${files[@]}"; do
-  l=$(sha256sum "pipeline/$f" | cut -d' ' -f1)
-  if [[ "$f" =~ $HOST_ONLY ]]; then
-    r=$($SSH "sha256sum $REMOTE_DIR/$f" | cut -d' ' -f1); where="на хосте"
+# ── 4. показываем лог, пока не появится итог ──
+shown=0 lost=0
+for _ in $(seq 1 400); do
+  # Итог спрашиваем ДО лога: иначе последние строки могли бы не попасть в вывод.
+  if out=$($SSH "cd $stage && { cat result 2>/dev/null || echo wait; } && { tail -n +$((shown + 1)) log 2>/dev/null || true; }"); then
+    lost=0
+    result=${out%%$'\n'*}
+    if [ "$out" != "$result" ]; then
+      text=${out#*$'\n'}
+      printf '%s\n' "$text"
+      shown=$((shown + $(printf '%s\n' "$text" | wc -l)))
+    fi
+    [ "$result" = wait ] || { [ "$result" = 0 ] && exit 0; exit 1; }
   else
-    r=$($SSH "docker exec $CONTAINER sha256sum /app/$f" | cut -d' ' -f1); where="в контейнере"
+    lost=$((lost + 1))
+    [ $lost -lt 5 ] || break
   fi
-  if [ "$l" = "$r" ]; then echo "  [ ok ] $f $where совпадает с локальным"
-  else echo "  [FAIL] $f $where отличается от локального"; fail=1; fi
+  sleep "$POLL"
 done
-
-if [ $rebuild -eq 1 ]; then
-  ok=0
-  for _ in $(seq 1 12); do
-    st=$($SSH "docker inspect -f '{{.State.Status}}' $CONTAINER" 2>/dev/null)
-    log=$($SSH "docker logs --since $started $CONTAINER 2>&1 | grep -m1 'Коллектор запущен'" 2>/dev/null)
-    if [ "$st" = running ] && [ -n "$log" ]; then ok=1; break; fi
-    sleep 5
-  done
-  if [ $ok -eq 1 ]; then echo "  [ ok ] контейнер работает, демон стартовал"
-  else echo "  [FAIL] за минуту демон не стартовал (состояние: ${st:-?}) — смотреть docker logs $CONTAINER"; fail=1; fi
-  $SSH "docker logs --since $started $CONTAINER 2>&1 | tail -4" | sed 's/^/  │ /'
-fi
-
-[ $fail -eq 0 ] && echo "Выложено." || { echo "Выложено, но сверка не сошлась — см. выше. Откат: копии *.bak-$stamp"; exit 1; }
+echo "Итога не дождался: нет связи или сервер занят. Начатая выкладка дойдёт до конца сама."
+echo "Чем кончилось: bash ops/deploy-collector.sh   (лог на сервере: ~/$stage/log)"
+exit 2
