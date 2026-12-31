@@ -285,7 +285,7 @@ internal static class Program
         {
             var win = (Window)Activator.CreateInstance(type,
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
-                null, [names, ids, Array.Empty<int>(), null, multi], null)!;
+                null, [names, ids, Array.Empty<int>(), null, multi, null, null], null)!;
             ShowHidden(win); Pump();
             var texts = new List<string>();
             var stack = new Stack<DependencyObject>([win]);
