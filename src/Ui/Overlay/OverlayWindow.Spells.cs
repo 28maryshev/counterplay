@@ -27,6 +27,10 @@ public partial class OverlayWindow
     private (int Index, int D, int F)? _spellsDone;
     private bool _spellsBusy;
 
+    // Обычный вид «Экспорта» заклинаний — тот же, что в разметке.
+    private static readonly System.Windows.Media.Brush SpellsFill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x28, 0x36, 0xD6, 0xE7));
+    private static readonly System.Windows.Media.Brush SpellsEdge = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x88, 0x36, 0xD6, 0xE7));
+
     /// Вопрос перед «D ⇄ F»; проверки отвечают за игрока.
     internal Func<string, bool>? AskSwap { get; set; }
 
@@ -73,6 +77,12 @@ public partial class OverlayWindow
         for (var i = 0; i < _spellPairs.Count; i++) SpellPairs.Children.Add(SpellCard(i, _spellPairs[i]));
         if (!troll) SpellPairs.Children.Add(SpellCard(AiSpells, null));
 
+        // Выбрана ровно та пара, что уже в клиенте, — зелёная и сама кнопка
+        // (владелец, 31.12). Другая пара или «D ⇄ F» — снова обычная.
+        var sent = SpellsAt(_spellSelected) is { } k && _spellsDone == (_spellSelected, k.D, k.F);
+        SpellsExportBtn.Background = sent ? LoadoutUi.GreenDim : SpellsFill;
+        SpellsExportBtn.BorderBrush = sent ? LoadoutUi.Green : SpellsEdge;
+        SpellsExportText.Foreground = sent ? LoadoutUi.Green : LoadoutUi.Strong;
         SpellsExportText.Text = Loc.T("runes.export");
         SwapKeysBtn.ToolTip = Loc.T("own.swapAsk");
     }

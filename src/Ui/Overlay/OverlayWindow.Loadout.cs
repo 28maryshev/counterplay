@@ -22,9 +22,8 @@ public partial class OverlayWindow
 
     private QuickRunesWindow? _quick;
     private OwnRunesWindow? _ownRunes;
-    private ItemPagesWindow? _itemPages;
-    private ItemPagesWindow? _anyItemPages;   // открытое из пулов или настроек: со сменой драфта не закрывается
-    private int _anyItemPagesAsk;
+    private readonly List<ItemPagesWindow> _itemPages = [];   // не больше одного окна на чемпиона
+    private int _itemPagesAsk;
 
     internal RecommendationEngine? Engine => _engine;
 
@@ -86,11 +85,17 @@ public partial class OverlayWindow
     /// Уже этой ширины блок не раскладывается: шесть предметов и четыре пары
     /// заклинаний обрезались бы. В узком окне уменьшаем его целиком.
     private const double RunesBodyWidth = 684;
+    private const double OwnNameScale = 0.93;
+    private bool _ownNameFits = true;
 
     private void RunesBar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged || e.NewSize.Width <= 0) return;
         var scale = Math.Min(1, e.NewSize.Width / RunesBodyWidth);
+        // Окно тянут уже — первым уходит название своей страницы (владелец, 31.12):
+        // иконки и «▾» остаются, полное имя — в подсказке.
+        _ownNameFits = scale >= OwnNameScale;
+        RenderOwnName();
         RunesBody.LayoutTransform = scale < 1 ? new ScaleTransform(scale, scale) : Transform.Identity;
     }
 
@@ -150,15 +155,16 @@ public partial class OverlayWindow
         return w;
     }
 
-    /// Драфт кончился или чемпион другой: окна про него закрываем. «Свои руны» с
-    /// несохранённой расстановкой оставляем — закрывать за игрока нечестно.
+    /// Драфт кончился или чемпион другой: окна про него закрываем. С несохранёнными
+    /// правками оставляем: закрывать за игрока нечестно, а вопрос посреди драфта
+    /// помешал бы. Открытые из пулов или настроек к драфту не относятся.
     private void CloseLoadoutWindows(bool all)
     {
         _quick?.Close();
-        _itemPages?.Close();
-        (_quick, _itemPages) = (null, null);
+        _quick = null;
+        foreach (var w in _itemPages.ToList())
+            if (w is { Owner: null or OverlayWindow, Dirty: false }) w.Close();
         OwnItemsPopup.IsOpen = false;
-        // Открытые из пулов или настроек к драфту не относятся.
         if (all && _ownRunes is { Owner: null or OverlayWindow, Board.Dirty: false }) _ownRunes.Close();
     }
 
@@ -167,24 +173,35 @@ public partial class OverlayWindow
     /// Страницы сменились вне окна драфта (синхронизация).
     public void RefreshOwnItems() => Dispatcher.InvokeAsync(RenderOwnItems);
 
+    /// Сколько предметов страницы видно на панели.
+    private const int OwnFace = 3;
+
     private void RenderOwnItems()
     {
         if (_runeStats is null) return;
         var page = Loadouts.SelectedFor(_runeChampId);
-        OwnItemsName.Text = page is null ? Loc.T("own.itemsNone") : page.Name + " ▾";
+        OwnItemsBtn.ToolTip = page?.Name ?? Loc.T("own.itemsNone");
+        RenderOwnName();
         OwnItemsMini.Children.Clear();
-        if (page is not null)
+        // Стартовые у всех одни и те же — лицо страницы дают следующие разделы.
+        var face = page is null ? [] : page.Sections.Skip(1).Concat(page.Sections.Take(1))
+            .SelectMany(s => s.Items).Select(i => i.Id).Distinct().Take(OwnFace).ToList();
+        for (var i = 0; i < OwnFace; i++)
         {
-            // Стартовые у всех одни и те же — лицо страницы дают следующие разделы.
-            foreach (var id in page.Sections.Skip(1).Concat(page.Sections.Take(1))
-                         .SelectMany(s => s.Items).Select(i => i.Id).Distinct().Take(4))
+            // Размер и шаг — как у предметов в строках сборок; пусто — такая же рамка.
+            var slot = new Border
             {
-                var img = new Image
-                { Source = ItemIcons.GetOrLoad(id), Width = 20, Height = 20, Margin = new Thickness(2, 0, 0, 0) };
-                Tips.Item(img, id);
+                Width = 26, Height = 26, Margin = new Thickness(0, 0, i < OwnFace - 1 ? 3 : 0, 0),
+                CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = AltStroke,
+            };
+            if (i < face.Count)
+            {
+                var img = new Image { Source = ItemIcons.GetOrLoad(face[i]) };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                OwnItemsMini.Children.Add(img);
+                slot.Child = img;
+                Tips.Item(slot, face[i]);
             }
+            OwnItemsMini.Children.Add(slot);
         }
         OwnItemsSetText.Text = Loc.T("own.setUp");
         OwnItemsExportText.Text = Loc.T("runes.export");
@@ -193,6 +210,12 @@ public partial class OverlayWindow
         OwnItemsExport.BorderBrush = done ? LoadoutUi.Green : ExportEdge;
         OwnItemsExportText.Foreground = done ? LoadoutUi.Green : ExportText;
         LoadoutUi.Enable(OwnItemsExport, page is not null && page.Sections.Any(s => s.Items.Count > 0));
+    }
+
+    private void RenderOwnName()
+    {
+        var name = Loadouts.SelectedFor(_runeChampId)?.Name;
+        OwnItemsName.Text = !_ownNameFits ? "▾" : name is null ? Loc.T("own.itemsNone") : name + " ▾";
     }
 
     private static string PageKey(Loadouts.ItemPage p) => "page|" + p.Id + "|" + p.Print();
@@ -228,42 +251,39 @@ public partial class OverlayWindow
 
     internal ItemPagesWindow? OpenItemPages()
     {
-        if (_itemPages is { IsVisible: true }) { _itemPages.Activate(); return _itemPages; }
         if (_runeStats is null) return null;
-        // Две правки одной страницы сразу затирали бы друг друга.
-        if (_anyItemPages is { IsVisible: true } any && any.Champ == _runeChampId) return Raise(any, null);
-        _itemPages = new ItemPagesWindow(_runeChampId, _runeChampName,
-            StarterPage(_runeChampId, _runeRole, _runeStats), ExportPageAsync,
-            _exportedItems?.StartsWith("page|") == true && Loadouts.SelectedFor(_runeChampId) is { } p
-            && _exportedItems == PageKey(p) ? p.Print() : null);
-        _itemPages.PageChanged += RenderOwnItems;
-        Present(_itemPages);
+        if (ItemPagesOf(_runeChampId) is { } open) return Raise(open, null);
+        return ShowItemPages(_runeChampId, _runeChampName, StarterPage(_runeChampId, _runeRole, _runeStats), null);
+    }
+
+    /// Две правки одной страницы сразу затирали бы друг друга.
+    private ItemPagesWindow? ItemPagesOf(int champ) => _itemPages.FirstOrDefault(w => w.Champ == champ);
+
+    private ItemPagesWindow ShowItemPages(int champ, string name, Loadouts.ItemPage starter, Window? over)
+    {
+        var inGame = champ == _runeChampId && Loadouts.SelectedFor(champ) is { } p && _exportedItems == PageKey(p)
+            ? p.Print() : null;
+        var w = new ItemPagesWindow(champ, name, starter, page => ExportAnyPageAsync(champ, name, page), inGame);
+        w.PageChanged += RenderOwnItems;
+        w.Closed += (_, _) => _itemPages.Remove(w);
+        _itemPages.Add(w);
+        Present(w, over);
         RenderOwnItems();
-        return _itemPages;
+        return w;
     }
 
     /// Страницы любого чемпиона — из пулов и настроек, драфт для этого не нужен.
     internal async Task<ItemPagesWindow?> OpenItemPagesAsync(int champ, Window over)
     {
-        if (Opened() is { } open) return Raise(open, over);
-        var ask = ++_anyItemPagesAsk;
+        if (ItemPagesOf(champ) is { } open) return Raise(open, over);
+        var ask = ++_itemPagesAsk;
         // Данные нужны, только чтобы заполнить самую первую страницу.
         var starter = Loadouts.SelectedFor(champ) ?? await StarterForAsync(champ);
         // Пока ждали сеть, окно могли закрыть или выбрать другого чемпиона.
-        if (ask != _anyItemPagesAsk || !over.IsVisible) return null;
-        if (Opened() is { } now) return Raise(now, over);
-        _anyItemPages?.Close();
-        var name = DataDragon.Name(champ);
-        var inGame = champ == _runeChampId && Loadouts.SelectedFor(champ) is { } p && _exportedItems == PageKey(p)
-            ? p.Print() : null;
-        _anyItemPages = new ItemPagesWindow(champ, name, starter, page => ExportAnyPageAsync(champ, name, page), inGame);
-        _anyItemPages.PageChanged += RenderOwnItems;
-        Present(_anyItemPages, over);
-        RenderOwnItems();
-        return _anyItemPages;
-
-        ItemPagesWindow? Opened() => new[] { _itemPages, _anyItemPages }
-            .FirstOrDefault(w => w is { IsVisible: true } && w.Champ == champ);
+        if (ask != _itemPagesAsk || !over.IsVisible) return null;
+        if (ItemPagesOf(champ) is { } now) return Raise(now, over);
+        _itemPages.Find(w => w.Owner is not (null or OverlayWindow))?.Close();   // прежнее, открытое так же
+        return ShowItemPages(champ, DataDragon.Name(champ), starter, over);
     }
 
     private async Task<Loadouts.ItemPage> StarterForAsync(int champ)

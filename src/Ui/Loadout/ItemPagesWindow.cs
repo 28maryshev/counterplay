@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Counterplay;
@@ -12,7 +11,8 @@ namespace Counterplay;
 /// «Настроить»: страницы предметов чемпиона, как магазин в игре. Слева все
 /// предметы с поиском, классами и характеристиками (ItemPagesWindow.Catalog.cs),
 /// справа страница с разделами — такой её покажет магазин (ItemPagesWindow.Page.cs).
-/// Правки сохраняются сами; «Вернуть» отменяет последнюю.
+/// Правки записывает «Сохранить» (владелец, 31.12) и «Экспортировать»; уходя с
+/// несохранённой страницы, окно спрашивает.
 /// </summary>
 internal sealed partial class ItemPagesWindow : Window
 {
@@ -24,8 +24,8 @@ internal sealed partial class ItemPagesWindow : Window
     private readonly int _version = Loadouts.Version;
     private readonly WrapPanel _tabs = new() { Margin = new Thickness(0, 0, 0, 10) };
     private readonly Stack<string> _undo = new();
-    private readonly DispatcherTimer _saveSoon = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private Loadouts.ItemPage _page;
+    private string _saved;       // отпечаток того, что записано
     private int _section;        // раздел, куда кладёт клик в каталоге
     private bool _busy;
 
@@ -41,7 +41,8 @@ internal sealed partial class ItemPagesWindow : Window
         _champ = champ;
         _export = export;
         if (Loadouts.SelectedFor(champ) is { } have) _page = Copy(have);
-        else Loadouts.SaveItems(_page = starter);
+        else Loadouts.SaveItems(Copy(_page = starter));   // копия: иначе несохранённые правки попадали бы в хранилище
+        _saved = _page.Print();
         _section = CoreIndex();
 
         Title = Loc.T("own.itemsTitle", champion);
@@ -72,7 +73,6 @@ internal sealed partial class ItemPagesWindow : Window
         Content = chrome;
         WindowScale.Apply(this, chrome, 880, 720, 720, 460, AppSettings.PlaceOf("items"));
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-        _saveSoon.Tick += (_, _) => Flush();
         WireDrag();
         Loaded += async (_, _) =>
         {
@@ -85,7 +85,7 @@ internal sealed partial class ItemPagesWindow : Window
         };
         Closing += (_, _) =>
         {
-            Flush();
+            Leave();
             if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(PoolStore.AccountPuuid, "свои предметы");
         };
         RenderAll();
@@ -95,7 +95,7 @@ internal sealed partial class ItemPagesWindow : Window
     {
         // Пришедшее с другого компьютера могло заменить страницу.
         if (Loadouts.ItemsFor(_champ).FirstOrDefault(p => p.Id == _page.Id) is null
-            && Loadouts.SelectedFor(_champ) is { } other) _page = Copy(other);
+            && Loadouts.SelectedFor(_champ) is { } other) Show(Copy(other));
         RenderTabs();
         RenderCatalog();
         RenderPage();
@@ -126,10 +126,8 @@ internal sealed partial class ItemPagesWindow : Window
     private void Open(Loadouts.ItemPage page)
     {
         if (page.Id == _page.Id) return;
-        Flush();
-        _page = Copy(page);
-        _undo.Clear();
-        _section = CoreIndex();
+        Leave();
+        Show(Copy(page));
         Loadouts.Select(_champ, page.Id);
         RenderAll();
         PageChanged?.Invoke();
@@ -137,11 +135,9 @@ internal sealed partial class ItemPagesWindow : Window
 
     internal void NewPage()
     {
-        Flush();
-        _page = Blank(_champ, Loc.T("own.itemsPageN", Loadouts.ItemsFor(_champ).Count + 1));
-        _undo.Clear();
-        _section = CoreIndex();
-        Loadouts.SaveItems(_page);
+        Leave();
+        Show(Blank(_champ, Loc.T("own.itemsPageN", Loadouts.ItemsFor(_champ).Count + 1)));
+        Loadouts.SaveItems(Copy(_page));
         RenderAll();
         PageChanged?.Invoke();
     }
@@ -154,16 +150,22 @@ internal sealed partial class ItemPagesWindow : Window
             .Select(k => new Loadouts.ItemSection { Name = Loc.T(k) })],
     };
 
+    private void Show(Loadouts.ItemPage page)
+    {
+        _page = page;
+        _saved = page.Print();
+        _undo.Clear();
+        _section = CoreIndex();
+    }
+
     private int CoreIndex() => Math.Min(1, Math.Max(0, _page.Sections.Count - 1));
 
     private void DeletePage()
     {
-        _saveSoon.Stop();
         Loadouts.RemoveItems(_page.Id);
+        _saved = _page.Print();   // удалённую сохранять не предлагаем
         if (Loadouts.SelectedFor(_champ) is not { } next) { NewPage(); return; }
-        _page = Copy(next);
-        _undo.Clear();
-        _section = CoreIndex();
+        Show(Copy(next));
         RenderAll();
         PageChanged?.Invoke();
     }
@@ -173,15 +175,12 @@ internal sealed partial class ItemPagesWindow : Window
     internal static Loadouts.ItemPage Copy(Loadouts.ItemPage p) =>
         JsonSerializer.Deserialize<Loadouts.ItemPage>(JsonSerializer.Serialize(p))!;
 
-    /// Правка страницы: запомнить, как было, и записать чуть погодя — одной записью
-    /// на серию кликов.
+    /// Правка страницы: запомнить, как было. На диск её кладёт «Сохранить».
     private void Change(Action edit, bool render = true)
     {
         _undo.Push(JsonSerializer.Serialize(_page));
         edit();
         _section = Math.Clamp(_section, 0, Math.Max(0, _page.Sections.Count - 1));
-        _saveSoon.Stop();
-        _saveSoon.Start();
         if (render) RenderPage(); else RenderFoot();
     }
 
@@ -190,18 +189,23 @@ internal sealed partial class ItemPagesWindow : Window
         if (!_undo.TryPop(out var was)) return;
         _page = JsonSerializer.Deserialize<Loadouts.ItemPage>(was)!;
         _section = Math.Clamp(_section, 0, Math.Max(0, _page.Sections.Count - 1));
-        _saveSoon.Stop();
-        _saveSoon.Start();
         RenderPage();
     }
 
-    private void Flush()
+    private void Save()
     {
-        if (!_saveSoon.IsEnabled) return;
-        _saveSoon.Stop();
+        if (!Dirty) return;
         Loadouts.SaveItems(Copy(_page));
+        _saved = _page.Print();
         RenderTabs();
+        RenderFoot();
         PageChanged?.Invoke();
+    }
+
+    /// Уходим со страницы. «Нет» — правки остаются несохранёнными и пропадают.
+    private void Leave()
+    {
+        if (Dirty && LoadoutAsk.Sure(this, Title, Loc.T("own.pageUnsaved"))) Save();
     }
 
     /// Предмет в раздел. Уже лежит — прибавить количество.
@@ -229,6 +233,9 @@ internal sealed partial class ItemPagesWindow : Window
         });
     }
 
+    /// Крестик: убрать предмет из раздела совсем, сколько бы его ни было.
+    internal void RemoveAll(int section, int index) => Change(() => _page.Sections[section].Items.RemoveAt(index));
+
     /// Перенести между разделами или на другое место в своём.
     internal void Move(int from, int index, int to, int before)
     {
@@ -249,7 +256,7 @@ internal sealed partial class ItemPagesWindow : Window
     private async Task ExportAsync()
     {
         if (_busy) return;
-        Flush();
+        Save();   // в клиенте и на диске должно быть одно и то же
         _busy = true;
         LoadoutUi.Enable(_go, false);
         var sent = _page.Print();

@@ -67,6 +67,10 @@
     "secAlt": "Situational",
     "secNew": "New section",
     "undo": "Undo",
+    "undoTip": "Undo the last change",
+    "saved": "Saved",
+    "pageUnsaved": "The item page is not saved. Save it?",
+    "removeItem": "Remove item",
     "cls": {
       "all": "All",
       "fighter": "Fighters",

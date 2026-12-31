@@ -32,6 +32,7 @@ internal static class LoadoutUi
     public static readonly Brush GoldText = Rgb(0xF0, 0xD4, 0x8A);
     public static readonly Brush Bronze = Rgb(0x78, 0x5A, 0x28);
     public static readonly Brush Bad = Rgb(0xE0, 0x5B, 0x5B);
+    public static readonly Brush Cross = Rgb(0xD0, 0x3A, 0x3A);
     public static readonly Brush Card = Rgb(0x1A, 0x28, 0x36);
     public static readonly Brush Field = Rgb(0x07, 0x11, 0x1D);
     public static readonly Brush Block = Rgb(0x21, 0x2C, 0x38);
@@ -167,7 +168,8 @@ internal static class LoadoutUi
     }
 
     /// Плитка предмета: картинка, цена, название (окно «Настроить»).
-    public static FrameworkElement Item(int id, int count, Action<FrameworkElement> wire)
+    /// <param name="remove">Есть — под курсором в углу красный крестик.</param>
+    public static FrameworkElement Item(int id, int count, Action<FrameworkElement> wire, Action? remove = null)
     {
         const double pic = 48;
         var top = new Grid { Width = pic, Height = pic, HorizontalAlignment = HorizontalAlignment.Center };
@@ -198,6 +200,21 @@ internal static class LoadoutUi
         p.Children.Add(name);
         Tips.Item(p, id);
         wire(p);
+        if (remove is not null)
+        {
+            var mark = Text("✕", 10, System.Windows.Media.Brushes.White, bold: true);
+            mark.HorizontalAlignment = HorizontalAlignment.Center;
+            var x = new Border
+            {
+                Child = mark, Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Cross,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, -5, -7, 0), Visibility = Visibility.Hidden, ToolTip = Loc.T("own.removeItem"),
+            };
+            OnClick(x, remove);
+            top.Children.Add(x);
+            p.MouseEnter += (_, _) => x.Visibility = Visibility.Visible;
+            p.MouseLeave += (_, _) => x.Visibility = Visibility.Hidden;
+        }
         return p;
     }
 }

@@ -1597,29 +1597,34 @@
                     </ItemsControl>
 
                     <!-- СВОЯ СТРАНИЦА: у каждого чемпиона свои. Правый край — как у
-                         кнопок сборок над ней (рамка строки 1,5 и поле 4). -->
+                         кнопок сборок над ней (рамка строки 1,5 и поле 4), иконки —
+                         ровно под колонками сборок, название кончается там же, где
+                         подписи над ним (владелец, 31.12). Отсюда ширина «Настроить»:
+                         три колонки предметов минус рамка и промежутки. -->
                     <Grid x:Name="OwnItemsRow" Margin="5.5,3,5.5,3">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <Border x:Name="OwnItemsBtn" Height="28" CornerRadius="6" Padding="8,0,5,0" Cursor="Hand"
+                      <Border x:Name="OwnItemsBtn" Height="32" CornerRadius="6" Padding="9,0,3,0" Cursor="Hand"
+                              HorizontalAlignment="Right"
                               Background="#18C89B3C" BorderBrush="#C89B3C" BorderThickness="1.5"
                               MouseLeftButtonDown="OwnItems_Click">
                         <DockPanel>
                           <StackPanel x:Name="OwnItemsMini" DockPanel.Dock="Right" Orientation="Horizontal"
-                                      VerticalAlignment="Center" Margin="5,0,0,0"/>
-                          <TextBlock x:Name="OwnItemsName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                      VerticalAlignment="Center" Margin="7,0,0,0"/>
+                          <TextBlock x:Name="OwnItemsName" MaxWidth="96" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                      FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="Bold"
                                      Foreground="#F0D48A"/>
                         </DockPanel>
                       </Border>
-                      <Border x:Name="OwnItemsSet" Grid.Column="1" Height="28" CornerRadius="6" Padding="8,0"
+                      <Border x:Name="OwnItemsSet" Grid.Column="1" Width="81.5" Height="28" CornerRadius="6" Padding="4,0"
                               Margin="6,0,0,0" Cursor="Hand"
                               Background="#22C89B3C" BorderBrush="#55C89B3C" BorderThickness="1.5"
                               MouseLeftButtonDown="SetUpItems_Click">
-                        <TextBlock x:Name="OwnItemsSetText" VerticalAlignment="Center"
+                        <TextBlock x:Name="OwnItemsSetText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
                                    FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Bold"
                                    Foreground="#F0D48A"/>
                       </Border>

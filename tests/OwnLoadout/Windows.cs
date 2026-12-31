@@ -66,6 +66,12 @@ internal static partial class Program
         accepts = true;
         Press(Get<Border>("SpellsExportBtn")); Wait(0.2);
         Check("принял — зелёная ровно выбранная пара", Greens(Get<StackPanel>("SpellPairs")).ToList() is [{ Tag: 0 }] && spells is [_, 4]);
+        Check("и сама кнопка «Экспорт»", Get<Border>("SpellsExportBtn").BorderBrush == Green);
+        Snap(w, shots, "8-spells-sent.png");
+        w.ChooseSpells(1);
+        Check("выбрана другая пара — кнопка обычная", Get<Border>("SpellsExportBtn").BorderBrush != Green);
+        w.ChooseSpells(0);
+        Check("вернулись к отправленной — снова зелёная", Get<Border>("SpellsExportBtn").BorderBrush == Green);
 
         Check("руны не применены — кнопка не зелёная, подписи нет", Apply().BorderBrush != Green && Note() == "");
         w.RuneOption_Click(new Border { Tag = 0 }, Click());
@@ -108,7 +114,19 @@ internal static partial class Program
             var row = All<ItemsControl>(Get<ItemsControl>("BuildList")).First(i => i.Items.Count == 6);
             var cut = row.ActualWidth - ((FrameworkElement)VisualTreeHelper.GetParent(row)).ActualWidth;
             Check($"ширина {width}: видны все шесть предметов", cut < 0.5 && row.ActualWidth >= 170, $"{cut:0}, {row.ActualWidth:0}");
-            Check($"ширина {width}: имя страницы читается", Get<TextBlock>("OwnItemsName").ActualWidth > 50, Get<TextBlock>("OwnItemsName").ActualWidth);
+            var name = Get<TextBlock>("OwnItemsName");
+            Check($"ширина {width}: название своей страницы " + (width < 1300 ? "ушло" : "видно"), width < 1300 ? name.Text == "▾" : name.ActualWidth > 50, name.Text);
+            var bar0 = Get<FrameworkElement>("RunesBar");
+            double At(FrameworkElement el, double x = 0) => el.TransformToAncestor(bar0).Transform(new System.Windows.Point(x, 0)).X;
+            var cols = Enumerable.Range(0, 3).Select(i => At((FrameworkElement)Get<StackPanel>("OwnItemsMini").Children[i])
+                - At((FrameworkElement)VisualTreeHelper.GetChild(row.ItemContainerGenerator.ContainerFromIndex(i), 0))).ToList();
+            Check($"ширина {width}: предметы страницы ровно под колонками сборок", cols.All(d => Math.Abs(d) < 0.8), string.Join(" ", cols.Select(d => d.ToString("0.0"))));
+            if (width > 1300)
+            {
+                var ai = All<TextBlock>(Get<ItemsControl>("BuildList")).First(t => t.IsVisible && t.Inlines.Count > 1);
+                var d = At(name, name.ActualWidth) - At(ai, ai.ActualWidth);
+                Check("название кончается на одной линии с «CounterPlay AI»", Math.Abs(d) < 1.5, d.ToString("0.0"));
+            }
             if (width < 1300) Snap(w, shots, "5-narrow.png");
         }
 
@@ -256,7 +274,23 @@ internal static partial class Program
         p.Move(1, 0, 0, -1);
         Check("предмет переехал в другой раздел", p.Page.Sections[0].Items[^1].Id == first && p.Page.Sections[1].Items.All(i => i.Id != first));
         Press(ByText(p, Loc.T("own.undo")).First());
-        Check("«Вернуть» отменяет", p.Page.Sections[1].Items[0].Id == first);
+        Check("«Отменить» возвращает последнюю правку", p.Page.Sections[1].Items[0].Id == first);
+
+        var cell = All<StackPanel>(p).Last(x => x.Tag is int id && id == first);
+        var cross = All<Border>(cell).First(b => b.Background == LoadoutUi.Cross);
+        Check("крестика не видно, пока не навели", cross.Visibility == Visibility.Hidden);
+        cell.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+        Check("навели — красный крестик в правом верхнем углу", cross.Visibility == Visibility.Visible
+              && cross.HorizontalAlignment == System.Windows.HorizontalAlignment.Right && cross.VerticalAlignment == VerticalAlignment.Top);
+        Snap(p, shots, "8-cross.png");
+        p.Click(first, -1, -1);   // теперь этот предмет в разделе дважды или в двух
+        var had = p.Page.Sections[1].Items.Count;
+        cross = All<Border>(All<StackPanel>(p).Last(x => x.Tag is int id && id == first)).First(b => b.Background == LoadoutUi.Cross);
+        Press(cross);
+        Check("нажали — предмета в разделе нет совсем", p.Page.Sections.SelectMany(s => s.Items).Count(i => i.Id == first) < 2
+              && p.Page.Sections.Sum(s => s.Items.Count) > 0, had);
+        Press(ByText(p, Loc.T("own.undo")).First());
+        Press(ByText(p, Loc.T("own.undo")).First());
         Press(ByText(p, Loc.T("own.export")).First());
         Wait(0.3);
         var export = (Border)w.FindName("OwnItemsExport");
@@ -265,7 +299,22 @@ internal static partial class Program
         Check("сборка больше не зелёная: набор в клиенте один", Rows(w).All(r => r.ExportStroke != Green));
         p.Click(3031, -1, -1);
         Wait(0.8);
-        Check("страницу изменили — зелёное погасло", export.BorderBrush != Green && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
+        Check("правка ещё не записана: ждёт «Сохранить»", p.Dirty && Loadouts.SelectedFor(Shen)!.Print() != p.Page.Print());
+        Press(ByText(p, Loc.T("own.save")).First());
+        Check("«Сохранить» записало, зелёное погасло: в игре прежняя", !p.Dirty && ByText(p, Loc.T("own.saved")).Any()
+              && export.BorderBrush != Green && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
+        var sure = LoadoutAsk.Sure;
+        var asked = 0;
+        LoadoutAsk.Sure = (_, _, _) => { asked++; return false; };
+        var kept = p.Page.Print();
+        p.Click(3143, -1, -1);
+        w.HideRunes(); Wait(0.2);
+        Check("драфт сменился, а правки не сохранены — окно не закрыто и не спрашивает", p.IsVisible && asked == 0);
+        ShowRunes(w, Shen); Wait(0.4);
+        p.Close();
+        Check("закрывают несохранённое — вопрос; «нет» — на диске прежнее", asked == 1 && Loadouts.SelectedFor(Shen)!.Print() == kept);
+        LoadoutAsk.Sure = sure;
+        p = w.OpenItemPages()!; Wait(0.5);
         Press(ByText(p, Loc.T("own.export")).First());
         Wait(0.3);
         p.NewPage();

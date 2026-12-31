@@ -8,11 +8,12 @@ using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Counterplay;
 
-// «Настроить» — страница справа: разделы, перетаскивание, «Вернуть» и экспорт.
+// «Настроить» — страница справа: разделы, перетаскивание, «Отменить», «Сохранить», экспорт.
 internal sealed partial class ItemPagesWindow
 {
     private readonly StackPanel _sections = new();
-    private readonly ContentControl _undoHost = new() { Margin = new Thickness(0, 0, 8, 0) };
+    private readonly ContentControl _undoHost = new();
+    private readonly ContentControl _saveHost = new() { Margin = new Thickness(8, 0, 8, 0) };
     private readonly ContentControl _goHost = new();
     private readonly TextBlock _failText = LoadoutUi.Text("", 12, LoadoutUi.Bad);
     private Border _go = new();
@@ -29,11 +30,19 @@ internal sealed partial class ItemPagesWindow
     private DockPanel PageColumn()
     {
         var foot = new DockPanel { Margin = new Thickness(0, 10, 12, 0) };
-        DockPanel.SetDock(_undoHost, Dock.Left);
         DockPanel.SetDock(_failText, Dock.Bottom);
         foot.Children.Add(_failText);
-        foot.Children.Add(_undoHost);
-        foot.Children.Add(_goHost);
+        // Три кнопки в ряд, по порядку действий (владелец, 31.12).
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+        Grid.SetColumn(_saveHost, 1);
+        Grid.SetColumn(_goHost, 2);
+        row.Children.Add(_undoHost);
+        row.Children.Add(_saveHost);
+        row.Children.Add(_goHost);
+        foot.Children.Add(row);
         var p = new DockPanel();
         DockPanel.SetDock(foot, Dock.Bottom);
         p.Children.Add(foot);
@@ -85,14 +94,14 @@ internal sealed partial class ItemPagesWindow
     /// Название правится на месте; пустое не принимаем — в магазине раздел без имени не найти.
     private void Rename(TextBox box, Action<string> set, Func<string> get)
     {
-        var fresh = true;   // «Вернуть» отменяет всё переименование, а не по букве
+        var fresh = true;   // «Отменить» отменяет всё переименование, а не по букве
         box.GotKeyboardFocus += (_, _) => fresh = true;
         box.TextChanged += (_, _) =>
         {
             var t = Loadouts.Clip(box.Text);
             if (t.Length == 0 || t == get()) return;
             if (fresh) Change(() => set(t), render: false);
-            else { set(t); _saveSoon.Stop(); _saveSoon.Start(); RenderFoot(); }
+            else { set(t); RenderFoot(); }
             fresh = false;
         };
         box.LostKeyboardFocus += (_, _) => { if (Loadouts.Clip(box.Text).Length == 0) box.Text = get(); };
@@ -123,7 +132,8 @@ internal sealed partial class ItemPagesWindow
         for (var i = 0; i < sec.Items.Count; i++)
         {
             var at = i;
-            items.Children.Add(LoadoutUi.Item(sec.Items[i].Id, sec.Items[i].Count, el => Carry(el, sec.Items[at].Id, index, at)));
+            items.Children.Add(LoadoutUi.Item(sec.Items[i].Id, sec.Items[i].Count, el => Carry(el, sec.Items[at].Id, index, at),
+                () => RemoveAll(index, at)));
         }
         var hint = LoadoutUi.Text(sec.Items.Count == 0 ? Loc.T("own.dropHere") : "+", sec.Items.Count == 0 ? 13 : 20, LoadoutUi.Muted);
         hint.HorizontalAlignment = HorizontalAlignment.Center;
@@ -165,17 +175,23 @@ internal sealed partial class ItemPagesWindow
     private void RenderFoot()
     {
         var undo = LoadoutUi.Button(Loc.T("own.undo"), LoadoutUi.Look.Plain, Undo, 44, 14);
+        undo.ToolTip = Loc.T("own.undoTip");
         LoadoutUi.Enable(undo, _undo.Count > 0);
         _undoHost.Content = undo;
+        var save = LoadoutUi.Button(Loc.T(Dirty ? "own.save" : "own.saved"), LoadoutUi.Look.Gold, Save, 44, 14);
+        LoadoutUi.Enable(save, Dirty);
+        _saveHost.Content = save;
         var done = _exported is not null && _exported == _page.Print();
         _go = LoadoutUi.Button(Loc.T("own.export"), done ? LoadoutUi.Look.Green : LoadoutUi.Look.CyanFull,
-                               () => _ = ExportAsync(), 44, 15);
+                               () => _ = ExportAsync(), 44, 14);
         LoadoutUi.Enable(_go, _page.Sections.Any(s => s.Items.Count > 0));
         _goHost.Content = _go;
         _failText.Text = _failed ? Loc.T("runes.failed") : "";
         _failText.Visibility = _failed ? Visibility.Visible : Visibility.Collapsed;
         _failed = false;
     }
+
+    internal bool Dirty => _page.Print() != _saved;
 
     // ── Перетаскивание ──────────────────────────────────────────────────────
 
