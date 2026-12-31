@@ -382,6 +382,24 @@ def init_db(path: str) -> sqlite3.Connection:
             wins        INTEGER DEFAULT 0,
             PRIMARY KEY (champion_id, role, spells, tier_bucket, patch)
         );
+
+        -- Та же пара ПРОТИВ врагов (с 31.12.2026). Владелец: «какие суммонерки
+        -- чаще берут против определённых чемпионов» — по ней программа подберёт
+        -- пару под состав врага. Строка на каждого из пяти врагов: Очищение и
+        -- Изнурение берут не только из-за своей линии. Вместо роли врага — стоит
+        -- ли он на линии игрока (vs_lane; на боте — оба вражеских бот-лейнера), и
+        -- без эло: ~1,1 млн строк на патч (~70 МБ) вместо 1,6 млн с ролями.
+        CREATE TABLE IF NOT EXISTS spell_matchup (
+            champion_id    INTEGER,
+            role           TEXT,
+            vs_champion_id INTEGER,
+            vs_lane        INTEGER,   -- 1 — на линии игрока, 0 — нет
+            spells         TEXT,      -- "4,14", как в spell_wr
+            patch          TEXT,
+            games          INTEGER DEFAULT 0,
+            wins           INTEGER DEFAULT 0,
+            PRIMARY KEY (champion_id, role, vs_champion_id, vs_lane, spells, patch)
+        );
     """)
 
     # Досоздание колонок в уже существующих базах: CREATE TABLE IF NOT EXISTS
@@ -801,6 +819,12 @@ def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: 
                 upsert(con, 'spell_wr',
                        ['champion_id', 'role', 'spells', 'tier_bucket', 'patch'],
                        [champ, role, spells, tier_bucket, patch], win)
+
+                lane = {r for r, _ in lane_foes(teams[side_b], role)}
+                for foe_role, foe in teams[side_b].items():
+                    upsert(con, 'spell_matchup',
+                           ['champion_id', 'role', 'vs_champion_id', 'vs_lane', 'spells', 'patch'],
+                           [champ, role, foe['championId'], int(foe_role in lane), spells, patch], win)
 
     # Полный драфт — сырьё для калибровки весов (calibrate.py).
     win_team = next((p['teamId'] for p in participants if p.get('win')), None)
