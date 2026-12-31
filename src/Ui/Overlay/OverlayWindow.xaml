@@ -1610,7 +1610,8 @@
                       <Border x:Name="OwnItemsBtn" Height="32" CornerRadius="6" Padding="9,0,3,0" Cursor="Hand"
                               HorizontalAlignment="Right"
                               Background="#18C89B3C" BorderBrush="#C89B3C" BorderThickness="1.5"
-                              MouseLeftButtonDown="OwnItems_Click">
+                              MouseLeftButtonDown="OwnItems_Down" MouseLeftButtonUp="OwnItems_Up"
+                              MouseLeave="OwnItems_Leave">
                         <DockPanel>
                           <StackPanel x:Name="OwnItemsMini" DockPanel.Dock="Right" Orientation="Horizontal"
                                       VerticalAlignment="Center" Margin="7,0,0,0"/>

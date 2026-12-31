@@ -223,16 +223,35 @@ public partial class OverlayWindow
     private static string BuildKey(bool ai, IEnumerable<int> items) => (ai ? "ai|" : "best|") + string.Join(",", items);
 
     private DateTime _ownListClosed;
+    private bool _ownListPressed;   // нажали на кнопку при закрытом списке — отпустят, откроем
 
     private void OwnItemsPopup_Closed(object? sender, EventArgs e) => _ownListClosed = DateTime.UtcNow;
 
-    /// Кнопка с названием — список страниц; страниц ещё нет — сразу «Настроить».
-    private void OwnItems_Click(object sender, MouseButtonEventArgs e)
+    // Список открывается, когда кнопку мыши отпустили, а не когда нажали: он
+    // закрывается от любого события мыши мимо себя, и отпускание закрывало бы
+    // только что открытый (владелец, 31.12: «сразу же закрывается»).
+    private void OwnItems_Down(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
         // Список закрывается самим нажатием мимо него, то есть и по этой кнопке:
         // открыть его тут же снова значило бы, что повторное нажатие не закрывает.
-        if (DateTime.UtcNow - _ownListClosed < TimeSpan.FromMilliseconds(300)) return;
+        _ownListPressed = !OwnItemsPopup.IsOpen
+            && DateTime.UtcNow - _ownListClosed >= TimeSpan.FromMilliseconds(300);
+    }
+
+    private void OwnItems_Leave(object sender, System.Windows.Input.MouseEventArgs e) => _ownListPressed = false;
+
+    private void OwnItems_Up(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!_ownListPressed) return;
+        _ownListPressed = false;
+        OpenOwnList();
+    }
+
+    /// Кнопка с названием — список страниц; страниц ещё нет — сразу «Настроить».
+    private void OpenOwnList()
+    {
         var pages = Loadouts.ItemsFor(_runeChampId);
         if (pages.Count == 0) { OpenItemPages(); return; }
         var now = Loadouts.SelectedFor(_runeChampId)?.Id;
