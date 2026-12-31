@@ -227,7 +227,8 @@ internal static partial class Program
         var sizes = tips.Where(b => b.ActualWidth > 0).Select(b => Math.Round(b.ActualWidth)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
         Console.WriteLine("    иконки: " + string.Join(", ", sizes.Select(x => $"{x.Key}×{x.Value}")));
         Snap(q, shots, "2-quick.png");
-        Tip((FrameworkElement)ByTag(q, RuneIcons.NameOf(8439)), RuneIcons.NameOf(8439), shots, "6-tip-rune.png");
+        Check("руны собирают самому — под курсором описания нет",
+              ((FrameworkElement)ByTag(q, RuneIcons.NameOf(8439))).ToolTip is null);
         Press(ByTag(q, RuneIcons.NameOf(8439)));
         Press(ByText(q, Loc.T("own.export")).First());
         Wait(0.3);
@@ -270,6 +271,8 @@ internal static partial class Program
         o = w.OpenOwnRunes(); Wait(1);
         Check("слотов три, все заняты", o.Board.Slots.Length == 3 && o.Board.Slots.All(p => p is not null));
         Snap(o, shots, "3-own.png");
+        var icon = All<System.Windows.Controls.Image>(o).First(i => i.ToolTip is System.Windows.Controls.ToolTip);
+        Tip(icon, RuneIcons.NameOf(o.Board.Slots[0]!.Perks[0]), shots, "6-tip-rune.png");   // готовая страница: описание есть
         Press(ByText(o, Loc.T("own.toSlot")).First());
         Check("«В слот» — на слотах «Сюда»", ByText(o, Loc.T("own.here")).Count() == 3);
         var moved = o.Board.Reserve[0].Name;
@@ -290,6 +293,7 @@ internal static partial class Program
         Press(ByText(o, "✎").First());
         Wait(0.2);
         Check("карандаш открывает правку здесь же", ByText(o, Loc.T("own.save")).Any());
+        Check("и в правке описаний рун нет", ((FrameworkElement)ByTag(o.Picker!, RuneIcons.NameOf(8439))).ToolTip is null);
         Snap(o, shots, "3-edit.png");
         Press(ByText(o, Loc.T("own.cancel")).First());
         var count = o.Board.Reserve.Count;

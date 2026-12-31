@@ -126,10 +126,11 @@ internal static class LoadoutUi
     /// Круглая иконка-кнопка. <paramref name="inset"/> — доля поля вокруг картинки:
     /// значки деревьев и осколков квадратные и без него вылезают за кружок.
     /// <paramref name="off"/> — яркость невыбранной; <paramref name="live"/> = false —
-    /// дерево ещё не выбрано: едва видна и не нажимается.
+    /// дерево ещё не выбрано: едва видна и не нажимается. <paramref name="tip"/> —
+    /// показывать ли название под курсором.
     /// </summary>
     public static Border Round(ImageSource? img, double size, bool on, Brush ring, double inset,
-                               string name, int runeTip, Action click, double off = 0.32, bool live = true)
+                               string name, bool tip, Action click, double off = 0.32, bool live = true)
     {
         var g = new Grid();
         g.Children.Add(new Ellipse { Fill = Disc });
@@ -143,7 +144,7 @@ internal static class LoadoutUi
         var b = new Border
         {
             Width = size, Height = size, Child = g, Opacity = on ? 1 : off, Cursor = Cursors.Hand,
-            Background = System.Windows.Media.Brushes.Transparent, ToolTip = name, Tag = name,
+            Background = System.Windows.Media.Brushes.Transparent, ToolTip = tip ? name : null, Tag = name,
         };
         if (!live)
         {
@@ -152,7 +153,6 @@ internal static class LoadoutUi
             return b;
         }
         ToolTipService.SetInitialShowDelay(b, 500);
-        if (runeTip != 0) Tips.Rune(b, runeTip);   // у руны — с описанием
         b.MouseEnter += (_, _) => b.Opacity = 1;
         b.MouseLeave += (_, _) => b.Opacity = on ? 1 : off;
         OnClick(b, click);
