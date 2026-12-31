@@ -616,7 +616,7 @@ internal static partial class Program
             var taken = t.GetMethod("BanTaken", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, [state, null, stats])!;
             var victims = t.GetMethod("BanVictims", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(engine, [state, null, "support", stats])!;
             var cands = (System.Collections.IEnumerable)t.GetMethod("BanCandidates", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(engine, ["support", stats, victims, taken])!;
+                .Invoke(engine, ["support", stats, victims, taken, null])!;
             return [.. cands.Cast<object>().Select(c => (double)P(c, "Meta"))];
         }
         var me = new List<DraftPlayer> { new(0, 0, 0, "utility", true) };

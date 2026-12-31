@@ -262,13 +262,20 @@ sealed partial class TestPanel
         var reset = StyleButton(new Button(), "✕ Сброс",
             "Остановить драфт и очистить слоты. Окно уходит с драфта на экран ожидания — настрой " +
             "составы, роль и друга и запусти заново", BtnKind.Plain);
-        reset.Click += (_, _) => ResetDraft();
+        reset.Click += (_, _) => ClearDraft();
+        var broke = StyleButton(new Button(), "🚪 Сорвать",
+            "Кто-то вышел из драфта, игра не началась. Кого враги успели показать, поднимется в советах " +
+            "банов следующего драфта с подписью «Из прошлого драфта», если мешает твоему пулу или команде. " +
+            "Нажми, когда враги уже взяли чемпионов, затем «Баны»", BtnKind.Plain);
+        broke.Click += (_, _) => BreakDraft();
 
         var control = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(_restartBtn, Dock.Left);
         control.Children.Add(_restartBtn);
         DockPanel.SetDock(reset, Dock.Left);
         control.Children.Add(reset);
+        DockPanel.SetDock(broke, Dock.Left);
+        control.Children.Add(broke);
         _status.Foreground = TextFg;
         _status.FontSize = 11.5;
         _status.TextWrapping = TextWrapping.Wrap;

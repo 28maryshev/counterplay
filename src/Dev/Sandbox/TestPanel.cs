@@ -478,6 +478,7 @@ sealed partial class TestPanel : Window
             InPlanning: planning,
             IsNormal: _normalQueue.IsChecked == true,    // тролл-пики — только в нормале
             GameId: _gameId);
+        draft = _broken.Observe(draft, draft.IsNormal ? 400 : 420, DateTime.UtcNow);   // как в бою
 
         // Отсчёт моего хода — как у клиента: только в мой ход и пока пик не взят.
         PushPickTimer(draft);

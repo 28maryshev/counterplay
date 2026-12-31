@@ -63,7 +63,10 @@ public sealed record DraftState(
     // Номер игры из сессии драфта (gameId); 0 — клиент не прислал. От него —
     // случайная добавка тролль-пикам (TrollPicks.Luck): своя в каждой игре и
     // одна и та же весь драфт.
-    long GameId = 0);
+    long GameId = 0,
+    // Кого враги показали в прошлом драфте, если он сорвался (BrokenDraft).
+    // Ставит цикл драфта; null — прошлый дошёл до игры или его не было.
+    IReadOnlyList<int>? LastFoes = null);
 
 public static class ChampSelectParser
 {

@@ -19,6 +19,10 @@ partial class Program
     /// секунда — то, ради чего программу открывают. В меню, в лобби и при
     /// закрытом клиенте — можно.
     /// </summary>
+    // Чемпионы врагов из сорванного драфта — для банов следующего. Живёт дольше
+    // подключения к клиенту: после срыва клиент могут и перезапустить.
+    private static readonly BrokenDraft _brokenDraft = new();
+
     private static volatile bool _restartSafe = true;
 
     /// <summary>

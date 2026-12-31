@@ -222,6 +222,7 @@ partial class Program
                 var phase = PhaseOf(gdoc.RootElement);
                 queueId = QueueIdOf(gdoc.RootElement);
                 _restartSafe = phase != "ChampSelect";
+                _brokenDraft.OnPhase(phase, DateTime.UtcNow);
                 if (phase is "GameStart" or "InProgress" or "Reconnect")
                 {
                     _restartSafe = false;
@@ -437,6 +438,7 @@ partial class Program
                 case "/lol-gameflow/v1/session":
                     var phase = PhaseOf(ev.Data);
                     var gameQueue = QueueIdOf(ev.Data);
+                    _brokenDraft.OnPhase(phase, DateTime.UtcNow);   // сорвался драфт или началась игра
                     if (gameQueue > 0) queueId = gameQueue;
                     // Программу могли запустить, когда лобби уже собрано: события
                     // о нём тогда не будет, а начальный опрос пришёлся на момент
@@ -526,6 +528,7 @@ partial class Program
                         // наступает без событий — на него будильник сокета.
                         if (!draft.IsAram)
                         {
+                            draft = _brokenDraft.Observe(draft, queueId, DateTime.UtcNow);
                             draft = draft with { HeldPicks = waver.Observe(draft, DateTime.UtcNow) };
                             socket.WakeAt(waver.NextCalm);
                         }

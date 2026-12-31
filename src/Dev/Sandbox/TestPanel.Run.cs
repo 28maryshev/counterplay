@@ -40,6 +40,7 @@ sealed partial class TestPanel
     /// </summary>
     private void RestartDraft()
     {
+        _broken.Ended(played: true, DateTime.UtcNow);
         _gameId = Random.Shared.NextInt64();   // новый драфт — новая случайность тролль-пиков
         var setup = _setup ?? ManualPicks();
         var run = _lastRun;
@@ -90,6 +91,32 @@ sealed partial class TestPanel
         UpdateStageButtons();
         Recompute();
         Log.Write("песочница: сброс — драфт закрыт, этап Ready");
+    }
+
+    // Сорванный драфт — тот же класс, что в бою (Program.Session.cs).
+    private readonly BrokenDraft _broken = new();
+
+    /// <summary>
+    /// «Сорвать»: кто-то вышел из драфта, игра не началась. Кого враги успели
+    /// показать, следующий драфт («Баны») учтёт в советах банов. «Сброс» и
+    /// «Заново» это забывают, как начавшаяся игра.
+    /// </summary>
+    private void BreakDraft()
+    {
+        _broken.Ended(played: false, DateTime.UtcNow);
+        var foes = _broken.Foes;
+        ResetDraft();
+        _gameId = Random.Shared.NextInt64();
+        _status.Text = foes.Count == 0
+            ? "Драфт сорван, но враги никого не показали: в банах ничего не изменится"
+            : $"Драфт сорван. Враги показали: {string.Join(", ", foes.Select(DataDragon.Name))}. Теперь «Баны»";
+    }
+
+    /// Кнопка «Сброс»: и прошлый драфт забыт.
+    private void ClearDraft()
+    {
+        _broken.Ended(played: true, DateTime.UtcNow);
+        ResetDraft();
     }
 
     /// Строка состояния под кнопками запуска: что идёт, чей ход, кто пикает

@@ -416,6 +416,26 @@ internal static partial class Program
               && d?.MyTeam[1] is { ChampionId: 0, PickIntentId: Darius },
               $"ход {Field<int>("_simTurn")}, до драфта {Setup()}, слоты {Slots()}");
 
+        // 1б. «Сорвать»: враги показали Мальфита — баны следующего драфта знают
+        // его; «Сброс» забывает. То же окно, что в бою, — по снимку драфта.
+        Call(panel, "AutoPick", 7);
+        Pump();
+        Press(FindButton(panel, "🚪 Сорвать"));
+        var said = Get<TextBlock>(panel, "_status")!.Text;
+        Press(Get<Button>(panel, "_stageBans")!);
+        var next = Get<DraftState>(overlay, "_lastRawDraft");
+        Check("«Сорвать», затем «Баны»: следующий драфт помнит, кого показали враги",
+              next?.LastFoes?.Contains(Malphite) == true && next.TheirTeam.All(p => p.EffectiveChampionId == 0)
+              && said.Contains(DataDragon.Name(Malphite)), $"помнит {next?.LastFoes?.Count ?? 0}; «{said}»");
+        Press(FindButton(panel, "✕ Сброс"));
+        Press(Get<Button>(panel, "_stageBans")!);
+        Check("после «Сброса» — чистый лист", Get<DraftState>(overlay, "_lastRawDraft")?.LastFoes is null, "");
+        Call(panel, "ResetDraft");
+        ally[1].SelectedItem = DataDragon.Name(Darius);
+        enemy[2].SelectedItem = DataDragon.Name(Malphite);
+        Pump();
+        Press(Get<Button>(panel, "_simBtn")!);
+
         // 2. Монетка «кто пикает первым» — заново на каждый раз.
         var firsts = new HashSet<bool>();
         for (int k = 0; k < 16; k++)
@@ -862,6 +882,9 @@ internal static partial class Program
     private static void Call(object o, string method, params object[] args) =>
         o.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
          .Invoke(o, args);
+
+    private static Button FindButton(DependencyObject root, string text) =>
+        Descendants(root).OfType<Button>().First(b => b.Content as string == text);
 
     private static void Click(Button b) =>
         b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));

@@ -43,6 +43,7 @@ public sealed partial class RecommendationEngine
         public bool PickHigh;        // на моей линии берут в полтора раза чаще среднего
         public readonly List<BanHit> Hits = [];
         public PersonalVs? Mine;     // мои игры против него на моей линии (журнал)
+        public bool Last;            // враги показали его в прошлом, сорванном драфте
         public double Personal;      // очки за них: плюс — проигрываю, минус — обыгрываю
         public readonly Dictionary<string, double> PickOn = new();   // линия → пикрейт там, %
         public readonly Dictionary<string, double> MeetOn = new();   // линия → встречаемость (1 — как средний пик)
@@ -77,7 +78,7 @@ public sealed partial class RecommendationEngine
         taken.UnionWith(disliked.Where(d => d.Hidden).Select(d => d.Champ));
         var spare   = disliked.Where(d => !d.Hidden).Select(d => d.Demote).DefaultIfEmpty(0).Max();
         var victims = BanVictims(state, hoverHistory, myRole, stats);
-        var cands   = BanCandidates(myRole, stats, victims, taken);
+        var cands   = BanCandidates(myRole, stats, victims, taken, state.LastFoes);
         var chosen  = PickBans(cands, victims, top + spare);
         if (spare > 0)
             chosen = [.. Dislikes.Apply(chosen, x => x.C.Id, Dislikes.Kind.Ban, myRole).Take(top)];
@@ -251,7 +252,8 @@ public sealed partial class RecommendationEngine
     /// весит больше той же силы у взятого в 0,6% с конца тир-листа.
     /// </summary>
     private List<BanCandidate> BanCandidates(string myRole, Dictionary<int, (double Games, double Wins)> stats,
-                                             List<BanVictim> victims, HashSet<int> taken)
+                                             List<BanVictim> victims, HashSet<int> taken,
+                                             IReadOnlyList<int>? lastFoes)
     {
         var picks = new Dictionary<string, (Dictionary<int, double> Pick, double Ref)>();
         var cands = new Dictionary<int, BanCandidate>();
@@ -260,12 +262,14 @@ public sealed partial class RecommendationEngine
             if (taken.Contains(x)) return null;
             if (!picks.TryGetValue(role, out var rp)) picks[role] = rp = RolePicks(role);
             var pick = rp.Pick.GetValueOrDefault(x);
-            if (pick < MIN_ROLE_SHARE * 100) return null;
-            if (!cands.TryGetValue(x, out var c)) cands[x] = c = new BanCandidate(x);
+            var last = lastFoes?.Contains(x) == true;
+            // Показанный врагом в сорванном драфте — кандидат и редким: он уже в поиске.
+            if (pick < MIN_ROLE_SHARE * 100 && !(last && role == InferPrimaryRole(x))) return null;
+            if (!cands.TryGetValue(x, out var c)) cands[x] = c = new BanCandidate(x) { Last = last };
             if (!c.LaneMult.ContainsKey(role))
             {
                 c.PickOn[role] = pick;
-                c.MeetOn[role] = Meet(pick, rp.Ref, BanRate(x));
+                c.MeetOn[role] = Meet(pick, rp.Ref, BanRate(x)) + (last ? BAN_LAST_MEET * LaneShare(x, role) : 0);
                 c.LaneMult[role] = c.MeetOn[role] * TierMult(x, role);
             }
             return c;
@@ -501,6 +505,8 @@ public sealed partial class RecommendationEngine
 
         var order = parts.OrderByDescending(p => p.Points).ToList();
         var texts = new List<(string Text, double Points)>();
+        // Первой строкой: окно показывает две, а чем он плох — скажет вторая.
+        if (c.Last) texts.Add((Loc.T("reason.lastDraft"), 0));
         if (order.Count > 0)
         {
             texts.Add((order[0].Text, order[0].Points));
@@ -518,7 +524,7 @@ public sealed partial class RecommendationEngine
         if (c.PickOn.ContainsKey(lane) && TierGrade(c.Id, lane) == "OP")
             texts.Add((Loc.T("reason.tierGrade", "OP"), 0));
         if (c.PickHigh) texts.Add((Loc.T("reason.pickRate", $"{c.PickOn[myRole]:F1}"), 0));
-        if (texts.Count == 0) texts.Add((Loc.T("reason.notablePick"), 0));
+        if (texts.Count == (c.Last ? 1 : 0)) texts.Add((Loc.T("reason.notablePick"), 0));
         return [.. texts.DistinctBy(t => t.Text)];
     }
 
@@ -540,6 +546,15 @@ public sealed partial class RecommendationEngine
     /// </summary>
     private static double Meet(double pickPct, double refPct, double banPct) =>
         refPct > 0 ? pickPct / Math.Max(1 - banPct / 100, 0.5) / refPct : 1.0;
+
+    /// Доля линии среди тех, где чемпиона берут не реже MIN_ROLE_SHARE: врагов
+    /// клиент показывает без ролей, и прибавка сорванного драфта делится по ним.
+    private double LaneShare(int champ, string role)
+    {
+        double On(string r) => LanePick(r).GetValueOrDefault(champ) is var p && p >= MIN_ROLE_SHARE * 100 ? p : 0;
+        var sum = DbRoles.Sum(On);
+        return sum > 0 ? On(role) / sum : 1.0;   // нигде не берут — основная линия
+    }
 
     /// <summary>
     /// Насколько кандидат в бан мешает нашему чемпиону — кольцо и число у
