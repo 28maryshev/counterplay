@@ -150,11 +150,11 @@ internal static class Program
 
         // ── 0. Строки ───────────────────────────────────────────────────────
         var rows = Rows(w);
-        Check("у Шена три строки: ходовая, вторая, подбор",
-              stats.Builds.Count == 2 && rows.Count == 3
-              && rows[0] is { Index: 0, AiVis: Visibility.Collapsed }
-              && rows[1] is { Index: 1, AiVis: Visibility.Collapsed, WrVis: Visibility.Visible }
-              && rows[2] is { Index: -1, AiVis: Visibility.Visible },
+        Check("у Шена две строки: сборка с лучшим винрейтом и подбор",
+              stats.Builds.Count == 2 && rows.Count == 2
+              && rows[0] is { Index: 0, AiVis: Visibility.Collapsed, WrVis: Visibility.Visible }
+              && rows[0].WrText == stats.Builds.Max(b => b.Winrate).ToString("0.0") + "%"
+              && rows[1] is { Index: -1, AiVis: Visibility.Visible },
               $"сборок {stats.Builds.Count}, строк {rows.Count}: "
               + string.Join(", ", rows.Select(r => $"{r.Index}/{(r.AiVis == Visibility.Visible ? "AI" : r.WrText)}")));
         var names = rows.Count > 0 ? rows[0].Slots.Select(x => x.Tip.Split(" · ")[0]).ToList() : [];
@@ -263,9 +263,10 @@ internal static class Program
         var full = AiRow(w);
         List<int> Expect(int last)
         {
-            var a = BuildAdvisor.Adapt(stats, stats.Builds[0], Enemies, [Shen, .. Allies, last],
+            var best = stats.Builds.MaxBy(b => b.Winrate)!;
+            var a = BuildAdvisor.Adapt(stats, best, Enemies, [Shen, .. Allies, last],
                                        id => engine.DamageShare(id)).Builds;
-            return [.. (a.Count > 0 ? a[0].Items : stats.Builds[0].Items).Take(6)];
+            return [.. (a.Count > 0 ? a[0].Items : best.Items).Take(6)];
         }
         // Подпись — только при шкале, и пустое место с ней не выше того, что
         // на нём появилось: панель не дёргается, когда приходит подбор.
@@ -276,8 +277,9 @@ internal static class Program
         if (RuneBox(w)?.Content is OverlayWindow.RuneOptionVm { Index: >= 0 })
         {
             var readyRune = RuneBox(w)!.DesiredSize.Height;
-            Check("карточка подбора рун: пустая с подписью той же высоты, что со страницей; подписи больше нет",
-                  waitRune > 0 && Math.Abs(waitRune - readyRune) < 0.5 && !Caption(RuneBox(w), RunesLabel),
+            // Ряд рун высотой 62: обе карточки должны в него помещаться.
+            Check("карточка подбора рун: пустая с подписью и со страницей помещаются в ряд; подписи больше нет",
+                  waitRune is > 0 and <= 62 && readyRune <= 62 && !Caption(RuneBox(w), RunesLabel),
                   $"пустая {waitRune:0.#}, со страницей {readyRune:0.#}, подпись {Caption(RuneBox(w), RunesLabel)}");
         }
         else Console.WriteLine("  подбор рун у макета не пришёл — высоту карточки сравнить не с чем");
@@ -290,8 +292,8 @@ internal static class Program
         Console.WriteLine($"  по наведённой Синдре подбор был бы {(Expect(Syndra).SequenceEqual(Expect(Caitlyn)) ? "тем же" : "другим")}");
 
         var adapted = full?.Slots.Any(x => x.Stroke is SolidColorBrush b && b.Color == System.Windows.Media.Color.FromRgb(0x36, 0xD6, 0xE7)) == true;
-        Check("пятый враг — в строке подбора предметы, шкалы больше нет; она третья",
-              full is { Index: 2, AiVis: Visibility.Visible, FillVis: Visibility.Collapsed, RowOpacity: 1.0 }
+        Check("пятый враг — в строке подбора предметы, шкалы больше нет; она вторая",
+              full is { Index: 1, AiVis: Visibility.Visible, FillVis: Visibility.Collapsed, RowOpacity: 1.0 }
               && full.Slots.All(x => x.HasTip),
               $"строка {full?.Index}, шкала {full?.FillVis}, предметов с названием {full?.Slots.Count(x => x.HasTip)} из 6");
         Console.WriteLine($"  {(adapted ? "подбор заменил предметы" : "менять нечего")}: {full?.TipHead}");

@@ -55,6 +55,7 @@ public partial class OverlayWindow
             await DataDragon.LoadAsync(Loc.DDragonLocale, CancellationToken.None);
             await RuneIcons.LoadAsync(Loc.DDragonLocale, CancellationToken.None);
             await ItemIcons.LoadNamesAsync(Loc.DDragonLocale, CancellationToken.None);
+            await SpellIcons.LoadAsync(Loc.DDragonLocale, CancellationToken.None);
             await Dispatcher.InvokeAsync(() =>
             {
                 RenderCurrentState();
@@ -134,7 +135,7 @@ public partial class OverlayWindow
             MyTeamCombos.Visibility    = Visibility.Visible;
             EnemyTeamCombos.Visibility = Visibility.Visible;
         }
-        if (!s.DraftRunes) RunesBar.Visibility = Visibility.Collapsed;
+        if (!s.DraftRunes) { RunesBar.Visibility = Visibility.Collapsed; CloseLoadoutWindows(all: false); }
         if (!s.DraftRolePool) RolePoolBar.Visibility = Visibility.Collapsed;
         if (!s.BansTierList) TierListBar.Visibility = Visibility.Collapsed;
         UpdatePhraseBar();   // включили/выключили полосу или поменяли фразы

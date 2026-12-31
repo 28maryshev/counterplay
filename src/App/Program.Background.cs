@@ -92,6 +92,7 @@ partial class Program
             {
                 await RuneIcons.LoadAsync(Loc.DDragonLocale, t);
                 await ItemIcons.LoadNamesAsync(Loc.DDragonLocale, t);
+                await SpellIcons.LoadAsync(Loc.DDragonLocale, t);
                 await ItemFacts.LoadAsync(t);
                 return RuneIcons.Loaded && ItemIcons.NamesLoaded && ItemFacts.Loaded;
             }, ct);
@@ -241,6 +242,7 @@ partial class Program
                         // только то, что устарело.
                         await RuneIcons.LoadAsync(Loc.DDragonLocale, ct);
                         await ItemIcons.LoadNamesAsync(Loc.DDragonLocale, ct);
+                        await SpellIcons.LoadAsync(Loc.DDragonLocale, ct);
                         await ItemIcons.PreloadAsync(ct);
                         await ItemFacts.LoadAsync(ct);
                     }

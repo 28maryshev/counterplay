@@ -97,6 +97,9 @@ public static class ItemIcons
     private static Dictionary<int, int> _cost = new();
     private static Dictionary<int, int[]> _from = new();   // id → прямые компоненты
 
+    // Что продаёт магазин Ущелья: номер → метки Riot. Список окна «Настроить».
+    private static IReadOnlyDictionary<int, string[]> _shop = new Dictionary<int, string[]>();
+
     private static string? _namesLocale;
     private static string? _namesVersion;
 
@@ -125,6 +128,7 @@ public static class ItemIcons
             var raw = new Dictionary<int, string>();
             var cost = new Dictionary<int, int>();
             var from = new Dictionary<int, int[]>();
+            var shop = new Dictionary<int, string[]>();
             foreach (var it in doc.RootElement.GetProperty("data").EnumerateObject())
             {
                 if (!int.TryParse(it.Name, out var id)) continue;
@@ -141,6 +145,7 @@ public static class ItemIcons
                     from[id] = f.EnumerateArray()
                                 .Select(x => int.TryParse(x.GetString(), out var c) ? c : 0)
                                 .Where(c => c > 0).ToArray();
+                if (InShop(id, it.Value)) shop[id] = Tags(it.Value);
             }
             _names = map;
             _descs = descs;
@@ -148,8 +153,52 @@ public static class ItemIcons
             _rawEn = locale == "en_US" ? raw : await LoadEnglishAsync(http, ct);
             _cost = cost;
             _from = from;
+            // Копии под тем же названием и ценой (питомцы леса) — одна, первая.
+            _shop = shop.OrderBy(kv => kv.Key).DistinctBy(kv => (map.GetValueOrDefault(kv.Key), cost.GetValueOrDefault(kv.Key)))
+                        .ToDictionary(kv => kv.Key, kv => kv.Value);
         }
         catch { _names = new Dictionary<int, string>(); }
+    }
+
+    private static string[] Tags(JsonElement v) =>
+        v.TryGetProperty("tags", out var l) && l.ValueKind == JsonValueKind.Array
+            ? [.. l.EnumerateArray().Select(x => x.GetString() ?? "")] : [];
+
+    /// Можно ли купить на Ущелье. Копии для других режимов имеют шестизначные
+    /// номера; предметы одного чемпиона и улучшения Орна в магазине не лежат.
+    private static bool InShop(int id, JsonElement v)
+    {
+        static bool False(JsonElement v, string what) =>
+            v.TryGetProperty(what, out var x) && x.ValueKind == JsonValueKind.False;
+
+        if (id >= 100_000 || False(v, "inStore")) return false;
+        if (v.TryGetProperty("hideFromAll", out var h) && h.ValueKind == JsonValueKind.True) return false;
+        if (!v.TryGetProperty("maps", out var maps) || !maps.TryGetProperty("11", out var m)
+            || m.ValueKind != JsonValueKind.True) return false;
+        if (!v.TryGetProperty("gold", out var g) || False(g, "purchasable")) return false;
+        return !v.TryGetProperty("requiredChampion", out _) && !v.TryGetProperty("requiredAlly", out _);
+    }
+
+    /// Предметы магазина Ущелья и метки Riot. Пусто — справочник не загружен.
+    public static IReadOnlyDictionary<int, string[]> Shop => _shop;
+
+    /// Английское описание с разметкой: по нему узнаём характеристики на любом языке.
+    public static string EnglishOf(int id) => _rawEn.GetValueOrDefault(id, "");
+
+    /// Докачать в фоне картинки предметов.
+    public static Task WarmAsync(IEnumerable<int> ids, CancellationToken ct)
+    {
+        var dir = CacheDir();
+        return IconFiles.FetchAsync(ids.Distinct().ToList().Select(id => (Path.Combine(dir, $"{id}.png"),
+            $"https://ddragon.leagueoflegends.com/cdn/{DataDragon.Version}/img/item/{id}.png")), ct);
+    }
+
+    /// Картинка предмета — только с диска, без сети.
+    public static ImageSource? Cached(int id)
+    {
+        if (_icons.TryGetValue(id, out var img)) return img;
+        if (IconFiles.Read(Path.Combine(CacheDir(), $"{id}.png"), 48) is not { } bmp) return null;
+        return _icons[id] = bmp;
     }
 
     /// Английские описания — только ради опознания характеристик. Не загрузились

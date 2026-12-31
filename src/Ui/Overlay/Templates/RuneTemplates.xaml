@@ -6,11 +6,23 @@
     <ResourceDictionary Source="/Counterplay;component/src/Ui/Overlay/OverlayResources.xaml"/>
   </ResourceDictionary.MergedDictionaries>
 
-  <!-- Кнопка варианта рун на панели рун и сборки. -->
-  <!-- Кнопка варианта рун: кейстоун крупно, остальные руны страницы
-       мелкими иконками (основное дерево сверху, вторичное снизу). -->
-  <!-- Третья карточка — подбор рун под состав (Counterplay AI): вместо
-       винрейта фирменный знак, пока пики идут — шкала и пустые кружки. -->
+  <!-- Знак Counterplay AI отдельно — в строке заклинаний (OverlayWindow.Spells.cs). -->
+  <DataTemplate x:Key="AiMarkTemplate">
+    <StackPanel Orientation="Horizontal" Margin="3,0,0,0">
+      <Image Source="{StaticResource BrandMark}" Width="11" Height="11"
+             VerticalAlignment="Center" Margin="0,0,3,0"
+             RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock FontFamily="{StaticResource UiFont}" FontSize="8.5"
+                 FontWeight="Bold" VerticalAlignment="Center">
+        <Run Text="Counter" Foreground="#36D6E7"/><Run Text="Play" Foreground="#FF5A4D"/><Run Text=" AI" Foreground="#36D6E7"/>
+      </TextBlock>
+    </StackPanel>
+  </DataTemplate>
+
+  <!-- Карточка рун на панели: кейстоун крупно, винрейт, остальные руны мелко
+       (основное дерево сверху, вторичное снизу). Название — в подсказке.
+       Вторая карточка — подбор рун под состав (Counterplay AI): вместо винрейта
+       фирменный знак и руны строкой под ним, пока пики идут — шкала. -->
   <DataTemplate x:Key="RuneOptionTemplate">
    <Grid Margin="0,0,6,6">
     <Border Padding="7,6" CornerRadius="7" Cursor="{Binding Cursor}"
@@ -96,20 +108,16 @@
       </Border.ToolTip>
 
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Grid Width="28" Height="28" VerticalAlignment="Center" Opacity="{Binding BodyOpacity}">
+        <Grid Width="32" Height="32" VerticalAlignment="Center" Opacity="{Binding BodyOpacity}">
           <Ellipse Stroke="{Binding KeystoneRing}" StrokeThickness="1"/>
           <Image Source="{Binding KeystoneIcon}" RenderOptions.BitmapScalingMode="HighQuality"/>
         </Grid>
         <StackPanel Margin="6,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Label}" MaxWidth="86" TextTrimming="CharacterEllipsis"
-                     Visibility="{Binding LabelVis}"
-                     FontFamily="{StaticResource UiFont}" FontSize="10" FontWeight="Bold"
-                     Foreground="#E6EDF3"/>
-          <StackPanel Orientation="Horizontal" Margin="0,1,0,0" Visibility="{Binding WrVis}">
-            <TextBlock Text="{Binding WinrateText}" VerticalAlignment="Center"
-                       FontFamily="{StaticResource DisplayFont}" FontSize="11" FontWeight="Bold"
+          <StackPanel Visibility="{Binding WrVis}">
+            <TextBlock Text="{Binding WinrateText}"
+                       FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold"
                        Foreground="{Binding WinrateBrush}"/>
-            <TextBlock Text="{Binding GamesText}" Margin="4,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{Binding GamesText}" Margin="0,1,0,0"
                        FontFamily="{StaticResource UiFont}" FontSize="9" Foreground="#6A8296"/>
           </StackPanel>
           <!-- Подбор: свой винрейт ему не положен (такую страницу целиком
@@ -144,12 +152,25 @@
                  предметов (BuildRowTemplates.xaml). -->
             <TextBlock Text="{loc:T runes.aiRunesLabel}" Visibility="{Binding FillVis}"
                        HorizontalAlignment="Left" Style="{StaticResource AiFillCaption}"/>
+            <ItemsControl ItemsSource="{Binding AiMini}" Margin="0,5,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Width="15" Height="15" Margin="0,0,3,0" ToolTip="{Binding Name}">
+                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Ellipse Stroke="{Binding Ring}" StrokeThickness="1.3" Margin="-1"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </StackPanel>
         <!-- Мелкие руны. Заменённые подбором — в кольце: разница с ходовой
              страницей бывает в одну руну. Кольцо поверх иконки, а не рамкой
              вокруг: у обычных карточек размер не меняется. -->
-        <StackPanel Margin="7,0,0,0" VerticalAlignment="Center" Opacity="{Binding BodyOpacity}">
+        <StackPanel Margin="7,0,0,0" VerticalAlignment="Center" Visibility="{Binding WrVis}">
           <ItemsControl ItemsSource="{Binding PrimaryMini}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>

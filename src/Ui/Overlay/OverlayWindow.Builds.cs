@@ -127,9 +127,8 @@ public partial class OverlayWindow
 
     private void RenderBuilds(ChampStats stats)
     {
-        if (stats.Builds.Count == 0)
+        if (BestBuild(stats) is not { } best)
         {
-            // Иначе «Применить руны» поставил бы спеллы сборки прошлого чемпиона.
             _shownBuilds = [];
             BuildList.Visibility = Visibility.Collapsed;
             return;
@@ -152,28 +151,26 @@ public partial class OverlayWindow
         // её к обычной, и строки подбора нет вовсе.
         var troll = stats.Troll is not null;
         var advice = done && _engine is not null && !troll
-            ? BuildAdvisor.Adapt(stats, stats.Builds[0], enemies, allies, id => _engine.DamageShare(id))
+            ? BuildAdvisor.Adapt(stats, best, enemies, allies, id => _engine.DamageShare(id))
             : new BuildAdvisor.Advice([], []);
         var adapted = advice.Builds;
 
-        // Строки: ходовая сборка, вторая — только если выгрузка признала её
-        // настоящей (другая основа, тысячи игр, винрейт выше обычного; таких
-        // мало), и последней — подбор под врагов. До появления подбора его
-        // строка стоит блёклым пустым местом: видно, что там что-то будет.
-        // Панель рун теперь по взятому чемпиону, а не по наведённому, поэтому
-        // третья строка не дёргает её высоту на каждом ховере.
-        _shownBuilds = [.. stats.Builds];
-        _buildReasons = [.. stats.Builds.Select(_ => "")];
-        _buildChanged = [.. stats.Builds.Select(_ => new HashSet<int>())];
-        _buildIsAi = [.. stats.Builds.Select(_ => false)];
-        _buildWhy = [.. stats.Builds.Select(_ => (IReadOnlyDictionary<int, BuildAdvisor.ItemWhy>?)null)];
+        // Строки: сборка с лучшим винрейтом (владелец, 31.12: одна, а не все) и
+        // подбор под врагов. До появления подбора его строка стоит блёклым
+        // пустым местом: видно, что там что-то будет. Третья строка — своя
+        // страница, она в разметке (OverlayWindow.Loadout.cs).
+        _shownBuilds = [best];
+        _buildReasons = [""];
+        _buildChanged = [[]];
+        _buildIsAi = [false];
+        _buildWhy = [null];
 
         // Показываем ОДНУ сборку под состав, а не набор вариантов: игрок покупает
         // один набор предметов, и выбор из двух «умных» сборок перекладывает на
         // него ту работу, ради которой всё и затевалось.
         foreach (var a in adapted.Take(1))
         {
-            _shownBuilds.Add(stats.Builds[0] with { Items = a.Items });
+            _shownBuilds.Add(best with { Items = a.Items });
             _buildReasons.Add(string.Join("\n", a.Reasons.Select(r => "• " + r)));
             _buildChanged.Add([.. a.Changed]);
             _buildIsAi.Add(true);
@@ -190,7 +187,7 @@ public partial class OverlayWindow
                       && ItemFacts.Loaded && stats.Items.Count > 0;
         if (covered)
         {
-            _shownBuilds.Add(stats.Builds[0]);
+            _shownBuilds.Add(best);
             _buildReasons.Add(string.Join("\n", advice.Covered.Select(c => "• " + c)));
             _buildChanged.Add([]);
             _buildIsAi.Add(true);
@@ -243,6 +240,8 @@ public partial class OverlayWindow
             if (whyItems.Count > 0) reason = "";
 
             var selected = i == _buildSelected;
+            // Именно этот набор уже в клиенте — кнопка зелёная (владелец, 31.12).
+            var sent = _exportedItems == BuildKey(isAi, b.Items);
             rows.Add(new BuildRowVm(
                 Index: i,
                 Slots: slots,
@@ -269,7 +268,9 @@ public partial class OverlayWindow
                 RowOpacity: 1.0,
                 FillVis: Visibility.Collapsed,
                 FillWidth: 0,
-                ExportBg: ExportFill, ExportStroke: ExportEdge, ExportFg: ExportText)
+                ExportBg: sent ? LoadoutUi.GreenDim : ExportFill,
+                ExportStroke: sent ? LoadoutUi.Green : ExportEdge,
+                ExportFg: sent ? LoadoutUi.Green : ExportText)
             {
                 WhyItems = whyItems,
             });
@@ -544,16 +545,10 @@ public partial class OverlayWindow
         var b = _shownBuilds[idx];
         var core = b.Core.Count > 0 ? b.Core : b.Items.Take(2).ToList();
         var full = b.Items;
-        var situational = _runeStats.Builds
-            .SelectMany(x => x.Items)
-            .Concat(_runeStats.Items.Select(i => i.Id))
-            .Distinct()
-            .Where(i => !full.Contains(i))
-            .Take(8)
-            .ToList();
+        var situational = Situational(_runeStats, full);   // OverlayWindow.Loadout.cs
 
+        var (key, champ) = (BuildKey(_buildIsAi[idx], full), _runeChampId);
         var ok = await ExportBuildHandler(core, full, situational, _runeRole, _runeChampId, _runeChampName);
-        RunesStatus.Text = Loc.T(ok ? "runes.exportedToSets" : "runes.failed");
-        RunesStatus.Foreground = ok ? WinBrush : LossBrush;
+        if (champ == _runeChampId) ItemsExported(ok ? key : null);
     }
 }

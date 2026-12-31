@@ -57,6 +57,9 @@ public sealed record BuildData(
     IReadOnlyList<int> Items, IReadOnlyList<int> Core, int Games, double Winrate,
     IReadOnlyList<int> Spells);
 
+/// <summary>Пара заклинаний призывателя и как с ней играют. Порядок не значит ничего.</summary>
+public sealed record SpellPair(int A, int B, int Games, double Winrate);
+
 /// <summary>Данные по связке чемпион+роль (то, что отдаёт сервер).</summary>
 public sealed record ChampStats(
     int ChampionId, string Role, string Patch, int Games,
@@ -65,6 +68,9 @@ public sealed record ChampStats(
     IReadOnlyList<BuildData> Builds,    // ходовая и, если есть, вторая; предметы в порядке покупки
     IReadOnlyList<ItemStat> Items)      // ходовые предметы чемпиона — материал для подбора под врагов
 {
+    /// Пары заклинаний, которые на чемпионе берут чаще всего (до трёх).
+    public IReadOnlyList<SpellPair> SpellPairs { get; init; } = [];
+
     /// Поправки кейстоунов против ВТОРОГО бот-лейнера врага (выгрузка с
     /// 20.11): у стрелка — против вражеского саппорта, у саппорта — против
     /// стрелка. Vs — против прямого оппонента (той же роли). Линия на боте два
@@ -423,7 +429,10 @@ public static class RunesClient
         var mockItems = itemPool
             .Select((id, i) => new ItemStat(id, 900 - i * 40, W(52.0 - i * 0.1)))
             .ToList();
-        return new ChampStats(champ, role, "16.13", 9530, list, vs, builds, mockItems);
+        return new ChampStats(champ, role, "16.13", 9530, list, vs, builds, mockItems)
+        {
+            SpellPairs = [new(4, 12, 6100, W(52.0)), new(4, 14, 2300, W(51.4)), new(4, 3, 700, W(50.6))],
+        };
     }
 
     /// Разбор JSON сервера (формат — pipeline/export_runes.py).
@@ -496,6 +505,13 @@ public static class RunesClient
         var spells = spellsEl.GetArrayLength() > 0
             ? spellsEl[0].GetProperty("spells").EnumerateArray().Select(x => x.GetInt32()).ToList()
             : new List<int>();
+        var pairs = spellsEl.EnumerateArray()
+            .Select(s => (Ids: s.GetProperty("spells").EnumerateArray().Select(x => x.GetInt32()).ToList(), El: s))
+            .Where(s => s.Ids.Count >= 2)
+            .Select(s => new SpellPair(s.Ids[0], s.Ids[1],
+                s.El.TryGetProperty("games", out var g) ? g.GetInt32() : 0,
+                s.El.TryGetProperty("wr", out var w) ? w.GetDouble() : 0))
+            .ToList();
 
         // Ходовая сборка и вторая — только с меткой alt: её ставит выгрузка,
         // когда вторая правда другая и выигрывает на тысячах игр. В файлах до
@@ -527,7 +543,7 @@ public static class RunesClient
             r.GetProperty("role").GetString()!,
             r.GetProperty("patches")[0].GetString()!,
             r.GetProperty("games").GetInt32(),
-            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r), VsKeystoneGames = KsGames("vs") };
+            keystones, vs, builds, items) { VsDuo = Deltas("vsDuo"), PerkVs = PerkVs(r), VsKeystoneGames = KsGames("vs"), SpellPairs = pairs };
     }
 
     /// "perkVs": {"<соперник>": {"g": игры, "w": победы, "p": {"<руна>": [игры, победы]}}}.

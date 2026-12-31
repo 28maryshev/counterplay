@@ -43,8 +43,15 @@ internal sealed class FakeLcu : IDisposable
     /// </summary>
     public System.Collections.Concurrent.ConcurrentDictionary<string, (int Status, string Body)> Fixed { get; } = [];
 
+    /// Живой ответчик (метод, путь, тело): то, что меняется от запросов — страницы
+    /// рун. null в ответе — отвечает обычный порядок.
+    public Func<string, string, string, (int Status, string Body)?>? Live { get; set; }
+
     /// Что спрашивали — «МЕТОД путь», по порядку прихода.
     public System.Collections.Concurrent.ConcurrentQueue<string> Requests { get; } = [];
+
+    /// Последнее тело запроса — «МЕТОД путь» → текст (OwnLoadout сверяет, что ушло).
+    public System.Collections.Concurrent.ConcurrentDictionary<string, string> Bodies { get; } = [];
 
     /// Подробные игры по номеру (<c>/lol-match-history/v1/games/{id}</c>) —
     /// тело как у клиента; номера нет — 404.
@@ -129,9 +136,10 @@ internal sealed class FakeLcu : IDisposable
         {
             using var ssl = new SslStream(c.GetStream());
             await ssl.AuthenticateAsServerAsync(_cert);
-            var (method, path) = await ReadRequest(ssl);
+            var (method, path, sent) = await ReadRequest(ssl);
+            if (sent.Length > 0) Bodies[$"{method} {path}"] = sent;
             Requests.Enqueue($"{method} {path}");
-            var (status, body) = Fixed.TryGetValue(path, out var f) ? f : Route(path);
+            var (status, body) = Live?.Invoke(method, path, sent) ?? (Fixed.TryGetValue(path, out var f) ? f : Route(path));
             var bytes = Encoding.UTF8.GetBytes(body);
             var head = $"HTTP/1.1 {status} {(status is >= 200 and < 300 ? "OK" : "Not Found")}\r\n"
                      + "Content-Type: application/json\r\n"
@@ -148,7 +156,7 @@ internal sealed class FakeLcu : IDisposable
     /// по Content-Length: закрыть соединение с непрочитанным телом — значит
     /// оборвать его, и клиент может не получить ответ. У GET тела нет.
     /// </summary>
-    private static async Task<(string Method, string Path)> ReadRequest(Stream s)
+    private static async Task<(string Method, string Path, string Body)> ReadRequest(Stream s)
     {
         var buf = new byte[8192];
         var data = new List<byte>();
@@ -171,10 +179,12 @@ internal sealed class FakeLcu : IDisposable
         {
             var n = await s.ReadAsync(buf);
             if (n == 0) break;
+            data.AddRange(buf.AsSpan(0, n).ToArray());
             have += n;
         }
         var line = lines[0].Split(' ');
-        return (line[0], line.Length > 1 ? line[1] : "");
+        var body = headEnd < 0 ? "" : Encoding.UTF8.GetString(data.ToArray(), headEnd + 4, data.Count - headEnd - 4);
+        return (line[0], line.Length > 1 ? line[1] : "", body);
     }
 
     private static int HeadEnd(List<byte> d)

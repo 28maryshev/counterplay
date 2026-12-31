@@ -332,7 +332,6 @@
     "altBlock": "Situacionales",
     "startBlock": "Objetos iniciales",
     "compBlock": "Componentes",
-    "appliedSpells": "Runas y hechizos aplicados",
     "aiBuild": "IA",
     "aiForDraft": "para este draft",
     "aiCovered": "la build habitual ya responde a esta comp",

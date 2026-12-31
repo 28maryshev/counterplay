@@ -37,6 +37,11 @@ partial class Program
                 overlay.RefreshPoolMode();
             }
             if (files.Contains("ui.json")) AppSettings.Reload();
+            if (files.Contains("loadouts.json"))
+            {
+                Loadouts.Reload();
+                overlay.RefreshOwnItems();
+            }
             if (files.Contains("session.json"))
             {
                 SessionTracker.DropCache();

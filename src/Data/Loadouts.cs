@@ -1,0 +1,248 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Counterplay;
+
+/// <summary>
+/// Свои руны и предметы игрока (loadouts.json): запас страниц рун, расстановка
+/// по слотам клиента и страницы предметов каждого чемпиона.
+///
+/// Файл один на все аккаунты: «руны и предметы синхронизируются между
+/// аккаунтами» (владелец, 31.12). Слоты клиента у каждого аккаунта свои, поэтому
+/// расстановка хранится с ревизией, а у аккаунта — какую ревизию он уже видел
+/// (Loadouts.Accounts.cs). Слияние между компьютерами — Loadouts.Merge.cs.
+/// </summary>
+public static partial class Loadouts
+{
+    /// Страниц в запасе — не больше (владелец, 31.12).
+    public const int MaxReserve = 20;
+
+    /// Название страницы — не длиннее: столько помещается в клиенте Лиги.
+    public const int MaxName = 30;
+
+    public sealed class SavedRunes
+    {
+        public string Id { get; set; } = NewId();
+        public string Name { get; set; } = "";
+        public int Primary { get; set; }
+        public int Sub { get; set; }
+        public int[] Perks { get; set; } = [];
+        public int[] Secondary { get; set; } = [];
+        public int[] Shards { get; set; } = [];
+        public long At { get; set; }
+
+        public static SavedRunes From(string name, RunePage p, string? id = null) => new()
+        {
+            Id = id ?? NewId(), Name = Clip(name), Primary = p.Primary, Sub = p.Sub,
+            Perks = [.. p.Perks], Secondary = [.. p.Secondary], Shards = [.. p.Shards], At = Now(),
+        };
+
+        public RunePage ToPage() => new(Primary, Sub, Perks, Secondary, Shards, 0, 0);
+    }
+
+    public sealed class ItemCount
+    {
+        public int Id { get; set; }
+        public int Count { get; set; } = 1;
+    }
+
+    public sealed class ItemSection
+    {
+        public string Name { get; set; } = "";
+        public List<ItemCount> Items { get; set; } = [];
+    }
+
+    /// Страница предметов: разделы, как их покажет магазин в игре.
+    public sealed class ItemPage
+    {
+        public string Id { get; set; } = NewId();
+        public int Champ { get; set; }
+        public string Name { get; set; } = "";
+        public List<ItemSection> Sections { get; set; } = [];
+        public long At { get; set; }
+
+        /// Содержимое одной строкой: выгружено ли в клиент именно это.
+        public string Print() => Name + "|" + string.Join("|", Sections.Select(s =>
+            s.Name + ":" + string.Join(",", s.Items.Select(i => $"{i.Id}x{i.Count}"))));
+    }
+
+    public sealed class Account
+    {
+        public string Seen { get; set; } = "";    // какую расстановку аккаунт уже видел
+        public string Layout { get; set; } = "";  // отпечаток слотов после неё
+        public long At { get; set; }
+    }
+
+    internal sealed class Store
+    {
+        /// Чьё это хозяйство: копии одного файла на двух компьютерах сливаются
+        /// молча, у чужой — спрашиваем игрока.
+        public string Lineage { get; set; } = "";
+        public List<SavedRunes> Runes { get; set; } = [];
+        public List<ItemPage> Items { get; set; } = [];
+        public Dictionary<int, string> Selected { get; set; } = [];     // чемпион → страница предметов
+        public List<SavedRunes> Slots { get; set; } = [];               // последняя сохранённая расстановка
+        public string SlotsRev { get; set; } = "";
+        public long SlotsAt { get; set; }
+        public Dictionary<string, Account> Accounts { get; set; } = [];
+        public Dictionary<string, long> Deleted { get; set; } = [];     // убранное: номер → когда
+
+        internal bool Empty => Runes.Count == 0 && Items.Count == 0 && Slots.Count == 0;
+    }
+
+    private static Store? _store;
+    private static string? _root;
+
+    private static string FilePath => Path.Combine(AppPaths.Root, "loadouts.json");
+
+    /// Растёт с каждой записью: окну видно, менялось ли что-нибудь.
+    public static int Version { get; private set; }
+
+    internal static string NewId() => Guid.NewGuid().ToString("N")[..12];
+    internal static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    internal static string Clip(string s)
+    {
+        s = s.Trim();
+        return s.Length > MaxName ? s[..MaxName].Trim() : s;
+    }
+
+    /// Прочитать с диска заново — файл переписала синхронизация.
+    public static void Reload() { _store = null; Version++; }
+
+    private static Store Load()
+    {
+        if (_store is not null && _root == AppPaths.Root) return _store;
+        _root = AppPaths.Root;
+        _store = null;
+        try
+        {
+            if (File.Exists(FilePath)) _store = Parse(File.ReadAllText(FilePath));
+        }
+        catch (Exception ex)
+        {
+            // Битый файл не затираем молча: это сохранённое игроком.
+            Log.Write($"свои руны и предметы не прочитались: {ex.Message}");
+            try { File.Copy(FilePath, FilePath + ".broken", overwrite: true); } catch { }
+        }
+        _store ??= new Store();
+        if (_store.Lineage.Length == 0) _store.Lineage = NewId();
+        return _store;
+    }
+
+    /// Разобрать файл; недописанные страницы отбрасываем, чтобы окно на них не споткнулось.
+    internal static Store Parse(string json)
+    {
+        var s = JsonSerializer.Deserialize<Store>(json) ?? new Store();
+        s.Lineage ??= "";
+        s.SlotsRev ??= "";
+        s.Runes ??= []; s.Items ??= []; s.Slots ??= [];
+        s.Selected ??= []; s.Accounts ??= []; s.Deleted ??= [];
+        static bool Bad(SavedRunes? r) => r?.Id is null || r.Name is null
+            || r.Perks is not { Length: 4 } || r.Secondary is null || r.Shards is not { Length: 3 };
+        s.Runes.RemoveAll(Bad);
+        s.Slots.RemoveAll(Bad);
+        s.Items.RemoveAll(p => p?.Id is null || p.Name is null || p.Sections is null
+                               || p.Sections.Any(x => x?.Name is null || x.Items is null || x.Items.Any(i => i is null)));
+        return s;
+    }
+
+    private static bool Save()
+    {
+        Version++;
+        try
+        {
+            Directory.CreateDirectory(AppPaths.Root);
+            // Через соседний файл: оборванная запись не испортит сохранённое.
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_store));
+            File.Move(tmp, FilePath, overwrite: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"свои руны и предметы не записались: {ex.Message}");
+            return false;
+        }
+    }
+
+    // ── Руны ────────────────────────────────────────────────────────────────
+
+    public static IReadOnlyList<SavedRunes> Reserve => [.. Load().Runes];
+
+    /// Запас целиком — как в окне «Свои руны». Больше <see cref="MaxReserve"/> не берём.
+    public static bool SetReserve(IReadOnlyList<SavedRunes> pages) =>
+        pages.Count <= MaxReserve && KeepAll(pages);
+
+    /// То же без предела — на время записи в клиент (<see cref="SlotBoard.SaveAsync"/>):
+    /// лишняя страница в запасе лучше потерянной.
+    internal static bool KeepAll(IReadOnlyList<SavedRunes> pages)
+    {
+        var s = Load();
+        var keep = pages.Select(p => p.Id).ToHashSet();
+        foreach (var gone in s.Runes.Where(r => !keep.Contains(r.Id))) s.Deleted[gone.Id] = Now();
+        // Вернулась в запас — новее отметки об удалении, иначе её убрало бы слияние.
+        foreach (var p in pages) if (s.Deleted.Remove(p.Id)) p.At = Now();
+        s.Runes = [.. pages];
+        return Save();
+    }
+
+    /// В запас. false — полон или не записалось.
+    public static bool AddRunes(string name, RunePage page)
+    {
+        var s = Load();
+        if (s.Runes.Count >= MaxReserve) return false;
+        s.Runes.Add(SavedRunes.From(name, page));
+        return Save();
+    }
+
+    /// Есть ли такая страница в запасе (по самим рунам, не по названию).
+    public static bool HasRunes(RunePage page) => Load().Runes.Any(r => Same(r.ToPage(), page));
+
+    public static bool Same(RunePage a, RunePage b) => Print(a) == Print(b);
+
+    /// Страница одной строкой; порядок вторичных рун не значит ничего.
+    public static string Print(RunePage p) =>
+        $"{p.Primary}/{p.Sub}/{string.Join(",", p.Perks)}/{string.Join(",", p.Secondary.Order())}/{string.Join(",", p.Shards)}";
+
+    // ── Предметы ────────────────────────────────────────────────────────────
+
+    /// Страницы предметов чемпиона: у каждого чемпиона свои.
+    public static IReadOnlyList<ItemPage> ItemsFor(int champ) => [.. Load().Items.Where(i => i.Champ == champ)];
+
+    /// Выбранная страница чемпиона; выбранной нет — первая, страниц нет — null.
+    public static ItemPage? SelectedFor(int champ)
+    {
+        var all = ItemsFor(champ);
+        var id = Load().Selected.GetValueOrDefault(champ);
+        return all.FirstOrDefault(p => p.Id == id) ?? all.FirstOrDefault();
+    }
+
+    public static void Select(int champ, string id)
+    {
+        var s = Load();
+        if (s.Selected.GetValueOrDefault(champ) == id) return;
+        s.Selected[champ] = id;
+        Save();
+    }
+
+    /// Записать страницу предметов (новую или правленую) и сделать её выбранной.
+    public static bool SaveItems(ItemPage page)
+    {
+        var s = Load();
+        page.At = Now();
+        var i = s.Items.FindIndex(p => p.Id == page.Id);
+        if (i >= 0) s.Items[i] = page; else s.Items.Add(page);
+        s.Deleted.Remove(page.Id);
+        s.Selected[page.Champ] = page.Id;
+        return Save();
+    }
+
+    public static void RemoveItems(string id)
+    {
+        var s = Load();
+        if (s.Items.RemoveAll(p => p.Id == id) == 0) return;
+        s.Deleted[id] = Now();
+        Save();
+    }
+}

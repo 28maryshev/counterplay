@@ -102,6 +102,7 @@ static partial class TestMode
         RunesClient.UseMock = false;
         await RuneIcons.LoadAsync(Loc.DDragonLocale, ct);
         await ItemIcons.LoadNamesAsync(Loc.DDragonLocale, ct);
+        await SpellIcons.LoadAsync(Loc.DDragonLocale, ct);
         // Свойства предметов (броня, магзащита, срез лечения, пробивание) — на
         // них держится подбор сборки под состав врагов.
         await ItemFacts.LoadAsync(ct);
@@ -139,6 +140,8 @@ static partial class TestMode
         overlay.ApplyRunesHandler  = async (_, _, _) => { await Task.Delay(400, ct); return true; };
         overlay.ApplySpellsHandler = async _ => { await Task.Delay(200, ct); return true; };
         overlay.ExportBuildHandler = async (_, _, _, _, _, _) => { await Task.Delay(400, ct); return true; };
+        overlay.ExportItemPageHandler = async (_, _) => { await Task.Delay(400, ct); return true; };
+        overlay.Slots = MockSlots.Client();
         // Наведение из оверлея ставит чемпиона в мой слот, как это делает клиент:
         // он отвечает на ховер полем championPickIntent, и сайдбар показывает
         // уже нового. Раньше хендлер отвечал «200» и выбрасывал чемпиона — в
@@ -384,6 +387,8 @@ static partial class TestMode
             overlay.UpdateRecommendations(null, null);
             overlay.ApplyRunesHandler = null;
             overlay.ApplySpellsHandler = null;
+            overlay.Slots = null;
+            overlay.ExportItemPageHandler = null;
             overlay.ExportBuildHandler = null;
             overlay.HoverHandler = null;
             overlay.LockHandler = null;

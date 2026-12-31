@@ -1,0 +1,95 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Counterplay;
+
+// Свои руны и предметы — слияние с другим компьютером.
+public static partial class Loadouts
+{
+    private static string IncomingPath => Path.Combine(AppPaths.Root, "loadouts.incoming.json");
+
+    /// <summary>
+    /// Слить две копии. Conflict — это разные хозяйства: собирали порознь, и
+    /// складывать их молча нельзя — решает игрок (<see cref="Incoming"/>).
+    /// </summary>
+    internal static (string Body, bool Conflict) Merge(string mine, string theirs)
+    {
+        Store a, b;
+        try { a = Parse(mine); } catch { return (theirs, false); }
+        try { b = Parse(theirs); } catch { return (mine, false); }
+        if (b.Empty && b.Lineage != a.Lineage) return (mine, false);
+        if (a.Empty && b.Lineage != a.Lineage) return (theirs, false);
+        if (a.Lineage != b.Lineage) return (theirs, true);
+
+        var before = JsonSerializer.Serialize(a);
+        foreach (var (id, at) in b.Deleted)
+            if (!a.Deleted.TryGetValue(id, out var own) || own < at) a.Deleted[id] = at;
+        a.Runes = Newest(a.Runes, b.Runes, a.Deleted, r => r.Id, r => r.At);
+        a.Items = Newest(a.Items, b.Items, a.Deleted, p => p.Id, p => p.At);
+        foreach (var (champ, id) in b.Selected)
+            if (!a.Selected.TryGetValue(champ, out var own) || a.Items.All(p => p.Id != own)) a.Selected[champ] = id;
+        if (b.SlotsAt > a.SlotsAt) (a.Slots, a.SlotsRev, a.SlotsAt) = (b.Slots, b.SlotsRev, b.SlotsAt);
+        foreach (var (puuid, acc) in b.Accounts)
+            if (!a.Accounts.TryGetValue(puuid, out var own) || own.At < acc.At) a.Accounts[puuid] = acc;
+        var after = JsonSerializer.Serialize(a);
+        // Нового нет — свой текст байт в байт: проход не должен переписывать файл.
+        return (after == before ? mine : after, false);
+    }
+
+    private static List<T> Newest<T>(List<T> a, List<T> b, Dictionary<string, long> deleted,
+                                     Func<T, string> id, Func<T, long> at)
+    {
+        var res = new List<T>(a);
+        foreach (var x in b)
+        {
+            var i = res.FindIndex(y => id(y) == id(x));
+            if (i < 0) res.Add(x);
+            else if (at(x) > at(res[i])) res[i] = x;
+        }
+        res.RemoveAll(x => deleted.TryGetValue(id(x), out var gone) && gone >= at(x));
+        return res;
+    }
+
+    /// Чужая копия ждёт решения игрока.
+    internal static void Hold(string body)
+    {
+        Directory.CreateDirectory(AppPaths.Root);
+        File.WriteAllText(IncomingPath, body);
+        Version++;
+    }
+
+    /// С другого компьютера пришли руны и предметы, собранные отдельно от здешних.
+    public static bool HasIncoming => File.Exists(IncomingPath);
+
+    /// <summary>
+    /// Решение игрока: добавить пришедшее к своему или заменить своё пришедшим.
+    /// false — не помещается в запас (добавлять некуда) или не прочиталось.
+    /// </summary>
+    public static bool Accept(bool replace)
+    {
+        Store b;
+        try { b = Parse(File.ReadAllText(IncomingPath)); }
+        catch (Exception ex)
+        {
+            Log.Write($"пришедшие руны не прочитались: {ex.Message}");
+            return false;
+        }
+        var a = Load();
+        if (replace) { Backup([]); _store = b; }
+        else
+        {
+            var runes = b.Runes.Concat(a.Runes.Where(r => b.Runes.All(x => !Same(x.ToPage(), r.ToPage())))).ToList();
+            if (runes.Count > MaxReserve) return false;
+            // Своё переезжает в общее хозяйство: дальше компьютеры сливаются молча.
+            b.Runes = runes;
+            b.Items = [.. b.Items, .. a.Items.Where(p => b.Items.All(x => x.Champ != p.Champ || x.Print() != p.Print()))];
+            foreach (var (champ, id) in a.Selected) b.Selected[champ] = id;
+            if (b.Slots.Count == 0) (b.Slots, b.SlotsRev, b.SlotsAt) = (a.Slots, a.SlotsRev, a.SlotsAt);
+            foreach (var (puuid, acc) in a.Accounts) b.Accounts.TryAdd(puuid, acc);
+            _store = b;
+        }
+        if (!Save()) return false;
+        try { File.Delete(IncomingPath); } catch { }
+        return true;
+    }
+}

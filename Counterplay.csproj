@@ -58,6 +58,8 @@
     <Resource Include="assets\flags\*.png" />
     <!-- Иконки ролей: свои, без сети (см. RoleIcons). -->
     <Resource Include="assets\roles\*.png" />
+    <!-- Значки магазина (классы и характеристики) — окно «Настроить» (ShopIcons). -->
+    <Resource Include="assets\shop\*.png" />
     <!-- Картинки к настройкам: что меняет каждая (SettingsWindow.Preview);
          рисует tests/SettingPreviews с ключом write. -->
     <Resource Include="assets\previews\**\*.jpg" />
@@ -85,6 +87,11 @@
     <!-- Пароль синхронизации хранится защищённым средствами Windows:
          файл бесполезен на другой машине и под другим пользователем. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+  <!-- Окна своих рун и предметов внутренние; проверка нажимает в них напрямую. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="OwnLoadout" />
   </ItemGroup>
 
 </Project>

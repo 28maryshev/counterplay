@@ -55,6 +55,15 @@ public static partial class SyncClient
                 continue;
             }
 
+            if (name == LoadoutsFile)
+            {
+                var (body, conflict) = Loadouts.Merge((string)a["body"]!, (string)b["body"]!);
+                var o = new JsonObject { ["at"] = Math.Max((long)a["at"]!, (long)b["at"]!), ["body"] = body };
+                if (conflict) o[HoldKey] = true;
+                res[name] = o;
+                continue;
+            }
+
             // Пулы: пустое НИКОГДА не побеждает непустое, как бы свежо оно ни
             // было. Иначе выходит так: локальный файл обнулился (сбой чтения,
             // падение посреди записи), он же свежее — и пустота уезжает на
@@ -447,6 +456,7 @@ public static partial class SyncClient
                     body = WithJournal(File.Exists(path) ? File.ReadAllText(path) : null, body, only);
                     if (body is null) continue;
                 }
+                if (data[name]?[HoldKey] is not null) { Loadouts.Hold(body); continue; }
                 if (File.Exists(path) && File.ReadAllText(path) == body) continue;
                 // Копия рядом: если слияние ошиблось, прежнее не потеряно.
                 if (File.Exists(path)) File.Copy(path, path + ".before-sync", overwrite: true);

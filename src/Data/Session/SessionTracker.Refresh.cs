@@ -530,6 +530,7 @@ public static partial class SessionTracker
                 "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20", ct);
             if (s != 200) return result;
             using var doc = JsonDocument.Parse(body);
+            FlashSide.Learn(doc.RootElement, owner);   // заодно: на какой клавише держит Флеш
             if (!doc.RootElement.TryGetProperty("games", out var wrap)) return result;
             if (!wrap.TryGetProperty("games", out var arr) || arr.ValueKind != JsonValueKind.Array) return result;
             foreach (var g in arr.EnumerateArray())

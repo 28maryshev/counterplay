@@ -426,7 +426,6 @@
     "altBlock": "Situazionale",
     "startBlock": "Oggetti iniziali",
     "compBlock": "Componenti",
-    "appliedSpells": "Rune e incantesimi applicati",
     "aiBuild": "IA",
     "aiForDraft": "per questo draft",
     "aiCovered": "la build standard risponde già a questa comp",

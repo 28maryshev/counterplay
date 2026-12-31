@@ -322,7 +322,6 @@
     "altBlock": "Situationnel",
     "startBlock": "Objets de départ",
     "compBlock": "Composants",
-    "appliedSpells": "Runes et sorts d'invocateur appliqués",
     "aiBuild": "IA",
     "aiForDraft": "pour ce draft",
     "aiCovered": "la build classique répond déjà à cette compo",

@@ -53,6 +53,21 @@ public static partial class RuneIcons
     private static readonly Dictionary<int, (int Style, int Row)> Slots = new();
     private static readonly Dictionary<int, BitmapImage> Cache = new();
 
+    // Деревья целиком, ряд за рядом в порядке клиента, — для окна «Выбрать самому».
+    private static IReadOnlyList<(int Style, IReadOnlyList<IReadOnlyList<int>> Rows)> _trees = [];
+
+    // Значки деревьев и осколков. Осколков в справочнике Riot нет — пути свои.
+    private static readonly Dictionary<int, string> Art = new()
+    {
+        [5001] = "perk-images/StatMods/StatModsHealthScalingIcon.png",
+        [5005] = "perk-images/StatMods/StatModsAttackSpeedIcon.png",
+        [5007] = "perk-images/StatMods/StatModsCDRScalingIcon.png",
+        [5008] = "perk-images/StatMods/StatModsAdaptiveForceIcon.png",
+        [5010] = "perk-images/StatMods/StatModsMovementSpeedIcon.png",
+        [5011] = "perk-images/StatMods/StatModsHealthPlusIcon.png",
+        [5013] = "perk-images/StatMods/StatModsTenacityIcon.png",
+    };
+
     // Картинки кэшируем ПО ПАТЧУ: Riot их перерисовывает, и кэш без номера
     // патча держал бы старую картинку вечно. Папки прошлых патчей подчищаются
     // при загрузке — иначе они копились бы каждые две недели.
@@ -89,10 +104,13 @@ public static partial class RuneIcons
                 $"https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}/runesReforged.json", ct);
 
             using var doc = JsonDocument.Parse(json);
+            var trees = new List<(int, IReadOnlyList<IReadOnlyList<int>>)>();
             foreach (var style in doc.RootElement.EnumerateArray())
             {
                 var styleId = style.GetProperty("id").GetInt32();
                 StyleNames[styleId] = style.GetProperty("name").GetString() ?? "";
+                if (style.TryGetProperty("icon", out var si)) Art[styleId] = si.GetString() ?? "";
+                var rows = new List<IReadOnlyList<int>>();
                 var row = 0;
                 foreach (var slot in style.GetProperty("slots").EnumerateArray())
                 {
@@ -106,9 +124,12 @@ public static partial class RuneIcons
                             rune.GetProperty("icon").GetString() ?? "",
                             StripHtml(rune.TryGetProperty("shortDesc", out var d) ? d.GetString() ?? "" : ""));
                     }
+                    rows.Add([.. slot.GetProperty("runes").EnumerateArray().Select(r => r.GetProperty("id").GetInt32())]);
                     row++;
                 }
+                trees.Add((styleId, rows));
             }
+            _trees = trees;
             ApplyTranslation(Loc.Current);
         }
         catch { /* офлайн — иконок не будет, панель обойдётся текстом */ }
@@ -132,6 +153,24 @@ public static partial class RuneIcons
     /// Дерево и ряд руны; null — такой руны в справочнике нет (или он не загружен).
     public static (int Style, int Row)? SlotOf(int runeId) =>
         Slots.TryGetValue(runeId, out var s) ? s : null;
+
+    /// Деревья рун: дерево и его ряды (нулевой — кейстоуны).
+    public static IReadOnlyList<(int Style, IReadOnlyList<IReadOnlyList<int>> Rows)> Trees => _trees;
+
+    /// Докачать в фоне картинки всех рун, деревьев и осколков.
+    public static Task WarmAsync(CancellationToken ct) => IconFiles.FetchAsync(
+        Runes.Values.Where(r => r.IconPath.Length > 0).Select(r => (r.Id, r.IconPath))
+            .Concat(Art.Select(a => (a.Key, a.Value))).ToList()
+            .Select(x => (Path.Combine(CacheDir, $"{x.Item1}.png"),
+                          $"https://ddragon.leagueoflegends.com/cdn/img/{x.Item2}")), ct);
+
+    /// Картинка руны, дерева или осколка — только с диска, без сети.
+    public static BitmapImage? Cached(int id)
+    {
+        if (Cache.TryGetValue(id, out var img)) return img;
+        if (IconFiles.Read(Path.Combine(CacheDir, $"{id}.png")) is not { } bmp) return null;
+        return Cache[id] = bmp;
+    }
 
     /// Иконка руны (с диска, иначе качаем и кэшируем).
     public static BitmapImage? Icon(int runeId)

@@ -50,6 +50,7 @@ public partial class OverlayWindow
             // рамки на чемпионе прошлого.
             _pickHoverId = 0;
             _banHoverId = 0;
+            CloseLoadoutWindows(all: true);
             // Панель банов команд — с чистого листа: «свежесть» мерится по её
             // видимости, а кончиться драфт мог и при ней на экране.
             BansDonePanel.Visibility = Visibility.Collapsed;
@@ -379,6 +380,7 @@ public partial class OverlayWindow
         foreach (var part in new UIElement[] { RecScroll, BanScroll, BansDonePanel, PlanPanel,
                                                PickBar, BanBar, RolePoolBar, TierListBar, RunesBar })
             part.Visibility = Visibility.Collapsed;
+        CloseLoadoutWindows(all: false);
         CenterSkelTop.Background = CenterSkelBottom.Background = Skeleton.Shimmer;
         CenterSkeleton.Visibility = Visibility.Visible;
         RenderTeams(draft);

@@ -8,7 +8,7 @@ using Color = System.Windows.Media.Color;
 
 namespace Counterplay;
 
-// Окно драфта — подбор рун под состав (Counterplay AI): третья карточка панели
+// Окно драфта — подбор рун под состав (Counterplay AI): вторая карточка панели
 // рун. Владелец (19.11): «на нижнее место добавим Counterplay AI runes, которые
 // будут работать как наши предметы, — подбирать руны после финальных пиков».
 // Как строка подбора сборки: пока пики идут — место со знаком и шкалой,
@@ -98,6 +98,7 @@ public partial class OverlayWindow
         if (sig == _runeDraftSig) return;
         _runeDraftSig = sig;
         RenderRuneOptions(_lastOpponentId);
+        RenderSpells();
     }
 
     /// Карточка подбора под номером index (сразу за вариантами). null — нечего
@@ -129,7 +130,7 @@ public partial class OverlayWindow
                 // Подбор пришёл, а игрок карточку не выбирал — подбор и есть
                 // лучший ответ: выбираем его и зовём к кнопке. Если менять
                 // нечего, это та же страница, что и первая, — выбор не трогаем.
-                if (!_runeTouched && news)
+                if (!_runeTouched && news && _appliedRunes is null)
                 {
                     _runeSelected = index;
                     RunesStatus.Visibility = Visibility.Collapsed;

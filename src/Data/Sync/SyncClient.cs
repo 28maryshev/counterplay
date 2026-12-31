@@ -30,7 +30,13 @@ public static partial class SyncClient
     private static string Dir => AppPaths.Root;
 
     /// Файлы, которые едут целиком. Порядок не важен, важен состав.
-    private static readonly string[] Files = ["pools.json", "ui.json", "session.json"];
+    private static readonly string[] Files = ["pools.json", "ui.json", "session.json", LoadoutsFile];
+
+    /// Свои руны и предметы: сливаются по страницам (Loadouts.Merge.cs).
+    private const string LoadoutsFile = "loadouts.json";
+
+    /// Метка «на диск не писать, спросить игрока» — только в памяти прохода.
+    private const string HoldKey = "hold";
 
     /// Номер версии, который мы видели в прошлый раз, — чтобы поймать чужую запись.
     private static string RevPath => Path.Combine(Dir, "sync.rev");
@@ -122,6 +128,10 @@ public static partial class SyncClient
                         if (!changed.Contains(f)) changed.Add(f);
                     got = got.Plus(Came(mine, merged));
                 }
+
+                // Своя копия рун с чужой не слилась — на сервере остаётся
+                // прежняя, пока игрок не решит (Loadouts.Accept).
+                foreach (var (_, f) in merged) (f as JsonObject)?.Remove(HoldKey);
 
                 // 3. Выложить обратно.
                 if (await PushAsync(http, id, key, merged, rev, ct))

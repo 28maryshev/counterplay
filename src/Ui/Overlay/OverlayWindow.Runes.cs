@@ -20,8 +20,8 @@ using Size = System.Windows.Size;
 
 namespace Counterplay;
 
-// Окно драфта — панель рун: варианты страниц, применение рун и спеллов в клиент.
-// Третья карточка — подбор рун под состав — в OverlayWindow.RunesAi.cs.
+// Окно драфта — панель рун: лучшая страница и применение рун в клиент.
+// Вторая карточка — подбор рун под состав — в OverlayWindow.RunesAi.cs.
 public partial class OverlayWindow
 {
     // ── Руны и билд ──────────────────────────────────────────────────────────
@@ -43,7 +43,7 @@ public partial class OverlayWindow
     /// (core, полный билд, ситуативные, role, championId, имя) → успех.
     public Func<IReadOnlyList<int>, IReadOnlyList<int>, IReadOnlyList<int>, string, int, string, Task<bool>>? ExportBuildHandler { get; set; }
 
-    /// Выставить саммонер-спеллы (пара id) — вызывается вместе с рунами.
+    /// Выставить саммонер-спеллы: пара id по клавишам, D и F.
     public Func<IReadOnlyList<int>, Task<bool>>? ApplySpellsHandler { get; set; }
 
     /// Руна в подсказке/на кнопке: иконка, название и короткое описание.
@@ -73,6 +73,8 @@ public partial class OverlayWindow
         public Visibility WrVis => IsAi ? Visibility.Collapsed : Visibility.Visible;
         public Visibility AiVis => IsAi ? Visibility.Visible : Visibility.Collapsed;
         public Visibility FillVis { get; init; } = Visibility.Collapsed;
+        /// Мелкие руны подбора — одной строкой под знаком; пока пики идут, их нет.
+        public IReadOnlyList<RuneVm> AiMini => IsAi && Index >= 0 ? [.. PrimaryMini, .. SecondaryMini] : [];
         public double FillWidth { get; init; }
         public double BodyOpacity { get; init; } = 1.0;
         public Brush KeystoneRing { get; init; } = Brushes.Transparent;
@@ -93,6 +95,7 @@ public partial class OverlayWindow
     public void ShowRunes(ChampStats? stats, int championId, string championName, string role, int? opponentId) =>
         Dispatcher.InvokeAsync(() =>
         {
+            var sameChamp = _runeStats is not null && _runeChampId == championId && _runeRole == role;
             _runeStats = stats;
             _runeChampId = championId;
             _runeChampName = championName;
@@ -103,12 +106,16 @@ public partial class OverlayWindow
             {
                 _runesWaiting = false;
                 RunesBar.Visibility = Visibility.Collapsed;
+                CloseLoadoutWindows(all: false);
                 if (CenterNotPicks) return;                        // строку держит вид банов или заглушка
                 RunesGoneRow();
                 return;
             }
 
-            _runeChoices = RunesClient.Choices(stats, opponentId);
+            if (!sameChamp) { CloseLoadoutWindows(all: false); ResetApplied(); }
+            // Одна страница — с лучшим винрейтом (владелец, 31.12); вторая карточка — подбор.
+            _runeChoices = [.. RunesClient.Choices(stats, opponentId)
+                .OrderByDescending(c => c.Winrate + c.VsDelta).Take(1)];
             _runeSelected = 0;
             _buildSelected = -1;   // новый чемпион — прошлый выбор сборки не в счёт
             _aiGlowFor = 0;        // и подсветку подбора показываем заново
@@ -116,8 +123,11 @@ public partial class OverlayWindow
             ResetRuneAi();
             RenderRuneOptions(opponentId);
 
-            ApplyRunesText.Text = Loc.T("runes.apply");
+            QuickRunesText.Text = Loc.T("own.quick");
+            OwnRunesText.Text = Loc.T("own.runes");
             RenderBuilds(stats);
+            RenderSpells();
+            RenderOwnItems();
 
             RunesStatus.Visibility = Visibility.Collapsed;
             // Ещё видна панель банов (первые секунды пиков) — руны готовы, но
@@ -127,7 +137,7 @@ public partial class OverlayWindow
                 ? Visibility.Visible : Visibility.Collapsed;
             TierListBar.Visibility = Visibility.Collapsed;   // руны заняли Row 1 — тир-лист прячем
             RolePoolBar.Visibility = Visibility.Collapsed;   // и пул роли тоже
-            PulseApplyButton();   // сразу подсвечиваем: вариант выбран по умолчанию
+            if (!RunesInGame) PulseApplyButton();   // сразу подсвечиваем: вариант выбран по умолчанию
         });
 
     private static readonly Brush RuneOnFill   = new SolidColorBrush(Color.FromArgb(0x28, 0x36, 0xD6, 0xE7));
@@ -180,37 +190,23 @@ public partial class OverlayWindow
             });
         }
 
-        // Раскладка: варианты в верхнем ряду, подбор под ними слева (на месте
-        // бывшего третьего варианта), кнопка — в свободной ячейке.
-        //   2 варианта → [1][2] / [AI][кнопка];
-        //   1 вариант  → [1][кнопка] / [AI].
+        // Верхний ряд: лучшая страница и подбор. Нижний — кнопки, они в разметке.
         foreach (var child in RuneGrid.Children.OfType<ContentPresenter>().ToList())
             RuneGrid.Children.Remove(child);
 
         var template = (DataTemplate)RunesBar.FindResource("RuneOptionTemplate");
-        int n = Math.Min(vms.Count, 2);
-        for (int i = 0; i < n; i++)
-        {
-            var cp = new ContentPresenter { Content = vms[i], ContentTemplate = template };
-            Grid.SetRow(cp, 0);
-            Grid.SetColumn(cp, i);
-            RuneGrid.Children.Add(cp);
-        }
+        foreach (var vm in vms) RuneGrid.Children.Add(new ContentPresenter { Content = vm, ContentTemplate = template });
 
         _runeAiPresenter = null;
         if (ai is not null)
         {
             var cp = new ContentPresenter { Content = ai, ContentTemplate = template };
-            Grid.SetRow(cp, 1);
-            Grid.SetColumn(cp, 0);
+            Grid.SetColumn(cp, 1);
             RuneGrid.Children.Add(cp);
             _runeAiPresenter = cp;
         }
 
-        var (btnRow, btnCol) = n >= 2 ? (1, 1) : (0, 1);
-        Grid.SetRow(ApplyCell, btnRow);
-        Grid.SetColumn(ApplyCell, btnCol);
-
+        RenderApplyButton();
         AfterRuneAiRender();
     }
 
@@ -269,8 +265,9 @@ public partial class OverlayWindow
         if (idx < 0 || PageAt(idx) is null) return;
         _runeSelected = idx;
         _runeTouched = true;     // выбрал сам — подбор, появившись, выбор не перехватит
+        _appliedOwn = false;     // теперь кнопка — про выбранную карточку
         RenderRuneOptions(_lastOpponentId);
-        PulseApplyButton();      // выбор сменился — подсветка вспыхивает заново
+        PulseApplyButton(!RunesInGame);   // выбор сменился — подсветка вспыхивает заново
         RunesStatus.Visibility = Visibility.Collapsed;  // прошлый «применено» уже неактуален
         e.Handled = true;
     }
@@ -287,7 +284,9 @@ public partial class OverlayWindow
     {
         e.Handled = true;
         if (ApplyRunesHandler is null || _runeChoices.Count == 0) return;
+        var ai = PageAt(_runeSelected) is not null && _runeSelected == _runeChoices.Count;
         var page = PageAt(_runeSelected) ?? _runeChoices[0].Page;
+        var champ = _runeChampId;
 
         RunesStatus.Text = Loc.T("runes.applying");
         RunesStatus.Foreground = MuteBrush;
@@ -295,24 +294,11 @@ public partial class OverlayWindow
 
         var ok = await ApplyRunesHandler(page, _runeChampId, _runeChampName);
 
-        // Вместе с рунами выставляем и саммонер-спеллы (пара из статистики;
-        // привычный слот Флеша сохраняет импортёр). Спеллы берём из выбранной
-        // сборки, иначе — из первой.
-        var spellsOk = false;
-        // Индекс выбора — по строкам на экране (там ещё и подбор), а не по
-        // сборкам из файла.
-        if (ok && ApplySpellsHandler != null && _shownBuilds.Count > 0)
-        {
-            var bIdx = _buildSelected >= 0 && _buildSelected < _shownBuilds.Count
-                ? _buildSelected : 0;
-            var spells = _shownBuilds[bIdx].Spells;
-            if (spells.Count >= 2) spellsOk = await ApplySpellsHandler(spells);
-        }
+        if (champ != _runeChampId) return;   // драфт ушёл дальше — ответ уже не про это
 
-        RunesStatus.Text = Loc.T(!ok ? "runes.failed"
-                                 : spellsOk ? "runes.appliedSpells" : "runes.applied");
-        RunesStatus.Foreground = ok ? WinBrush : LossBrush;
-        if (ok) PulseApplyButton(on: false);   // применено — кнопка больше не «зовёт»
+        // Заклинания — своей кнопкой, в строке выше (OverlayWindow.Spells.cs).
+        ShowRunesStatus(ok ? "runes.applied" : "runes.failed", ok);
+        if (ok) RunesApplied(page, ai ? "Counterplay AI" : RuneIcons.NameOf(page.Perks[0]), own: false);
     }
 
     /// Справочники Riot доехали позже панели — так бывает, когда программу
@@ -324,12 +310,16 @@ public partial class OverlayWindow
         if (_runeStats is not { Keystones.Count: > 0 } stats) return;
         RenderRuneOptions(_lastOpponentId);
         RenderBuilds(stats);
+        RenderSpells();
+        RenderOwnItems();
     });
 
     public void HideRunes() => Dispatcher.InvokeAsync(() =>
     {
         _runesWaiting = false;
         RunesBar.Visibility = Visibility.Collapsed;
+        CloseLoadoutWindows(all: false);
+        ResetApplied();
         if (_lastDraft?.InBanPhase != true && !CenterNotPicks) RunesGoneRow();
     });
 

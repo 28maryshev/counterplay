@@ -426,7 +426,6 @@
     "altBlock": "状況に応じたアイテム",
     "startBlock": "初期アイテム",
     "compBlock": "素材アイテム",
-    "appliedSpells": "ルーンとサモナースペルを適用しました",
     "aiBuild": "AI",
     "aiForDraft": "このドラフト向け",
     "aiCovered": "定番ビルドがすでにこの構成に対応",

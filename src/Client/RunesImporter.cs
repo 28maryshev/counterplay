@@ -14,7 +14,7 @@ namespace Counterplay;
 public static class RunesImporter
 {
     // По этой метке узнаём свои страницы (и переиспользуем их вместо засорения).
-    private const string PageMark = "Counterplay";
+    internal const string PageMark = "Counterplay";
 
     /// <summary>Применить страницу рун. true — получилось.</summary>
     public static async Task<bool> ApplyRunesAsync(
@@ -22,54 +22,32 @@ public static class RunesImporter
     {
         try
         {
-            // Лимит страниц: LCU не создаст новую, если исчерпан ownedPageCount.
-            // Именно на этом всё и падало в первый раз — у человека все слоты
-            // заняты стандартными страницами Riot, а наших («Counterplay») ещё нет.
-            int owned = 2;
-            var (inv, invBody) = await http.GetAsync("/lol-perks/v1/inventory", ct);
-            if (inv == 200)
-            {
-                using var idoc = JsonDocument.Parse(invBody);
-                if (idoc.RootElement.TryGetProperty("ownedPageCount", out var oc)
-                    && oc.ValueKind == JsonValueKind.Number)
-                    owned = oc.GetInt32();
-            }
+            // Лимит страниц — ownedPageCount. Не ответил клиент — считаем, что два:
+            // меньше у аккаунта не бывает, а больше положенного не заводим никогда.
+            var slots = await RuneSlots.ReadAsync(http, ct);
+            var owned = slots?.Owned ?? 2;
+            var pages = slots?.Pages ?? [];
 
-            // Разбираем текущие страницы: свои удаляем сразу (чтобы не плодить),
-            // чужие удаляемые запоминаем — понадобятся, если не хватит слота.
-            var freeable = new List<(long Id, bool Current)>();
-            var (ls, body) = await http.GetAsync("/lol-perks/v1/pages", ct);
-            if (ls == 200)
-            {
-                using var doc = JsonDocument.Parse(body);
-                foreach (var p in doc.RootElement.EnumerateArray())
-                {
-                    if (!p.TryGetProperty("id", out var idEl)) continue;
-                    var id = idEl.GetInt64();
-                    var name = p.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                    var deletable = !p.TryGetProperty("isDeletable", out var d) || d.GetBoolean();
-                    var current = p.TryGetProperty("current", out var c) && c.ValueKind == JsonValueKind.True;
-                    if (!deletable) continue;
+            // Свою прошлую страницу убираем (чтобы не плодить), прочие — слоты
+            // игрока: понадобятся, только если места не хватит.
+            var players = new List<ClientPage>();
+            foreach (var p in pages)
+                if (p.Name.Contains(PageMark, StringComparison.Ordinal))
+                    await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
+                else players.Add(p);
 
-                    if (name.Contains(PageMark, StringComparison.Ordinal))
-                        await http.DeleteAsync($"/lol-perks/v1/pages/{id}", ct);
-                    else
-                        freeable.Add((id, current));
-                }
-            }
-
-            // Если слотов всё ещё нет — освобождаем один. Жертвуем активной
-            // страницей (её мы и так сейчас заменим), иначе первой удаляемой.
-            var remaining = await CountPagesAsync(http, ct);
-            if (remaining >= owned && freeable.Count > 0)
+            // Слот игрока уступает место, только когда иначе никак. Страница при
+            // этом не пропадает — уходит в запас программы.
+            async Task FreeOneAsync()
             {
-                var victim = freeable.FirstOrDefault(f => f.Current);
-                if (victim.Id == 0) victim = freeable[0];
+                var victim = players.FirstOrDefault(p => p.Current) ?? players[0];
+                if (!Loadouts.HasRunes(victim.Page) && !victim.Page.Perks.Contains(0)
+                    && !Loadouts.AddRunes(victim.Name, victim.Page))
+                    Log.Write($"страница рун «{victim.Name}» уступила слот, а запас полон — не сохранена");
                 await http.DeleteAsync($"/lol-perks/v1/pages/{victim.Id}", ct);
+                players.Remove(victim);
             }
-
-            // Порядок важен: 4 основных (первый — кейстоун), 2 вторичных, 3 осколка.
-            var selected = page.Perks.Concat(page.Secondary).Concat(page.Shards).ToArray();
+            if (players.Count >= owned && players.Count > 0) await FreeOneAsync();
 
             // Имя чемпиона и название руны спрашиваем у клиента: страницу видно
             // в его окне рун, и на его языке. Своё берётся из языка программы, а
@@ -79,17 +57,16 @@ public static class RunesImporter
             var keystone = await ClientPerkNameAsync(http, page.Perks[0], ct)
                            ?? RuneIcons.NameOf(page.Perks[0]);
 
-            var payload = JsonSerializer.Serialize(new
-            {
-                // Подпись: персонаж — название кейстоуна — Counterplay.
-                name = $"{champ} - {keystone} - {PageMark}",
-                primaryStyleId = page.Primary,
-                subStyleId = page.Sub,
-                selectedPerkIds = selected,
-                current = true,   // сразу делаем активной
-            });
-
+            // Подпись: персонаж — название кейстоуна — Counterplay. Сразу активная.
+            var payload = RuneSlots.Body($"{champ} - {keystone} - {PageMark}", page, current: true);
             var (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
+            // Слоты бывают заняты стандартными страницами Riot — освобождаем один
+            // и пробуем ещё раз.
+            if (s is >= 400 and < 500 && players.Count > 0)
+            {
+                await FreeOneAsync();
+                (s, _) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
+            }
             return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Runes, s));
         }
         catch
@@ -164,9 +141,9 @@ public static class RunesImporter
     private static string Trim(string s) => s.Length > 200 ? s[..200] : s;
 
     /// <summary>
-    /// Выставить саммонер-спеллы в champ select (вместе с рунами). Порядок
-    /// подстраивается под привычку игрока: если у него Флеш сейчас стоит на
-    /// втором слоте (клавиша F) — Флеш и останется на втором, и наоборот.
+    /// Выставить саммонер-спеллы в champ select (вместе с рунами). Флеш — на
+    /// привычной клавише: её помнит <see cref="FlashSide"/> по прошлым играм.
+    /// Не помнит (история пуста) — как стоит в клиенте сейчас.
     /// </summary>
     public static async Task<bool> ApplySpellsAsync(
         LcuHttpClient http, IReadOnlyList<int> spells, CancellationToken ct)
@@ -175,11 +152,13 @@ public static class RunesImporter
         try
         {
             int a = spells[0], b = spells[1];
-            const int Flash = 4;
+            const int Flash = FlashSide.Flash;
+            var known = FlashSide.Slot is not null;
+            (a, b) = FlashSide.Arrange(a, b);
 
-            // Читаем текущий выбор игрока — из него узнаём привычный слот Флеша.
-            var (s, body) = await http.GetAsync("/lol-champ-select/v1/session/my-selection", ct);
-            if (s == 200 && (a == Flash || b == Flash))
+            // Прошлых игр с Флешем не видели — сторону берём из текущего выбора.
+            if (!known && (a == Flash || b == Flash)
+                && await http.GetAsync("/lol-champ-select/v1/session/my-selection", ct) is (200, var body))
             {
                 using var doc = JsonDocument.Parse(body);
                 long cur1 = GetLong(doc.RootElement, "spell1Id");
@@ -202,14 +181,6 @@ public static class RunesImporter
 
     private static long GetLong(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
-
-    private static async Task<int> CountPagesAsync(LcuHttpClient http, CancellationToken ct)
-    {
-        var (s, body) = await http.GetAsync("/lol-perks/v1/pages", ct);
-        if (s != 200) return 0;
-        try { using var doc = JsonDocument.Parse(body); return doc.RootElement.GetArrayLength(); }
-        catch { return 0; }
-    }
 
     // Стартовые предметы. MATCH-V5 отдаёт только финальный инвентарь —
     // стартовые к концу игры проданы или выпиты, в статистике их нет, и с чего
@@ -245,7 +216,7 @@ public static class RunesImporter
 
     // Свои для роли, затем зелья, затем прочие общие. Предмета нет в нынешнем
     // патче — не ставим: Riot убирает стартовые без предупреждения.
-    private static int[] StartItems(string role) =>
+    internal static int[] StartItems(string role) =>
         RoleStarters(role).Concat(Potions).Concat(CommonStarters)
             .Distinct().Where(ItemIcons.InPatch).ToArray();
 
@@ -330,31 +301,6 @@ public static class RunesImporter
     {
         try
         {
-            var (ss, sbody) = await http.GetAsync("/lol-summoner/v1/current-summoner", ct);
-            if (ss != 200)
-            {
-                // Без номера призывателя набор не положить — неудача на шаге «кто я».
-                ClientActionStats.Record(ClientActionStats.Items, ss, "summoner");
-                return false;
-            }
-            using var sdoc = JsonDocument.Parse(sbody);
-            var summonerId = sdoc.RootElement.GetProperty("summonerId").GetInt64();
-
-            // Забираем существующие наборы, чтобы не затереть чужие.
-            var (gs, gbody) = await http.GetAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", ct);
-            var existing = new List<JsonElement>();
-            if (gs == 200)
-            {
-                using var gdoc = JsonDocument.Parse(gbody);
-                if (gdoc.RootElement.TryGetProperty("itemSets", out var arr))
-                    foreach (var set in arr.EnumerateArray())
-                    {
-                        var title = set.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
-                        if (!title.Contains(PageMark, StringComparison.Ordinal))
-                            existing.Add(set.Clone());   // свои старые наборы заменяем
-                    }
-            }
-
             static object[] Items(IEnumerable<int> ids) =>
                 ids.Select(i => (object)new { id = i.ToString(), count = 1 }).ToArray();
 
@@ -390,38 +336,91 @@ public static class RunesImporter
             if (full.Count > 0)    blocks.Add(Block(Loc.TIn(lang, "runes.coreBlock"), full));
             if (alt.Count > 0)     blocks.Add(Block(Loc.TIn(lang, "runes.altBlock"), alt));
 
-            // Имя чемпиона спрашиваем у самого клиента: он знает его на своём
-            // языке точно, а наше берётся из языка программы — в английском
-            // клиенте набор назывался «Моргана - Counterplay».
-            championName = await ClientChampionNameAsync(http, championId, ct) ?? championName;
-
-            var mySet = new
-            {
-                associatedChampions = new[] { championId },
-                associatedMaps = new[] { 11 },
-                title = $"{championName} - {PageMark}",
-                type = "custom",
-                map = "any",
-                mode = "any",
-                sortrank = 1,
-                startedFrom = "blank",
-                preferredItemSlots = Array.Empty<object>(),
-                uid = Guid.NewGuid().ToString(),
-                blocks = blocks.ToArray(),
-            };
-
-            var sets = new List<object>();
-            foreach (var e in existing) sets.Add(JsonSerializer.Deserialize<object>(e.GetRawText())!);
-            sets.Add(mySet);
-
-            var payload = JsonSerializer.Serialize(new { accountId = 0, itemSets = sets, timestamp = 0 });
-            var (ps, _) = await http.PutAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", payload, ct);
-            return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Items, ps));
+            return await PutSetAsync(http, championId, championName, "", blocks, ct);
         }
         catch
         {
             ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
             return false;
         }
+    }
+
+    /// Экспортировать свою страницу предметов: разделы и количества — как игрок
+    /// их расставил (окно «Настроить»).
+    public static async Task<bool> ExportItemPageAsync(
+        LcuHttpClient http, Loadouts.ItemPage page, string championName, CancellationToken ct)
+    {
+        try
+        {
+            var blocks = page.Sections.Where(s => s.Items.Count > 0).Select(s => (object)new
+            {
+                type = s.Name, showIfSummonerSpell = "", hideIfSummonerSpell = "",
+                items = s.Items.Select(i => new { id = i.Id.ToString(), count = Math.Max(1, i.Count) }).ToArray(),
+            }).ToList();
+            return blocks.Count > 0 && await PutSetAsync(http, page.Champ, championName, page.Name, blocks, ct);
+        }
+        catch when (!ct.IsCancellationRequested)
+        {
+            ClientActionStats.Record(ClientActionStats.Items, ClientActionStats.NoAnswer);
+            return false;
+        }
+    }
+
+    /// Положить набор в клиент вместо прежнего нашего; чужие наборы остаются.
+    private static async Task<bool> PutSetAsync(LcuHttpClient http, int championId, string championName,
+                                                string pageName, List<object> blocks, CancellationToken ct)
+    {
+        var (ss, sbody) = await http.GetAsync("/lol-summoner/v1/current-summoner", ct);
+        if (ss != 200)
+        {
+            // Без номера призывателя набор не положить — неудача на шаге «кто я».
+            ClientActionStats.Record(ClientActionStats.Items, ss, "summoner");
+            return false;
+        }
+        using var sdoc = JsonDocument.Parse(sbody);
+        var summonerId = sdoc.RootElement.GetProperty("summonerId").GetInt64();
+
+        // Забираем существующие наборы, чтобы не затереть чужие.
+        var (gs, gbody) = await http.GetAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", ct);
+        var existing = new List<JsonElement>();
+        if (gs == 200)
+        {
+            using var gdoc = JsonDocument.Parse(gbody);
+            if (gdoc.RootElement.TryGetProperty("itemSets", out var arr))
+                foreach (var set in arr.EnumerateArray())
+                {
+                    var title = set.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
+                    if (!title.Contains(PageMark, StringComparison.Ordinal))
+                        existing.Add(set.Clone());   // свои старые наборы заменяем
+                }
+        }
+
+        // Имя чемпиона спрашиваем у самого клиента: он знает его на своём
+        // языке точно, а наше берётся из языка программы — в английском
+        // клиенте набор назывался «Моргана - Counterplay».
+        championName = await ClientChampionNameAsync(http, championId, ct) ?? championName;
+
+        var mySet = new
+        {
+            associatedChampions = new[] { championId },
+            associatedMaps = new[] { 11 },
+            title = pageName.Length > 0 ? $"{championName} - {pageName} - {PageMark}" : $"{championName} - {PageMark}",
+            type = "custom",
+            map = "any",
+            mode = "any",
+            sortrank = 1,
+            startedFrom = "blank",
+            preferredItemSlots = Array.Empty<object>(),
+            uid = Guid.NewGuid().ToString(),
+            blocks = blocks.ToArray(),
+        };
+
+        var sets = new List<object>();
+        foreach (var e in existing) sets.Add(JsonSerializer.Deserialize<object>(e.GetRawText())!);
+        sets.Add(mySet);
+
+        var payload = JsonSerializer.Serialize(new { accountId = 0, itemSets = sets, timestamp = 0 });
+        var (ps, _) = await http.PutAsync($"/lol-item-sets/v1/item-sets/{summonerId}/sets", payload, ct);
+        return ClientActionStats.Succeeded(ClientActionStats.Record(ClientActionStats.Items, ps));
     }
 }

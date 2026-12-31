@@ -113,6 +113,7 @@ partial class Program
         var account = new AccountWatch(c => PlayerInfo.GetAccountAsync(http, c));
         var firstAccount = await account.CheckAsync("подключение", ct);
         PoolStore.SetAccount(firstAccount?.Puuid, firstAccount?.Name);
+        FlashSide.SetAccount(firstAccount?.Puuid);
 
         // Обмен наигранностью с напарником по дуо-пулу: своё выкладываем, его
         // забираем в кэш. С пути запуска это снято намеренно — нынешний драфт
@@ -127,6 +128,10 @@ partial class Program
 
         // Импорт рун и билда прямо в клиент — по кнопкам в панели.
         overlay.ApplyRunesHandler  = (page, id, name) => RunesImporter.ApplyRunesAsync(http, page, id, name, ct);
+        overlay.Slots = new SlotsClient(() => RuneSlots.ReadAsync(http, ct),
+                                        (seen, want) => RuneSlots.WriteAsync(http, seen, want, ct),
+                                        id => RuneSlots.EnableAsync(http, id, ct));
+        overlay.ExportItemPageHandler = (page, name) => RunesImporter.ExportItemPageAsync(http, page, name, ct);
         overlay.ApplySpellsHandler = spells => RunesImporter.ApplySpellsAsync(http, spells, ct);
         overlay.ExportBuildHandler = (core, full, alt, role, id, name) =>
             RunesImporter.ExportItemSetAsync(http, core, full, alt, role, id, name, ct);
@@ -273,6 +278,7 @@ partial class Program
                 if (await account.CheckAsync(why, ct) is not { } got) return;
                 var (puuid, name) = got;
                 PoolStore.SetAccount(puuid, name);
+                FlashSide.SetAccount(puuid);
                 // Кнопки пула — сразу: ниже ранг может не прочитаться, и выход
                 // до перерисовки оставил бы на экране пулы прежнего аккаунта.
                 overlay.RefreshPoolMode();

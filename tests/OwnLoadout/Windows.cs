@@ -1,0 +1,294 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Counterplay;
+
+namespace Counterplay.Tests;
+
+// Панель драфта и окна «Быстрый выбор», «Свои руны», «Настроить».
+internal static partial class Program
+{
+    private static readonly System.Windows.Media.Brush Green = LoadoutUi.Green;
+
+    private static void Window(RecommendationEngine engine, string? shots)
+    {
+        Console.WriteLine("панель:");
+        Clean();
+        FlashSide.SetAccount(Me);
+        FlashSide.SetManual(2, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        RunesClient.UseMock = true;
+        var s = AppSettings.Current;
+        s.DraftRunes = true;
+        (s.DraftWidth, s.DraftHeight, s.DraftPlacement, s.DraftLeft, s.DraftTop) = (1320, 800, "remember", -32000, -32000);
+        var w = new OverlayWindow { FollowClient = false, SandboxMode = true, ShowLoadoutWindow = ShowHidden };
+        ShowHidden(w);
+        RunePage? runes = null;
+        IReadOnlyList<int>? spells = null, items = null;
+        Loadouts.ItemPage? page = null;
+        var accepts = true;
+        w.ApplyRunesHandler = (p, _, _) => { runes = p; return Task.FromResult(accepts); };
+        w.ApplySpellsHandler = x => { spells = x; return Task.FromResult(accepts); };
+        w.ExportBuildHandler = (_, full, _, _, _, _) => { items = full; return Task.FromResult(accepts); };
+        w.ExportItemPageHandler = (p, _) => { page = p; return Task.FromResult(accepts); };
+        w.Slots = MockSlots.Client();
+        T Get<T>(string name) => (T)w.FindName(name);
+        Border Apply() => Get<Border>("ApplyRunesBtn");
+        string Note() => Get<TextBlock>("ApplyRunesNote").Text;
+
+        w.SetEngine(engine);
+        // Пики ещё идут: подбора нет, его места блёклые и не нажимаются.
+        w.UpdateRecommendations(engine.Recommend(Draft(false), 6), Draft(false), engine);
+        ShowRunes(w, Shen);
+        Wait(2);
+        var cards = Cards(w);
+        Check("рун две карточки: лучшая и место подбора", cards.Count == 2 && !cards[0].IsAi && cards[1] is { IsAi: true, Index: -1 });
+        Check("сборок две строки: лучшая и место подбора", Rows(w).Count == 2 && Rows(w)[1].Index < 0);
+        Check("пара AI до конца пиков не нажимается", w.SpellsAt(3) is null);
+        w.ChooseSpells(3);
+        Check("и выбор остаётся прежним", Selected(w) == 0, Selected(w));
+        Snap(w, shots, "0-picking.png");
+
+        w.UpdateRecommendations(engine.Recommend(Draft(), 6), Draft(), engine);
+        Wait(1.5);
+        Check("пики кончились — подбор рун и предметов на месте", Cards(w)[1].Index == 1 && Rows(w)[1].Index == 1);
+        Check("и четвёртая пара", w.SpellsAt(3) is not null);
+        var stats = RunesClient.GetAsync(Shen, "top", CancellationToken.None).GetAwaiter().GetResult()!;
+        Check("первая страница — лучшая по винрейту", Math.Abs(double.Parse(Cards(w)[0].WinrateText.TrimEnd('%'))
+              - Math.Round(RunesClient.Choices(stats, 122).Max(c => c.Winrate + c.VsDelta), 1)) < 0.11, Cards(w)[0].WinrateText);
+        Check("Флеш на F", w.SpellsAt(0) is { F: 4 }, w.SpellsAt(0));
+
+        Console.WriteLine("зелёное:");
+        w.ChooseSpells(0);
+        accepts = false;
+        Press(Get<Border>("SpellsExportBtn")); Wait(0.2);
+        Check("клиент не принял заклинания — не зелёное", !Greens(Get<StackPanel>("SpellPairs")).Any());
+        accepts = true;
+        Press(Get<Border>("SpellsExportBtn")); Wait(0.2);
+        Check("принял — зелёная ровно выбранная пара", Greens(Get<StackPanel>("SpellPairs")).ToList() is [{ Tag: 0 }] && spells is [_, 4]);
+
+        Check("руны не применены — кнопка не зелёная, подписи нет", Apply().BorderBrush != Green && Note() == "");
+        w.RuneOption_Click(new Border { Tag = 0 }, Click());
+        accepts = false;
+        Press(Apply()); Wait(0.2);
+        Check("клиент отказал — не зелёная", Apply().BorderBrush != Green);
+        accepts = true;
+        Press(Apply()); Wait(0.2);
+        var keystone = RuneIcons.NameOf(runes!.Perks[0]);
+        Check("применили — зелёная, снизу — что применено", Apply().BorderBrush == Green && Note() == Loc.T("runes.inGame", keystone), Note());
+        w.RuneOption_Click(new Border { Tag = 1 }, Click());
+        var same = Loadouts.Same(runes, runes);
+        Check("выбрана другая карточка — не зелёная, подпись осталась",
+              (Apply().BorderBrush != Green) == same && Note().Contains(keystone));
+
+        w.ExportBuild_Click(new Border { Tag = 0 }, Click()); Wait(0.2);
+        Check("сборка выгружена — зелёная ровно её кнопка", Rows(w)[0].ExportStroke == Green && Rows(w)[1].ExportStroke != Green && items?.Count == 6);
+
+        Swap(w);
+        QuickRunes(w, shots, () => runes, Apply, Note);
+        OwnRunes(w, shots, Apply, Note);
+        ItemPages(w, shots, () => page);
+
+        Snap(w, shots, "1-panel.png");
+        foreach (var width in new[] { 1000.0, 1320 })
+        {
+            w.Width = width; Wait(0.4);
+            foreach (var n in new[] { "SwapKeysBtn", "SpellsExportBtn", "OwnItemsExport", "ApplyRunesBtn" })
+            {
+                var el = Get<FrameworkElement>(n);
+                var bar = Get<FrameworkElement>("RunesBar");
+                var right = el.TransformToAncestor(bar).Transform(new System.Windows.Point(el.ActualWidth, 0)).X;
+                if (right > bar.ActualWidth + 0.5) Check($"ширина {width}: {n} помещается", false, $"{right:0} из {bar.ActualWidth:0}");
+            }
+            var pairs = Get<StackPanel>("SpellPairs");
+            var last = pairs.Children.OfType<FrameworkElement>().Last();
+            var gap = last.TransformToVisual(Get<Border>("SpellsExportBtn")).Transform(new System.Windows.Point(last.ActualWidth, 0)).X;
+            Check($"ширина {width}: пары заклинаний не обрезаны", gap <= 0, $"заходят под «Экспорт» на {gap:0}");
+            var row = All<ItemsControl>(Get<ItemsControl>("BuildList")).First(i => i.Items.Count == 6);
+            var cut = row.ActualWidth - ((FrameworkElement)VisualTreeHelper.GetParent(row)).ActualWidth;
+            Check($"ширина {width}: видны все шесть предметов", cut < 0.5 && row.ActualWidth >= 170, $"{cut:0}, {row.ActualWidth:0}");
+            Check($"ширина {width}: имя страницы читается", Get<TextBlock>("OwnItemsName").ActualWidth > 50, Get<TextBlock>("OwnItemsName").ActualWidth);
+            if (width < 1300) Snap(w, shots, "5-narrow.png");
+        }
+
+        ShowRunes(w, Braum); Wait(0.5);
+        Check("другой чемпион — ничего не зелёное, подписи нет", Apply().BorderBrush != Green && Note() == ""
+              && !Greens(Get<StackPanel>("SpellPairs")).Any() && Rows(w)[0].ExportStroke != Green
+              && Get<Border>("OwnItemsExport").BorderBrush != Green);
+        Check("и страниц предметов у него нет", Get<TextBlock>("OwnItemsName").Text == Loc.T("own.itemsNone"));
+        w.SandboxMode = false;
+        w.Close();
+        RunesClient.UseMock = false;
+    }
+
+    private static void Swap(OverlayWindow w)
+    {
+        var asked = "";
+        var before = w.SpellsAt(0);
+        w.AskSwap = t => { asked = t; return false; };
+        Press((UIElement)w.FindName("SwapKeysBtn"));
+        Check("«D ⇄ F» спрашивает и до ответа ничего не меняет",
+              asked.StartsWith(Loc.T("own.swapAsk")) && w.SpellsAt(0) == before && FlashSide.Slot == 2, asked);
+        w.AskSwap = _ => true;
+        Press((UIElement)w.FindName("SwapKeysBtn"));
+        Check("«Поменять» — Флеш на D и запомнен, зелёное погасло",
+              w.SpellsAt(0) is { D: 4 } && FlashSide.Slot == 1 && !Greens((StackPanel)w.FindName("SpellPairs")).Any());
+        Press((UIElement)w.FindName("SwapKeysBtn"));
+        Check("вернули — снова ровно то, что в клиенте", Greens((StackPanel)w.FindName("SpellPairs")).Any());
+    }
+
+    private static void QuickRunes(OverlayWindow w, string? shots, Func<RunePage?> sent, Func<Border> apply, Func<string> note)
+    {
+        Console.WriteLine("«Быстрый выбор»:");
+        Press((UIElement)w.FindName("QuickRunesBtn"));
+        Wait(1.5);
+        var q = w.OpenQuickRunes()!;
+        Check("открылся на готовой странице", q.IsVisible && q.Picker.Draft.Complete);
+        var tips = All<Border>(q).Where(b => b.Tag is string { Length: > 0 }).ToList();
+        var sizes = tips.Where(b => b.ActualWidth > 0).Select(b => Math.Round(b.ActualWidth)).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        Console.WriteLine("    иконки: " + string.Join(", ", sizes.Select(x => $"{x.Key}×{x.Value}")));
+        Snap(q, shots, "2-quick.png");
+        Press(ByTag(q, RuneIcons.NameOf(8439)));
+        Press(ByText(q, Loc.T("own.export")).First());
+        Wait(0.3);
+        Check("«Экспортировать» отдал выбранное и закрыл окно", sent()?.Perks[0] == 8439 && !q.IsVisible, sent()?.Perks[0]);
+        Check("кнопка на панели зелёная с этой руной", apply().BorderBrush == Green && note().Contains(RuneIcons.NameOf(8439)), note());
+
+        q = w.OpenQuickRunes()!;
+        Wait(0.4);
+        Press(ByTag(q, RuneIcons.NameOf(8465)));
+        Press(ByText(q, Loc.T("own.toSlot")).First());
+        Wait(0.2);
+        var slots = All<TextBlock>(q).Where(t => t.Text.StartsWith("1 · ") || t.Text.StartsWith("2 · ") || t.Text == "3").ToList();
+        Check("«В слот» показывает три слота и запас", slots.Count == 3 && ByText(q, Loc.T("own.toReserve")).Any(), slots.Count);
+        Press(slots[2]);
+        Wait(0.6);
+        Check("страница в слоте", ByText(q, Loc.T("own.savedToSlot", 3)).Any());
+        q.Close();
+    }
+
+    private static void OwnRunes(OverlayWindow w, string? shots, Func<Border> apply, Func<string> note)
+    {
+        Console.WriteLine("«Свои руны»:");
+        string[] names = ["Танк", "Поддержка", "Против магов", "Мид", "Лес"];
+        int[] keys = [8437, 8439, 8112, 8010, 8465];
+        for (var i = 0; i < names.Length; i++) Loadouts.AddRunes(names[i], With(keys[i]));
+        Press((UIElement)w.FindName("OwnRunesBtn"));
+        Wait(1.5);
+        var o = w.OpenOwnRunes();
+        Check("слотов три, все заняты", o.Board.Slots.Length == 3 && o.Board.Slots.All(p => p is not null));
+        Snap(o, shots, "3-own.png");
+        Press(ByText(o, Loc.T("own.toSlot")).First());
+        Check("«В слот» — на слотах «Сюда»", ByText(o, Loc.T("own.here")).Count() == 3);
+        var moved = o.Board.Reserve[0].Name;
+        Press(ByText(o, Loc.T("own.here")).First());
+        Check("страница в слоте, прежняя в запасе", o.Board.Slots[0]?.Name == moved && o.Board.Reserve.Any(p => p.Name == "Shen - Top"));
+        Press(ByText(o, Loc.T("own.saveLayout")).First());
+        Wait(0.8);
+        Check("расположение сохранено", !o.Board.Dirty && ByText(o, Loc.T("own.layoutSaved")).Any());
+        Press(ByText(o, Loc.T("own.enable")).First());
+        Wait(0.4);
+        Check("«Включить» — в слоте «В игре», на панели зелёная кнопка с именем страницы",
+              ByText(o, Loc.T("own.inGame")).Count() == 1 && apply().BorderBrush == Green && note() == Loc.T("runes.inGame", moved), note());
+        Press(ByText(o, "✎").First());
+        Wait(0.2);
+        Check("карандаш открывает правку здесь же", ByText(o, Loc.T("own.save")).Any());
+        Snap(o, shots, "3-edit.png");
+        Press(ByText(o, Loc.T("own.cancel")).First());
+        var count = o.Board.Reserve.Count;
+        Press(ByText(o, "✎").Last());
+        Wait(0.2);
+        Press(ByText(o, Loc.T("own.delete")).First());
+        Check("первое нажатие «Удалить» только переспрашивает", o.Board.Reserve.Count == count);
+        Press(ByText(o, Loc.T("own.deleteSure")).First());
+        Check("второе удаляет", o.Board.Reserve.Count == count - 1);
+        o.Close();
+    }
+
+    private static void ItemPages(OverlayWindow w, string? shots, Func<Loadouts.ItemPage?> sent)
+    {
+        Console.WriteLine("«Настроить»:");
+        ItemIcons.WarmAsync(ItemCatalog.All.Select(i => i.Id), CancellationToken.None).GetAwaiter().GetResult();
+        Press((UIElement)w.FindName("OwnItemsSet"));
+        Wait(1.5);
+        var p = w.OpenItemPages()!;
+        Check("первая страница собрана из лучшей сборки", p.Page.Sections.Count == 3
+              && p.Page.Sections[1].Items.Select(i => i.Id).SequenceEqual(Rows(w).Count > 0 ? Best() : []), p.Page.Print());
+        Console.WriteLine("    каталог: " + string.Join(", ", Enum.GetValues<ItemCatalog.Class>().Select(c =>
+            $"{ItemPagesWindow.NameOf(c)} {ItemCatalog.Find(c, ItemCatalog.Stat.None, "").Count()}")));
+        foreach (var c in Enum.GetValues<ItemCatalog.Class>().Skip(1))
+            Console.WriteLine($"    {ItemPagesWindow.NameOf(c)}: " + string.Join(", ",
+                ItemCatalog.Find(c, ItemCatalog.Stat.None, "").Take(14).Select(i => ItemIcons.NameOf(i.Id))));
+        Check("каталог не пуст, повторов нет", p.Shown.Count > 100 && p.Shown.Distinct().Count() == p.Shown.Count
+              && p.Shown.Select(ItemIcons.NameOf).Distinct().Count() == p.Shown.Count,
+              $"{p.Shown.Count}: " + string.Join(", ", p.Shown.GroupBy(ItemIcons.NameOf).Where(g => g.Count() > 1).Select(g => $"{g.Key} {string.Join("/", g)}")));
+        Snap(p, shots, "4-items.png");
+        p.Choose(ItemCatalog.Class.Tank);
+        var tanks = p.Shown.Count;
+        p.Choose(ItemCatalog.Stat.Armor);
+        var armor = p.Shown.Count;
+        p.Choose(ItemCatalog.Stat.Haste);
+        Check("фильтры сужают, несколько сразу — всё нужно вместе", tanks > armor && armor > p.Shown.Count && p.Shown.Count > 0,
+              $"{tanks} > {armor} > {p.Shown.Count}");
+        Snap(p, shots, "4-filter.png");
+        p.Choose(ItemCatalog.Stat.None);
+        p.Choose(ItemCatalog.Class.All);
+        var box = All<System.Windows.Controls.TextBox>(p).First();
+        box.Text = ItemIcons.NameOf(3031)[..5];
+        Wait(0.2);
+        Check("поиск находит", p.Shown.Contains(3031) && p.Shown.Count < 10, p.Shown.Count);
+        box.Text = "";
+
+        p.Highlight(2);
+        p.Click(3031, -1, -1);
+        p.Click(3031, -1, -1);
+        Check("клик добавляет в текущий раздел, повтор — ещё один", p.Page.Sections[2].Items[^1] is { Id: 3031, Count: 2 });
+        var at = p.Page.Sections[2].Items.Count - 1;
+        p.Click(3031, 2, at);
+        p.Click(3031, 2, at);
+        Check("клик на странице убирает по одному", p.Page.Sections[2].Items.All(i => i.Id != 3031));
+        var first = p.Page.Sections[1].Items[0].Id;
+        p.Move(1, 0, 0, -1);
+        Check("предмет переехал в другой раздел", p.Page.Sections[0].Items[^1].Id == first && p.Page.Sections[1].Items.All(i => i.Id != first));
+        Press(ByText(p, Loc.T("own.undo")).First());
+        Check("«Вернуть» отменяет", p.Page.Sections[1].Items[0].Id == first);
+        Press(ByText(p, Loc.T("own.export")).First());
+        Wait(0.3);
+        var export = (Border)w.FindName("OwnItemsExport");
+        Check("«Экспортировать» отдал страницу, кнопка на панели зелёная",
+              sent()?.Print() == p.Page.Print() && export.BorderBrush == Green);
+        Check("сборка больше не зелёная: набор в клиенте один", Rows(w).All(r => r.ExportStroke != Green));
+        p.Click(3031, -1, -1);
+        Wait(0.8);
+        Check("страницу изменили — зелёное погасло", export.BorderBrush != Green && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
+        Press(ByText(p, Loc.T("own.export")).First());
+        Wait(0.3);
+        p.NewPage();
+        Check("новая страница — три пустых раздела и она выбрана", Loadouts.ItemsFor(Shen).Count == 2
+              && Loadouts.SelectedFor(Shen)!.Sections is [{ Items.Count: 0 }, _, _]);
+        Press(ByText(p, Loc.T("own.delete")).First());
+        Check("«Удалить» сначала переспрашивает", Loadouts.ItemsFor(Shen).Count == 2);
+        Press(ByText(p, Loc.T("own.deleteSure")).First());
+        Check("потом удаляет, открыта прежняя", Loadouts.ItemsFor(Shen).Count == 1 && export.BorderBrush == Green);
+        p.Close();
+
+        static IEnumerable<int> Best() => RunesClient.GetAsync(Shen, "top", CancellationToken.None).GetAwaiter().GetResult()!
+            .Builds.MaxBy(b => b.Winrate)!.Items;
+    }
+
+    private static List<OverlayWindow.RuneOptionVm> Cards(OverlayWindow w) => [.. ((Grid)w.FindName("RuneGrid"))
+        .Children.OfType<ContentPresenter>().Select(c => c.Content).OfType<OverlayWindow.RuneOptionVm>()];
+
+    private static List<OverlayWindow.BuildRowVm> Rows(OverlayWindow w) =>
+        [.. ((ItemsControl)w.FindName("BuildList")).ItemsSource as IEnumerable<OverlayWindow.BuildRowVm> ?? []];
+
+    private static IEnumerable<Border> Greens(StackPanel p) => p.Children.OfType<Border>().Where(b => b.BorderBrush == Green);
+
+    private static int Selected(OverlayWindow w) => (int)typeof(OverlayWindow).GetField("_spellSelected",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+
+    private static System.Windows.Input.MouseButtonEventArgs Click() =>
+        new(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+
+    private static UIElement ByTag(DependencyObject root, string name) => All<Border>(root).First(b => b.Tag is string s && s == name);
+}

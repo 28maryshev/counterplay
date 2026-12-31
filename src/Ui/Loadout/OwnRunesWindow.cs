@@ -1,0 +1,356 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Brush = System.Windows.Media.Brush;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using Orientation = System.Windows.Controls.Orientation;
+using TextBox = System.Windows.Controls.TextBox;
+using VerticalAlignment = System.Windows.VerticalAlignment;
+
+namespace Counterplay;
+
+/// <summary>
+/// «Свои руны»: слева слоты аккаунта в клиенте, справа запас программы. Слотов
+/// ровно столько, сколько даёт аккаунт. Страницу тянут на слот (OwnRunesWindow.Drag.cs)
+/// или жмут «В слот» — тогда на слотах появляется «Сюда». Карандаш открывает
+/// правку здесь же (OwnRunesWindow.Edit.cs). Перестановки — <see cref="SlotBoard"/>.
+/// </summary>
+internal sealed partial class OwnRunesWindow : Window
+{
+    /// Включили страницу: название и руны — панель драфта покажет, что применено.
+    public event Action<string, RunePage>? Enabled;
+
+    private readonly SlotBoard _board;
+    private readonly IReadOnlyList<RunePage> _popular;
+    private readonly string? _puuid = PoolStore.AccountPuuid;
+    private readonly int _version = Loadouts.Version;
+    private readonly Grid _root = new() { Margin = new Thickness(16, 14, 16, 14) };
+
+    private readonly StackPanel _count = new() { Orientation = Orientation.Horizontal };
+    private readonly StackPanel _slotList = new();
+    private readonly StackPanel _reserveList = new();
+    private readonly TextBlock _reserveCount = LoadoutUi.Text("", 13, LoadoutUi.GoldText, bold: true);
+    private readonly TextBox _search;
+    private readonly Border _new;
+    private readonly ContentControl _save = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _say = LoadoutUi.Text("", 13, LoadoutUi.Muted);
+    private readonly Grid _pages;
+    private string? _pick;     // страница запаса, которой ищут слот
+    private bool _busy;
+
+    internal SlotBoard Board => _board;
+
+    public OwnRunesWindow(SlotsClient? client, IReadOnlyList<RunePage> popular)
+    {
+        _board = new SlotBoard(client);
+        _popular = popular;
+        Title = Loc.T("own.runes");
+        Background = new SolidColorBrush(PoolSettingsWindow.Bg);
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        PoolUi.Apply(this);
+
+        (var searchBox, _search) = LoadoutUi.Input(Loc.T("own.find"));
+        _search.TextChanged += (_, _) => RenderReserve();
+        _new = LoadoutUi.Button(Loc.T("own.new"), LoadoutUi.Look.Cyan, () => Edit(null), 36);
+        _pages = Layout(searchBox);
+        _root.Children.Add(_pages);
+        _root.Children.Add(_ghostLayer);
+
+        var chrome = PoolUi.Chrome(this, Title, _root, resizable: true);
+        Content = chrome;
+        WindowScale.Apply(this, chrome, 840, 520, 700, 400, AppSettings.PlaceOf("runes"));
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            if (_editing) Back(); else if (_pick is not null) { _pick = null; Render(); } else Close();
+        };
+        WireDrag();
+        Loaded += async (_, _) => await StartAsync();
+        Closing += (_, _) =>
+        {
+            if (_board.Dirty && LoadoutAsk.Sure(this, Title, Loc.T("own.unsaved"))) _ = _board.SaveAsync(_puuid);
+            // Правки едут на другие компьютеры сразу, как и прочие настройки.
+            if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(_puuid, "свои руны");
+        };
+        Render();
+    }
+
+    private Grid Layout(Grid searchBox)
+    {
+        var left = new DockPanel();
+        var leftHead = LoadoutUi.Caption(Loc.T("own.slots"));
+        DockPanel.SetDock(leftHead, Dock.Top);
+        left.Children.Add(leftHead);
+        left.Children.Add(Scroll(_slotList));
+
+        var right = new DockPanel();
+        var head = LoadoutUi.Row(LoadoutUi.Text(Loc.T("own.reserve") + " ", 13, LoadoutUi.Muted), _reserveCount);
+        head.Margin = new Thickness(0, 0, 0, 6);
+        var tools = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        _new.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(_new, Dock.Right);
+        tools.Children.Add(_new);
+        tools.Children.Add(searchBox);
+        DockPanel.SetDock(head, Dock.Top);
+        DockPanel.SetDock(tools, Dock.Top);
+        right.Children.Add(head);
+        right.Children.Add(tools);
+        right.Children.Add(Scroll(_reserveList));
+
+        var cols = new Grid();
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var arrow = LoadoutUi.Text("⇄", 22, LoadoutUi.GoldText);
+        arrow.FontFamily = PoolUi.SymbolFont;
+        arrow.HorizontalAlignment = HorizontalAlignment.Center;
+        Grid.SetColumn(arrow, 1);
+        Grid.SetColumn(right, 2);
+        cols.Children.Add(left);
+        cols.Children.Add(arrow);
+        cols.Children.Add(right);
+
+        var foot = new DockPanel { Margin = new Thickness(0, 10, 12, 0) };
+        DockPanel.SetDock(_save, Dock.Left);
+        foot.Children.Add(_save);
+        _say.Margin = new Thickness(12, 0, 0, 0);
+        foot.Children.Add(_say);
+
+        _count.Margin = new Thickness(0, 0, 0, 12);
+        var g = new Grid();
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition());
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(cols, 1);
+        Grid.SetRow(foot, 2);
+        g.Children.Add(_count);
+        g.Children.Add(cols);
+        g.Children.Add(foot);
+        return g;
+
+        static ScrollViewer Scroll(UIElement x) => new()
+        { Content = x, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    // ── Открытие ────────────────────────────────────────────────────────────
+
+    private async Task StartAsync()
+    {
+        LoadoutAsk.Incoming(this);
+        await _board.ReadAsync();
+        Render();
+        await FollowOtherAccountAsync();
+        await RuneIcons.WarmAsync(CancellationToken.None);
+        if (IsLoaded && !_editing) Render();
+    }
+
+    /// Расстановку сохранили на другом аккаунте: здесь пусто — ставим её же,
+    /// есть другие страницы — спрашиваем.
+    private async Task FollowOtherAccountAsync()
+    {
+        var what = _board.SyncFor(_puuid);
+        if (what == Loadouts.SlotSync.Nothing) return;
+        bool taken;
+        if (what == Loadouts.SlotSync.Take) taken = _board.FollowArrangement();
+        else if (LoadoutAsk.AddOrReplace(this) is { } replace) taken = _board.TakeArrangement(replace);
+        else
+        {
+            Loadouts.MarkSeen(_puuid, _board.Slots.Select(p => p?.ToPage()));   // отказался — больше не спрашиваем
+            return;
+        }
+        if (!taken) { Say(Loc.T("own.full"), LoadoutUi.Bad); return; }
+        var ok = await _board.SaveAsync(_puuid, bySync: true);
+        Say(Loc.T(ok ? "own.synced" : "runes.failed"), ok ? LoadoutUi.Green : LoadoutUi.Bad);
+        Render();
+    }
+
+    private void Say(string text, Brush? brush = null)
+    {
+        _say.Text = text;
+        _say.Foreground = brush ?? LoadoutUi.Muted;
+    }
+
+    // ── Отрисовка ───────────────────────────────────────────────────────────
+
+    internal void Render()
+    {
+        _count.Children.Clear();
+        var n = _board.Slots.Length;
+        if (_board.Online)
+        {
+            _count.Children.Add(LoadoutUi.Text(Loc.T("own.slotCount", n), 15, LoadoutUi.Cyan, bold: true));
+            for (var i = 0; i < n; i++)
+                _count.Children.Add(Number(i + 1, new Thickness(i == 0 ? 10 : 4, 0, 0, 0)));
+        }
+        else _count.Children.Add(LoadoutUi.Text(Loc.T("own.offline"), 14, LoadoutUi.Muted));
+
+        _slotList.Children.Clear();
+        _rows.Clear();
+        for (var i = 0; i < n; i++) _slotList.Children.Add(SlotRow(i));
+        RenderReserve();
+
+        var save = LoadoutUi.Button(Loc.T(_board.Dirty ? "own.saveLayout" : "own.layoutSaved"), LoadoutUi.Look.Gold,
+                                    () => _ = SaveAsync(), 40, 14);
+        LoadoutUi.Enable(save, _board.Dirty);
+        _save.Content = save;
+    }
+
+    private void RenderReserve()
+    {
+        _rows.RemoveAll(r => r.Slot < 0);
+        _reserveList.Children.Clear();
+        _reserveCount.Text = Loc.T("own.reserveOf", _board.Reserve.Count, Loadouts.MaxReserve);
+        LoadoutUi.Enable(_new, !_board.ReserveFull);
+        var q = _search.Text.Trim();
+        var shown = _board.Reserve.Where(p => q.Length == 0
+            || p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        foreach (var p in shown) _reserveList.Children.Add(ReserveRow(p));
+        if (shown.Count == 0)
+        {
+            var empty = LoadoutUi.Text(Loc.T(q.Length > 0 ? "own.notFound" : "own.empty"), 13, LoadoutUi.Muted);
+            empty.Margin = new Thickness(4, 8, 0, 0);
+            _reserveList.Children.Add(empty);
+        }
+    }
+
+    private Border SlotRow(int slot)
+    {
+        var page = _board.Slots[slot];
+        var row = new DockPanel();
+        if (_pick is not null)
+            Right(row, LoadoutUi.Button(Loc.T("own.here"), LoadoutUi.Look.CyanFull, () =>
+            {
+                _board.Place(_pick!, slot);
+                _pick = null;
+                Render();
+            }));
+        else if (page is not null)
+        {
+            Right(row, Grip());
+            Right(row, Pencil(page));
+            var on = _board.Current == slot;
+            Right(row, LoadoutUi.Button(Loc.T(on ? "own.inGame" : "own.enable"),
+                on ? LoadoutUi.Look.Green : LoadoutUi.Look.Cyan, () => _ = EnableAsync(slot)));
+        }
+        var num = Number(slot + 1, new Thickness(0, 0, 8, 0));
+        DockPanel.SetDock(num, Dock.Left);
+        row.Children.Add(num);
+        row.Children.Add(page is null ? LoadoutUi.Text(Loc.T("own.slotEmpty"), 13, LoadoutUi.Muted) : Face(page));
+        var b = RowBox(row, _pick is not null ? LoadoutUi.GoldText : LoadoutUi.Cyan, dashed: false);
+        _rows.Add(new DragRow(b, slot, page));
+        return b;
+    }
+
+    private Border ReserveRow(Loadouts.SavedRunes page)
+    {
+        var row = new DockPanel();
+        var grip = Grip();
+        grip.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(grip, Dock.Left);
+        row.Children.Add(grip);
+        Right(row, Pencil(page));
+        var on = _pick == page.Id;
+        if (_board.Online)
+            Right(row, LoadoutUi.Button(Loc.T(on ? "own.cancel" : "own.toSlot"), LoadoutUi.Look.Cyan, () =>
+            {
+                _pick = on ? null : page.Id;
+                Render();
+            }));
+        row.Children.Add(Face(page));
+        var b = RowBox(row, on ? LoadoutUi.GoldText : LoadoutUi.Edge, dashed: true);
+        _rows.Add(new DragRow(b, -1, page));
+        return b;
+    }
+
+    private static Border RowBox(UIElement child, Brush edge, bool dashed) => new()
+    {
+        Child = child, Background = dashed ? LoadoutUi.Card : LoadoutUi.CyanDim, BorderBrush = edge,
+        BorderThickness = new Thickness(1.3), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 6, 8, 6),
+        Margin = new Thickness(0, 0, 4, 6), MinHeight = 56, Cursor = System.Windows.Input.Cursors.Hand,
+    };
+
+    private static void Right(DockPanel row, FrameworkElement el)
+    {
+        DockPanel.SetDock(el, Dock.Right);
+        if (el is Border) el.Margin = new Thickness(6, 0, 0, 0);
+        el.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(el);
+    }
+
+    private static Border Number(int n, Thickness margin)
+    {
+        var t = LoadoutUi.Text(n.ToString(), 13, LoadoutUi.DarkText, bold: true);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        return new Border
+        {
+            Child = t, Background = LoadoutUi.Cyan, CornerRadius = new CornerRadius(5), Width = 22, Height = 22,
+            Margin = margin, VerticalAlignment = VerticalAlignment.Center,
+        };
+    }
+
+    private static TextBlock Grip()
+    {
+        var t = LoadoutUi.Text("⠿", 18, LoadoutUi.Muted);
+        t.FontFamily = PoolUi.SymbolFont;
+        t.Margin = new Thickness(8, 0, 0, 0);
+        return t;
+    }
+
+    private Border Pencil(Loadouts.SavedRunes page)
+    {
+        var b = LoadoutUi.Button("✎", LoadoutUi.Look.Cyan, () => Edit(page), size: 16);
+        b.Padding = new Thickness(9, 0, 9, 0);
+        ((TextBlock)b.Child).FontFamily = PoolUi.SymbolFont;
+        b.ToolTip = Loc.T("own.edit");
+        return b;
+    }
+
+    /// Ключевая крупно, название и остальные руны мелко.
+    private static Grid Face(Loadouts.SavedRunes page)
+    {
+        var key = LoadoutUi.Rune(page.Perks[0], 36);
+        var minis = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+        foreach (var id in page.Perks.Skip(1).Concat(page.Secondary).Where(RuneIcons.Known))
+        {
+            var i = LoadoutUi.Rune(id, 18);
+            i.Margin = new Thickness(0, 0, 2, 0);
+            minis.Children.Add(i);
+        }
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        text.Children.Add(LoadoutUi.Text(page.Name, 14, LoadoutUi.Strong, bold: true));
+        text.Children.Add(minis);
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(text, 1);
+        g.Children.Add(key);
+        g.Children.Add(text);
+        return g;
+    }
+
+    // ── Действия ────────────────────────────────────────────────────────────
+
+    private async Task SaveAsync()
+    {
+        if (_busy || !_board.Dirty) return;
+        _busy = true;
+        Say(Loc.T("runes.applying"));
+        var ok = await _board.SaveAsync(_puuid);
+        _busy = false;
+        Say(ok ? "" : Loc.T("own.saveFailed"), LoadoutUi.Bad);
+        Render();
+    }
+
+    private async Task EnableAsync(int slot)
+    {
+        if (_busy || _board.Slots[slot] is not { } page) return;
+        _busy = true;
+        var ok = await _board.EnableAsync(slot, _puuid);
+        _busy = false;
+        Say(ok ? "" : Loc.T("runes.failed"), LoadoutUi.Bad);
+        Render();
+        if (ok) Enabled?.Invoke(page.Name, page.ToPage());
+    }
+}

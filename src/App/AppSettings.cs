@@ -178,6 +178,37 @@ public sealed class AppSettings
     public double DraftWidth  { get; set; }
     public double DraftHeight { get; set; }
 
+    /// Места и размеры окон «Быстрый выбор», «Свои руны», «Настроить»:
+    /// «окно:слева,сверху,ширина,высота;…». Читает <see cref="PlaceOf"/>.
+    public string LoadoutWindows { get; set; } = "";
+
+    /// Память места окна под именем <paramref name="name"/> (WindowScale.Apply).
+    public static WindowPlace PlaceOf(string name) => new(
+        () => Places().GetValueOrDefault(name) is { Length: 4 } v ? (v[0], v[1], v[2], v[3]) : default,
+        (l, t, w, h) =>
+        {
+            var all = Places();
+            all[name] = [l, t, w, h];
+            Current.LoadoutWindows = string.Join(";", all.Select(kv => kv.Key + ":" + string.Join(",",
+                kv.Value.Select(x => x.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)))));
+            SaveQuiet();
+        });
+
+    private static Dictionary<string, double[]> Places()
+    {
+        var res = new Dictionary<string, double[]>();
+        foreach (var part in (Current.LoadoutWindows ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var i = part.IndexOf(':');
+            if (i <= 0) continue;
+            var nums = part[(i + 1)..].Split(',').Select(x => double.TryParse(x,
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)
+                ? d : double.NaN).ToArray();
+            if (nums.Length == 4 && nums.All(double.IsFinite)) res[part[..i]] = nums;
+        }
+        return res;
+    }
+
     // ── Баны ────────────────────────────────────────────────────────────────
     public bool BansTierList { get; set; } = true;     // тир-лист под списком банов
     /// С чего тир-лист под банами начинает каждый драфт: "picks" — тир и
@@ -222,6 +253,7 @@ public sealed class AppSettings
     [
         nameof(DraftLeft), nameof(DraftTop), nameof(DraftWidth), nameof(DraftHeight),
         nameof(PoolWinLeft), nameof(PoolWinTop), nameof(PoolWinWidth), nameof(PoolWinHeight),
+        nameof(LoadoutWindows),
     ];
 
     private static AppSettings? _current;

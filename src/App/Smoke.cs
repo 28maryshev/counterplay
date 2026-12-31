@@ -459,6 +459,24 @@ internal static class Smoke
                 if (RuneIcons.Loaded && ai.Index < 0)
                     throw new InvalidOperationException("пики закончены, а подбора рун нет");
             });
+            await Step("свои руны и сборка", async () =>
+            {
+                // Три окна блока: «Быстрый выбор», «Свои руны», «Настроить».
+                // Папка данных у дымовой проверки своя.
+                w.ShowLoadoutWindow = ShowHidden;
+                w.Slots = MockSlots.Client();
+                try
+                {
+                    foreach (var win in new Window?[] { w.OpenQuickRunes(), w.OpenOwnRunes(), w.OpenItemPages() })
+                    {
+                        await Settle();
+                        if (win is not { IsVisible: true })
+                            throw new InvalidOperationException("окно своих рун или предметов не открылось");
+                        win.Close();
+                    }
+                }
+                finally { w.Slots = null; }
+            });
             await Step("тролл-пики", async () =>
             {
                 // Режим нормалов (TrollPicks): список свой, без сети; советы —

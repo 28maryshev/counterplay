@@ -226,7 +226,8 @@ public partial class OverlayWindow : Window
 
     private void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) Hide();
+        if (e.Key != Key.Escape) return;
+        Hide();
     }
 
     // Ширина полоски показателя (трек ~226px). Дельта масштабируется так, что

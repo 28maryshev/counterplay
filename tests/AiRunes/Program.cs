@@ -26,7 +26,7 @@ namespace Counterplay.Tests;
 ///     броня, издалека — Второе дыхание;
 ///  5. мягкий состав — ничего из этого.
 /// Окно:
-///  6. вариантов два, третье место — подбор: пока пики идут, пустая карточка
+///  6. слева лучшая страница, справа подбор: пока пики идут, пустая карточка
 ///     со знаком и шкалой «сколько игроков выбрали»;
 ///  7. пятеро врагов взяли, а союзник ещё нет — подбор ждёт;
 ///  8. все выбрали — на карточке страница: заменённые руны в кольце, подбор
@@ -592,9 +592,9 @@ internal static class Program
         // ── 6. Пока пики идут ───────────────────────────────────────────────
         var cards = Cards(w);
         var ai = cards.FirstOrDefault(c => c.Vm.IsAi);
-        Check("вариантов два, подбор — третьим, внизу слева, пока пустой",
-              cards.Count(c => !c.Vm.IsAi) == 2 && ai.Vm is { Index: -1, FillVis: Visibility.Visible }
-              && ai.Row == 1 && ai.Col == 0,
+        Check("слева лучшая страница, справа подбор, пока пустой",
+              cards.Count(c => !c.Vm.IsAi) == 1 && ai.Vm is { Index: -1, FillVis: Visibility.Visible }
+              && ai.Row == 0 && ai.Col == 1,
               string.Join(", ", cards.Select(c => $"{(c.Vm.IsAi ? "AI" : c.Vm.Label)}@{c.Row},{c.Col}")));
         Check("знак горит, рамки блёклые", ai.Vm is { AiVis: Visibility.Visible, BodyOpacity: < 0.5 }, $"{ai.Vm?.BodyOpacity}");
 
@@ -627,7 +627,7 @@ internal static class Program
         var rings = ai.Vm?.PrimaryMini.Concat(ai.Vm.SecondaryMini)
             .Count(r => r.Ring is SolidColorBrush b && b.Color == System.Windows.Media.Color.FromRgb(0x36, 0xD6, 0xE7)) ?? 0;
         Check("все выбрали — на карточке страница, заменённые руны в кольце",
-              ai.Vm is { Index: 2, FillVis: Visibility.Collapsed, BodyOpacity: 1.0 } && ai.Vm.KeystoneIcon is not null
+              ai.Vm is { Index: 1, FillVis: Visibility.Collapsed, BodyOpacity: 1.0 } && ai.Vm.KeystoneIcon is not null
               && rings >= 2,
               $"карточка {ai.Vm?.Index}, в кольце {rings}");
         // Владелец (20.11, скриншоты подсказок рун и сборки): «оформи так же
@@ -642,7 +642,7 @@ internal static class Program
               $"{ai.Vm?.WhyHead} | " + string.Join(" / ", ai.Vm?.WhyItems.Select(x => $"{x.Name}: {x.Text.Replace("\n", " · ")}") ?? []));
         var page = Call(w, "PageAt", sel) as RunePage;
         Check("подбор выбран сам, «Применить» отдаёт его страницу",
-              sel == 2 && page is not null && page.Perks.Contains(RuneAdvisor.CutDown) && page.Shards[2] == RuneAdvisor.ShardTenacity,
+              sel == 1 && page is not null && page.Perks.Contains(RuneAdvisor.CutDown) && page.Shards[2] == RuneAdvisor.ShardTenacity,
               $"выбрано {sel}, страница {(page is null ? "—" : string.Join(",", page.Perks) + " | " + string.Join(",", page.Shards))}");
         if (snap is { Length: > 0 })
         {
@@ -654,13 +654,13 @@ internal static class Program
         Draft(Jinx, Tanky, 3);
         w.ShowRunes(Stats(Jinx), Jinx, DataDragon.Name(Jinx), "adc", null);
         Pump();
-        Click(w, 1);
+        Click(w, 0);
         Draft(Jinx, Tanky, 4);
         Settle();
         sel = (int)Get(w, "_runeSelected")!;
         ai = Cards(w).FirstOrDefault(c => c.Vm.IsAi);
-        Check("игрок выбрал второй вариант сам — подбор пришёл, но выбор его",
-              sel == 1 && ai.Vm is { Index: 2 }, $"выбрано {sel}, подбор {ai.Vm?.Index}");
+        Check("игрок выбрал лучшую страницу сам — подбор пришёл, но выбор его",
+              sel == 0 && ai.Vm is { Index: 1 }, $"выбрано {sel}, подбор {ai.Vm?.Index}");
 
         // ── 10. Новый чемпион ───────────────────────────────────────────────
         Draft(Ashe, Tanky.Take(1).ToArray(), 0);
