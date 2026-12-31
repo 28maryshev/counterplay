@@ -6,7 +6,7 @@
 // сервис (pipeline/collector_service.py), который следит за файлом.
 const fs = require('node:fs');
 const path = require('node:path');
-const { SlashCommandBuilder } = require('discord.js');
+const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 
 // Общий том с коллектором (см. docker-compose коллектора).
 const CONTROL_DIR = process.env.CONTROL_DIR || '/control';
@@ -56,6 +56,8 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('collect')
     .setDescription('Stats collection controls')
+    // Остальным Discord команду не показывает; доступ всё равно решает adminIds ниже.
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand((s) =>
       s
         .setName('key')

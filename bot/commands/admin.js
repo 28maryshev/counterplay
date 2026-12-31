@@ -1,5 +1,5 @@
 // /admin — ручные триггеры и статус (доступ только ADMIN_USER_IDS).
-const { SlashCommandBuilder } = require('discord.js');
+const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 const dl = require('../db/dataLayer');
 const dataSync = require('../lib/dataSync');
 const { db, kvGet } = require('../db/botDb');
@@ -12,6 +12,8 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('admin')
     .setDescription('Counterplay bot admin controls')
+    // Остальным Discord команду не показывает; доступ всё равно решает adminIds ниже.
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addSubcommand((s) => s.setName('status').setDescription('Bot and data status'))
     .addSubcommand((s) => s.setName('radar-now').setDescription('Post Meta Radar immediately'))
     .addSubcommand((s) => s.setName('duel-now').setDescription('Post a Draft Duel immediately'))
