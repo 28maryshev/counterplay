@@ -9,7 +9,7 @@ namespace Counterplay;
 // границы (InSeason). Поэтому переход нечем сломать дважды, а синхронизация,
 // принёсшая старые игры с другого компьютера, счёт не меняет. Подбор пиков и
 // банов (History, FoeGames, MateStats, RoleGames с wholeJournal) границы не
-// знает: забывать ли ему прошлый сезон, владелец ещё решает (01.01.2027).
+// знает: решение владельца 01.01.2027.
 public static partial class SessionTracker
 {
     /// <summary>
