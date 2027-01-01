@@ -39,6 +39,8 @@ from pathlib import Path
 
 DB = os.environ.get('DB_PATH', str(Path(__file__).with_name('data.db')))
 KEEP_PATCHES = 4      # публикация везёт 3 (движку хватает 2 + один на «удержание»)
+# Сырьё, а не суммы: матчи построчно. В архив не идёт и живёт DRAFT_PATCHES патчей.
+RAW_TABLES = ('drafts', 'match_sample')
 DRAFT_PATCHES = 2     # для drafts — плотнее (она самая тяжёлая)
 PLAYER_KEEP_DAYS = 7  # сбор смотрит 3 дня (collect.RECENT_PLAYER_DAYS)
 MATCH_KEEP_DAYS = 90  # тройной запас к окну сбора COLLECT_DAYS=30
@@ -94,7 +96,7 @@ def write_archive(con, p: str, path: Path, troll: bool):
             tables = TROLL_ARCHIVE_TABLES
         else:
             tables = [t for (t,) in con.execute("SELECT name FROM main.sqlite_master WHERE type='table'")
-                      if t != 'drafts' and 'patch' in [c[1] for c in con.execute(f'PRAGMA main.table_info({t})')]]
+                      if t not in RAW_TABLES and 'patch' in [c[1] for c in con.execute(f'PRAGMA main.table_info({t})')]]
         for t in tables:
             if troll:
                 cols = ', '.join(SNAPSHOT[t])
@@ -303,7 +305,7 @@ def main():
             cols = [c[1] for c in con.execute(f'PRAGMA table_info({t})')]
             if 'patch' not in cols:
                 continue
-            kp = draft_keep if t == 'drafts' else keep
+            kp = draft_keep if t in RAW_TABLES else keep
             ph = ','.join('?' * len(kp))
             n = delete_batched(con, t, f'patch NOT IN ({ph})', kp, deadline)
             if n:

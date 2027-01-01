@@ -51,6 +51,17 @@ internal static class Picture
         var bot = DraftPicture.Build(plain, 222, allies, engage, "emerald", (_, _) => flat, (_, _, r) => r == "support" ? -30 : 10);
         Program.Check("на боте линия — двое на двое: слабый саппорт перевешивает сильного стрелка",
             bot.LaneLead == -10 && bot.Goal == DraftPicture.Plan.Scale, bot.Trace);
+        // Прыть в тяжёлой линии правило поднимает — но только ту, что берут часто.
+        int? Fleeting(double pick)
+        {
+            const int fleet = 8021;
+            var lt = plain.Keystones[0];
+            var s = plain with { Keystones = [lt, lt with { Keystone = fleet, Winrate = lt.Winrate - 0.5, PickRate = pick,
+                Page = lt.Page with { Perks = [fleet, .. lt.Page.Perks.Skip(1)] } }] };
+            return Adapt(s, DraftPicture.Build(s, null, allies, engage, "emerald", (_, _) => flat, (_, _, _) => -15))?.Choice.Keystone;
+        }
+        Program.Check("редкую главную руну правило наверх не поднимает, ходовую — поднимает",
+            Fleeting(30) == 8021 && Fleeting(3) == LT, $"{Fleeting(30)} / {Fleeting(3)}");
         var (a, b) = (ChampProfiles.LaneLead(39, 136, "mid"), ChampProfiles.LaneLead(136, 39, "mid"));
         Program.Check("Ирелия на линии сильнее Аурелиона Сола, и наоборот это минус", a > 15 && b < -15, $"{a} / {b}");
         hold = Build(plain);

@@ -12,7 +12,20 @@ public static partial class BuildAdvisor
         /// Замены первого варианта: вид задачи, что было и что стало. «swap» — слот
         /// бесполезной защиты или лишней обуви.
         public IReadOnlyList<(string Kind, int From, int To)> Swaps { get; init; } = [];
+
+        /// Виды задач, которые поставил драфт, — ими правила сверяют с матчами.
+        public IReadOnlyList<string> Needs { get; init; } = [];
     }
+
+    /// Все виды задач; новый вид в Answers дописывать и сюда — иначе его не сверить.
+    public static readonly string[] Kinds =
+    [
+        "armor", "mr", "tenacity", "cleanse", "survive", "poke", "autoattack", "antiheal", "antishield",
+        "armorpen", "magicpen", "penArmor", "penMagic", "healamp", "allyPower", "allyAttack",
+    ];
+
+    /// Отвечает ли предмет на такую задачу.
+    public static bool Solves(int itemId, string kind) => Answers(itemId, kind);
 
     /// Насколько предмет на этом чемпионе выигрывает чаще своих обычных сборок той
     /// же длины, п.п., ужато объёмом; null — на нём его не собирают.
@@ -46,6 +59,6 @@ public static partial class BuildAdvisor
             }
         if (swaps.Count == 0) t.Add("замен нет");
         if (a.Covered.Count > 0) t.Add("уже есть в сборке: " + string.Join(", ", a.Covered));
-        return a with { Trace = t, Swaps = swaps };
+        return a with { Trace = t, Swaps = swaps, Needs = [.. needs.Select(n => n.Kind).Distinct()] };
     }
 }

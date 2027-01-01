@@ -36,6 +36,7 @@ from pathlib import Path
 
 import requests  # зависимость riotwatcher — для перехвата сетевых обрывов
 
+import match_sample  # выборка матчей целиком: предметы и руны вместе с врагами
 import patch_focus  # окно сбора: пока новый патч не готов — только его игры
 
 try:
@@ -401,6 +402,8 @@ def init_db(path: str) -> sqlite3.Connection:
             PRIMARY KEY (champion_id, role, vs_champion_id, vs_lane, spells, patch)
         );
     """)
+
+    con.executescript(match_sample.DDL)
 
     # Досоздание колонок в уже существующих базах: CREATE TABLE IF NOT EXISTS
     # трогает только новые файлы, а боевая база живёт с прошлых версий. Колонку
@@ -838,6 +841,11 @@ def process_match(con: sqlite3.Connection, match: dict, tier_bucket: str, tier: 
             "INSERT OR IGNORE INTO drafts (match_id, tier_bucket, patch, win_team, slots) "
             "VALUES (?, ?, ?, ?, ?)",
             (match['metadata']['matchId'], tier_bucket, patch, win_team, json.dumps(slots)))
+
+    # Ремейк ничего не говорит ни о предметах, ни о рунах.
+    if dur_bucket is not None:
+        match_sample.record(con, match['metadata']['matchId'], patch, tier_bucket, duration,
+                            teams, parse_items, parse_perks)
 
     return mark_processed(con, match['metadata']['matchId'])
 

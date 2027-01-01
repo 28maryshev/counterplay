@@ -84,6 +84,14 @@ internal static class Program
             // Отдельный режим: подбор по всем файлам выгрузки (Sweep.cs).
             if (Environment.GetEnvironmentVariable("CP_SWEEP") is { Length: > 0 } sweepDir)
             {
+                // Правила — на матчах с предметами и рунами (Sample.cs).
+                if (Environment.GetEnvironmentVariable("CP_SAMPLE") is { Length: > 0 } sampleDb)
+                {
+                    ItemFacts.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    Sample.Run(engine, sampleDb, sweepDir,
+                               Environment.GetEnvironmentVariable("CP_SWEEP_OUT") ?? Path.Combine(sweepDir, "sample.txt"));
+                    return Done();
+                }
                 // Настоящие драфты, было и стало (Drafts.cs).
                 if (Environment.GetEnvironmentVariable("CP_DRAFTS") is { Length: > 0 } draftDb)
                 {
