@@ -22,6 +22,8 @@ internal static class Drafts
         public Dictionary<string, int> Swaps = [], Plans = [];
         public int ByPlan;
         public Dictionary<string, (int N, double Sum, int Worse)> ItemCost = [];
+        public Dictionary<string, int> Losing = [];
+        public int Adapted;
     }
 
     public static void Run(RecommendationEngine engine, string db, string dir, int count, string outPath)
@@ -116,11 +118,14 @@ internal static class Drafts
             var i1 = BuildAdvisor.Adapt(s, s.Builds[0], ids, mates, share, pic, b);
             // Во сколько побед обходится замена: общий винрейт нового предмета на
             // чемпионе минус прежнего. Минус — правило обязано его отыграть.
+            if (i1.Swaps.Count > 0) t.Adapted++;
             foreach (var (kind, from, to) in i1.Swaps)
                 if (BuildAdvisor.ItemEdge(s, to) is { } e1 && BuildAdvisor.ItemEdge(s, from) is { } e0)
                 {
                     var c = t.ItemCost.GetValueOrDefault(kind);
                     t.ItemCost[kind] = (c.N + 1, c.Sum + e1 - e0, c.Worse + (e1 - e0 < -2 ? 1 : 0));
+                    var pair = $"{DataDragon.Name(s.ChampionId)}: {ItemIcons.NameOf(from)} → {ItemIcons.NameOf(to)} ({kind}, {e1 - e0:0.0})";
+                    if (e1 - e0 < -2) t.Losing[pair] = t.Losing.GetValueOrDefault(pair) + 1;
                 }
             var (l0, l1) = (i0.Builds.FirstOrDefault()?.Items ?? s.Builds[0].Items, i1.Builds.FirstOrDefault()?.Items ?? s.Builds[0].Items);
             items = !l0.SequenceEqual(l1);
@@ -151,6 +156,8 @@ internal static class Drafts
         {
             sb.AppendLine($"\n── {role}: советов {t.Runs}, изменилось {P(t.Any, t.Runs)}; главная руна {P(t.Keystone, t.Runs)}, мелкие {P(t.Minor, t.Runs)}, осколки {P(t.Shard, t.Runs)}, дерево {P(t.Tree, t.Runs)}, предметы {P(t.Items, t.Runs)}");
             sb.AppendLine($"   планы: {string.Join(", ", t.Plans.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {P(k.Value, t.Runs)}"))}; руна или осколок под план: {P(t.ByPlan, t.Runs)}");
+            sb.AppendLine($"   сборка под драфт отличается от стандартной: {P(t.Adapted, t.Runs)}");
+            sb.AppendLine("   замены на проигрывающий: " + string.Join("; ", t.Losing.OrderByDescending(k => k.Value).Take(12).Select(k => $"{k.Key} ×{k.Value}")));
             sb.AppendLine("   замены предметов (доля советов, средняя цена, хуже на 2+): " + string.Join("; ", t.ItemCost.OrderByDescending(k => k.Value.N)
                 .Select(k => $"{k.Key} {P(k.Value.N, t.Runs)} {k.Value.Sum / k.Value.N:+0.0;-0.0} {P(k.Value.Worse, k.Value.N)}")));
             sb.AppendLine("   " + string.Join("; ", t.Swaps.OrderByDescending(k => k.Value).Take(22).Select(k => $"{k.Key} {k.Value}")));

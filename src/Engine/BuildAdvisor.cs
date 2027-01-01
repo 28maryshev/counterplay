@@ -288,10 +288,17 @@ public static partial class BuildAdvisor
     /// причиной «против физ. урона (43%)».
     private enum Waste { Armor, Mr }
 
+    /// Насколько реже, п.п., можно побеждать с предметом, вставшим на место
+    /// бесполезной защиты, когда ответа на их урон у чемпиона нет.
+    private const double WasteLoss = 1.0;
+
     private static Waste? WasteOf(int itemId, double phys, double magic)
     {
         var f = ItemFacts.Of(itemId);
         if (f is null || f.Boots) return null;   // ботинки нужны всегда
+        // Воскрешение и стазис берут не ради брони: против магов «Ангела-хранителя»
+        // меняли на предмет, с которым тот же чемпион побеждает на 2–6% реже.
+        if (f.Stasis) return null;
         if (magic >= 0.55 && f.Armor >= 30 && f.MagicResist < 20) return Waste.Armor;
         if (phys  >= 0.55 && f.MagicResist >= 30 && f.Armor < 20) return Waste.Mr;
         return null;
@@ -489,6 +496,9 @@ public static partial class BuildAdvisor
                             && 50 + (x.Winrate - 50) * x.Games / (x.Games + 100.0) >= 49.5)
                 .ToList();
             var noFit = fit.Count == 0;
+            // Защиты от их урона нет — меняем, только если взамен встаёт не худшее:
+            // от «Клятвы рыцаря» союзнику польза и против магов.
+            if (noFit && (ItemEdge(stats, pool[0].Id) ?? 0) < (ItemEdge(stats, items[i]) ?? 0) - WasteLoss) continue;
             var from = noFit ? pool : fit;
 
             var (need, itemWhy) = WasteWhy(waste, phys, magic);
