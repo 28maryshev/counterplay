@@ -107,7 +107,9 @@ public static partial class BuildAdvisor
 
         // Мой урон — им решается, какое пробивание вообще имеет смысл.
         var mine = damageShare(stats.ChampionId);
-        var iAmMagic = mine is { } m ? m.Magic > m.Phys : DataDragon.IsApChampion(stats.ChampionId);
+        // Вариант сборки точнее: доли урона — по всем играм чемпиона, АП и АД вместе.
+        var iAmMagic = BuildPath.Of(baseBuild.Items) is { } path ? path == BuildPath.Path.Magic
+            : mine is { } m ? m.Magic > m.Phys : DataDragon.IsApChampion(stats.ChampionId);
 
         // ── Что закрывать ─────────────────────────────────────────────────
         var defense = new List<Need>();
@@ -374,7 +376,7 @@ public static partial class BuildAdvisor
 
             var fits = stats.Items
                 .Where(i => !items.Contains(i.Id) && (avoid is null || !avoid.Contains(i.Id)))
-                .Where(i => Answers(i.Id, need.Kind))
+                .Where(i => Answers(i.Id, need.Kind) && BuildPath.Mixes(baseBuild.Items, i.Id))
                 .Where(i => !bootsTaken || ItemFacts.Of(i.Id) is not { Boots: true })
                 .Where(i => i.Games >= minGames)
                 .Where(i => iAmBeefy || ItemFacts.Of(i.Id) is not { PureTank: true })
@@ -482,7 +484,7 @@ public static partial class BuildAdvisor
             var pool = stats.Items
                 .Where(x => !items.Contains(x.Id) && !Wasted(x.Id, phys, magic)
                             && (avoid is null || !avoid.Contains(x.Id)))
-                .Where(x => ItemFacts.Of(x.Id) is { Boots: false })
+                .Where(x => ItemFacts.Of(x.Id) is { Boots: false } && BuildPath.Mixes(baseBuild.Items, x.Id))
                 .Where(x => x.Games >= Math.Max(40, topAll * 0.02))
                 .Where(x => beefy || ItemFacts.Of(x.Id) is not { PureTank: true })
                 .OrderByDescending(x => 50 + (x.Winrate - 50) * x.Games / (x.Games + 100.0))
@@ -525,7 +527,7 @@ public static partial class BuildAdvisor
             var idx = items.LastIndexOf(boots[extra]);
             var repl = stats.Items
                 .Where(x => !items.Contains(x.Id) && ItemFacts.Of(x.Id) is { Boots: false })
-                .Where(x => !Wasted(x.Id, phys, magic))
+                .Where(x => !Wasted(x.Id, phys, magic) && BuildPath.Mixes(baseBuild.Items, x.Id))
                 .OrderByDescending(x => 50 + (x.Winrate - 50) * x.Games / (x.Games + 100.0))
                 .FirstOrDefault();
             if (repl is null) break;

@@ -156,15 +156,18 @@ public partial class OverlayWindow
         // её к обычной, и строки подбора нет вовсе.
         var troll = stats.Troll is not null;
         var picture = done && !troll ? DraftPictureFor(stats) : null;
+        // Тот же вариант, что у рун: сменился он — от его набора и подбираем.
+        var path = done && !troll ? PathFor(stats) : null;
+        var (aiStats, aiBase) = path is { Switched: true } ? (path.Stats, path.Stats.Builds[0]) : (stats, best);
         var advice = done && _engine is not null && !troll
-            ? BuildAdvisor.Adapt(stats, best, enemies, allies, id => _engine.DamageShare(id),
+            ? BuildAdvisor.Adapt(aiStats, aiBase, enemies, allies, id => _engine.DamageShare(id),
                                  picture, _runeAdvice?.Choice.Page)
             : new BuildAdvisor.Advice([], []);
         var adapted = advice.Builds;
         BuildAiTrace?.Invoke(troll ? "тролль-пик: сборка как есть"
             : !done ? $"ждём пиков: выбрали {locked} из {total}"
             : advice.Trace.Count == 0 ? "судить не по чему: справочник предметов не загружен или врагов не разобрать"
-            : string.Join("\n", advice.Trace));
+            : (path is { Name.Length: > 0 } pn ? pn.Name + (pn.Switched ? $": {pn.Why}" : "") + "\n" : "") + string.Join("\n", advice.Trace));
 
         // Строки: сборка с лучшим винрейтом (владелец, 31.12: одна, а не все) и
         // подбор под врагов. До появления подбора его строка стоит блёклым
@@ -181,7 +184,7 @@ public partial class OverlayWindow
         // него ту работу, ради которой всё и затевалось.
         foreach (var a in adapted.Take(1))
         {
-            _shownBuilds.Add(best with { Items = a.Items });
+            _shownBuilds.Add(aiBase with { Items = a.Items });
             _buildReasons.Add(string.Join("\n", a.Reasons.Select(r => "• " + r)));
             _buildChanged.Add([.. a.Changed]);
             _buildIsAi.Add(true);
@@ -198,7 +201,7 @@ public partial class OverlayWindow
                       && ItemFacts.Loaded && stats.Items.Count > 0;
         if (covered)
         {
-            _shownBuilds.Add(best);
+            _shownBuilds.Add(aiBase);
             _buildReasons.Add(string.Join("\n", advice.Covered.Select(c => "• " + c)));
             _buildChanged.Add([]);
             _buildIsAi.Add(true);
@@ -285,7 +288,7 @@ public partial class OverlayWindow
             {
                 WhyItems = whyItems,
                 PlanHead = isAi ? picture?.PlanHead ?? "" : "",
-                PlanWhy = isAi ? Capitalize(picture?.PlanWhy ?? "") : "",
+                PlanWhy = isAi ? PlanText(picture, path) : "",
             });
         }
 

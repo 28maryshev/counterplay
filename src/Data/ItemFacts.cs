@@ -47,7 +47,13 @@ public static class ItemFacts
         bool PureTank,     // только здоровье и сопротивления: ни ауры, ни актива,
                            // ни ускорения умений — такое покупают танки и бойцы,
                            // а не маги с энчантерами
-        int Gold);
+        int Gold)
+    {
+        /// Сила атаки, скорость атаки, крит — по ним видно вариант сборки (BuildPath).
+        public bool Ad { get; init; }
+        public bool AttackSpeed { get; init; }
+        public bool Crit { get; init; }
+    }
 
     // Что предмет даёт СОЮЗНИКУ после хила или щита. Ищем в куске описания после
     // фразы про хил/щит: сами характеристики предмета перечислены выше и сбили бы
@@ -224,7 +230,12 @@ public static class ItemFacts
                                      "SpellDamage", "Damage", "AttackSpeed", "CriticalStrike",
                                      "LifeSteal", "SpellVamp", "ManaRegen",
                                  }).Any(),
-                    Gold: gold);
+                    Gold: gold)
+                {
+                    Ad = Stat("FlatPhysicalDamageMod") > 0,
+                    AttackSpeed = Stat("PercentAttackSpeedMod") > 0,
+                    Crit = Stat("FlatCritChanceMod") > 0,
+                };
             }
 
             _facts = map;

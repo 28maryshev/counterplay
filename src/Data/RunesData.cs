@@ -664,6 +664,11 @@ public static class RunesClient
         // нежити на 0,04% игр. Если ходовых нет вовсе — берём что есть.
         var common = s.Keystones.Where(k => k.PickRate >= MinKeystonePick).ToList();
         var pool = common.Count > 0 ? common : s.Keystones;
+        // Руны другого варианта сборки к этой не ставим: их цифры — от тех, кто
+        // собирает другие предметы (BuildPath).
+        var foreign = BuildPath.ForeignKeystones(s);
+        if (foreign.Count > 0 && pool.Any(k => !foreign.Contains(k.Keystone)))
+            pool = [.. pool.Where(k => !foreign.Contains(k.Keystone))];
         // Чем кейстоун лучше прочих против этих соперников.
         double Edge(int ks) =>
             Own(ks) && pool.Count > 1

@@ -71,7 +71,17 @@ internal static class Drafts
                 {
                     var was = RuneAdvisor.Adapt(s, me.Id, ids, opp, lane, share, RuneIcons.SlotOf);
                     var pic = DraftPicture.Build(s, opp, allies, foes, engine.TierBucket, engine.Tempo, engine.LaneLead);
-                    var now = RuneAdvisor.Adapt(s, me.Id, ids, opp, lane, share, RuneIcons.SlotOf, pic);
+                    // Без сборки вариант не виден — так руны выбирались до BuildPath.
+                    var apart = RuneAdvisor.Adapt(s with { Builds = [] }, me.Id, ids, opp, lane, share, RuneIcons.SlotOf, pic);
+                    var duo = me.Role is "adc" or "support" ? lane.FirstOrDefault(f => f != opp) : 0;
+                    var pick = BuildPath.ForDraft(s, opp, duo == 0 ? null : duo, [.. allies.Select(a => a.Id)], share);
+                    var now = RuneAdvisor.Adapt(pick.Stats, me.Id, ids, opp, lane, share, RuneIcons.SlotOf, pic);
+                    if (now is not null && pick.Stats.Builds.Count > 0)
+                    {
+                        var b0 = pick.Stats.Builds.MaxBy(b => b.Winrate)!;
+                        Paths.Count(s, apart, now, pick, BuildAdvisor.Adapt(pick.Stats, b0, ids, [.. allies.Select(a => a.Id)], share, pic, now.Choice.Page)
+                            .Builds.FirstOrDefault()?.Items ?? b0.Items);
+                    }
                     if (was is null || now is null) { if (was is null != now is null) odd.Add(label + ": подбор есть только в одном"); continue; }
                     Count(tally, s, me.Role, label, was, now, pic, allies, ids, share, odd, examples);
                 }
@@ -162,6 +172,7 @@ internal static class Drafts
                 .Select(k => $"{k.Key} {P(k.Value.N, t.Runs)} {k.Value.Sum / k.Value.N:+0.0;-0.0} {P(k.Value.Worse, k.Value.N)}")));
             sb.AppendLine("   " + string.Join("; ", t.Swaps.OrderByDescending(k => k.Value).Take(22).Select(k => $"{k.Key} {k.Value}")));
         }
+        Paths.Write(sb);
         sb.AppendLine($"\nСТРАННОСТИ: {odd.Count}");
         foreach (var o in odd.Take(30)) sb.AppendLine("  " + o);
         foreach (var (role, list) in examples)

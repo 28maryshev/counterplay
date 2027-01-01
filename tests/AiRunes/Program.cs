@@ -81,6 +81,8 @@ internal static class Program
             Advisor(engine);
             RealFiles(engine);
             Picture.Run(engine);
+            ItemFacts.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Paths.Rules();
             // Отдельный режим: подбор по всем файлам выгрузки (Sweep.cs).
             if (Environment.GetEnvironmentVariable("CP_SWEEP") is { Length: > 0 } sweepDir)
             {
@@ -697,6 +699,27 @@ internal static class Program
         ai = Cards(w).FirstOrDefault(c => c.Vm.IsAi);
         Check("игрок выбрал лучшую страницу сам — подбор пришёл, но выбор его",
               sel == 0 && ai.Vm is { Index: 1 }, $"выбрано {sel}, подбор {ai.Vm?.Index}");
+
+        // ── 9а. Руны и предметы — одна сборка ───────────────────────────────
+        // Штормовой налёт выигрывает чаще и раньше вставал к предметам через атаки;
+        // выигрывает намного — переодевается всё сразу.
+        foreach (var (wr, magic) in new[] { (53.5, false), (57.0, true) })
+        {
+            Draft(96, Soft, 4);
+            w.ShowRunes(Paths.Kog(phase: 12, phaseWr: wr), 96, DataDragon.Name(96), "adc", null);
+            Settle();
+            ai = Cards(w).FirstOrDefault(c => c.Vm.IsAi);
+            var row = (w.FindName("BuildList") as ItemsControl)?.ItemsSource?.Cast<OverlayWindow.BuildRowVm>().LastOrDefault();
+            var got = ((List<BuildData>)Get(w, "_shownBuilds")!).Last().Items;
+            var ks = (Get(w, "_runeAdvice") as RuneAdvisor.Advice)?.Choice.Keystone;
+            Check(magic ? "другой вариант намного лучше — и руны, и предметы магические, на карточке сказано"
+                        : "Ког'Мао через атаки: руны и предметы через атаки, вариант назван в обеих подсказках",
+                  ks == (magic ? 8230 : 8008) && BuildPath.Of(got) == (magic ? BuildPath.Path.Magic : BuildPath.Path.Attacks)
+                  && ai.Vm?.PlanWhy.Contains(Loc.T(magic ? "build.pathMagic" : "build.pathAttacks")) == true
+                  && row?.PlanWhy == ai.Vm.PlanWhy && (ai.Vm.PlanTag == Loc.T("build.pathTag")) == magic,
+                  $"{ks}; {string.Join(", ", got.Select(ItemIcons.NameOf))}; {ai.Vm?.PlanWhy.Replace("\n", " / ")}");
+            if (snap is { Length: > 0 }) Snap(w, snap, $"path-{(magic ? "magic" : "attacks")}.png");
+        }
 
         // ── 10. Новый чемпион ───────────────────────────────────────────────
         Draft(Ashe, Tanky.Take(1).ToArray(), 0);

@@ -99,6 +99,23 @@ public partial class OverlayWindow
                                   engine.TierBucket, engine.Tempo, engine.LaneLead);
     }
 
+    /// Вариант сборки под этот драфт — один на руны и предметы (BuildPath).
+    private BuildPath.Pick? PathFor(ChampStats stats)
+    {
+        if (_engine is not { } engine || _lastDraft is not { } d) return null;
+        var opp = LaneOpponent();
+        var duo = stats.Role is "adc" or "support" ? LaneFoes().FirstOrDefault(f => f != 0 && f != opp) : 0;
+        return BuildPath.ForDraft(stats, opp, duo == 0 ? null : duo,
+            [.. d.MyTeam.Select(p => p.EffectiveChampionId).Where(x => x != 0)], id => engine.DamageShare(id));
+    }
+
+    /// Под планом в подсказке — причина плана и вариант сборки, если их у чемпиона несколько.
+    private static string PlanText(DraftPicture? picture, BuildPath.Pick? path) => string.Join("\n", new[]
+    {
+        Capitalize(picture?.PlanWhy ?? ""),
+        path is { Name.Length: > 0 } p ? p.Name + (p.Switched ? $": {p.Why}" : "") : "",
+    }.Where(x => x.Length > 0));
+
     /// Разбор подбора — для песочницы: что подбор увидел и почему выбрал так.
     public Action<string>? RuneAiTrace { get; set; }
 
@@ -127,7 +144,8 @@ public partial class OverlayWindow
         var enemies = _lastDraft?.TheirTeam
             .Select(p => p.EffectiveChampionId).Where(x => x != 0).Distinct().ToList() ?? [];
         var picture = done && _runeStats is { } rs ? DraftPictureFor(rs) : null;
-        _runeAdvice = done && _engine is not null && RuneIcons.Loaded && _runeStats is { } stats
+        var path = done && _runeStats is { } ps ? PathFor(ps) : null;
+        _runeAdvice = done && _engine is not null && RuneIcons.Loaded && path is { Stats: var stats }
             ? RuneAdvisor.Adapt(stats, _runeChampId, enemies, LaneOpponent(), LaneFoes(),
                                 id => _engine.DamageShare(id), RuneIcons.SlotOf, picture)
             : null;
@@ -163,8 +181,8 @@ public partial class OverlayWindow
                 BorderBrush = card.BorderBrush == RuneOffEdge ? RuneAiEdge : card.BorderBrush,
                 KeystoneRing = newKeystone ? AiBrush : Brushes.Transparent,
                 PlanHead = picture?.PlanHead ?? "",
-                PlanWhy = Capitalize(picture?.PlanWhy ?? ""),
-                PlanTag = picture?.PlanTag ?? "",
+                PlanWhy = PlanText(picture, path),
+                PlanTag = path is { Switched: true } ? Loc.T("build.pathTag") : picture?.PlanTag ?? "",
                 WhyHead = news ? Loc.T("runes.aiTipHead") : Capitalize(Loc.T("runes.aiRunesCovered")),
                 WhyItems = RuneWhy(adv, newKeystone ? _runeChoices[0].Keystone : 0),
             };
