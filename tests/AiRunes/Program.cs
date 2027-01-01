@@ -263,6 +263,7 @@ internal static class Program
                 [8400] = new Dictionary<int, double>
                          { [8444] = 50, [8473] = 40, [8429] = 20, [Overgrowth] = 30, [RuneAdvisor.Unflinching] = 10 },
                 [8300] = new Dictionary<int, double> { [8345] = 90, [8347] = 80, [8304] = 20 },
+                [8200] = new Dictionary<int, double> { [8233] = 50, [8210] = 45, [8237] = 50, [8236] = 45 },
             };
         RuneChoice Ks(int ks, double wr, double pick, int primary, int[] perks, int s, int[] sec) =>
             new(ks, 100000, wr, pick, new RunePage(primary, s, perks, sec, [5005, 5008, shard3], 50000, wr), 0, 0)
@@ -640,6 +641,11 @@ internal static class Program
               ai.Vm is { Index: 1, FillVis: Visibility.Collapsed, BodyOpacity: 1.0 } && ai.Vm.KeystoneIcon is not null
               && rings >= 2,
               $"карточка {ai.Vm?.Index}, в кольце {rings}");
+        // Владелец (01.01.2027): «понимать, будешь ли ты драться на линии… или будешь
+        // идти в лейт» — решение на карточке первым: фраза, причина и коротко под знаком.
+        Check("план — первым в подсказке, с причиной, и коротко под знаком",
+              ai.Vm is { PlanHead.Length: > 0, PlanWhy.Length: > 0, PlanTag.Length: > 0 },
+              $"{ai.Vm?.PlanHead} | {ai.Vm?.PlanWhy} |{ai.Vm?.PlanTag}");
         // Владелец (20.11, скриншоты подсказок рун и сборки): «оформи так же
         // красиво описания, почему были взяты те или иные руны» — как у
         // предметов: руна иконкой и названием, под ней почему и вместо чего.

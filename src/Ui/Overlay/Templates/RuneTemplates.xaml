@@ -43,6 +43,16 @@
       <Border.ToolTip>
         <ToolTip Background="#101823" BorderBrush="#557089" BorderThickness="1" Padding="10,8">
           <StackPanel MaxWidth="320">
+            <!-- Подбор: сначала решение — драться на линии или играть в лейт. -->
+            <StackPanel Visibility="{Binding PlanVis}" Margin="0,0,0,8">
+              <TextBlock Text="{Binding PlanHead}" TextWrapping="Wrap"
+                         FontFamily="{StaticResource UiFont}" FontSize="12"
+                         FontWeight="Bold" Foreground="#36D6E7"/>
+              <TextBlock Text="{Binding PlanWhy}" TextWrapping="Wrap" Margin="0,2,0,0"
+                         Visibility="{Binding PlanWhyVis}"
+                         FontFamily="{StaticResource UiFont}" FontSize="11" LineHeight="15"
+                         Foreground="#D7DEE6"/>
+            </StackPanel>
             <TextBlock Text="{Binding TreeTitle}" TextWrapping="Wrap"
                        FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold"
                        Foreground="#F5D77A" Margin="0,0,0,6"/>
@@ -161,7 +171,11 @@
                  предметов (BuildRowTemplates.xaml). -->
             <TextBlock Text="{loc:T runes.aiRunesLabel}" Visibility="{Binding FillVis}"
                        HorizontalAlignment="Left" Style="{StaticResource AiFillCaption}"/>
-            <ItemsControl ItemsSource="{Binding AiMini}" Margin="0,5,0,0">
+            <!-- План коротко — в зазоре между знаком и рунами: карточка той же высоты. -->
+            <TextBlock Text="{Binding PlanTag}" Visibility="{Binding PlanTagVis}"
+                       Height="11" Margin="0,1,0,0" Foreground="#F0D48A"
+                       FontFamily="{StaticResource UiFont}" FontSize="8.5"/>
+            <ItemsControl ItemsSource="{Binding AiMini}" Margin="{Binding AiMiniMargin}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>

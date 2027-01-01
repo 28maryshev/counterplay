@@ -10,8 +10,9 @@ namespace Counterplay;
 //     решают они;
 //   • мелкие руны и осколки, о которых правила молчат, — по цифрам чемпиона:
 //     берём ту, с которой он выигрывает заметно чаще против тех же соперников;
-//   • план на игру (давим, терпим, долгая игра) — довесок к цифрам: сам по себе
-//     он по матчам почти не меняет, какая руна выигрывает;
+//   • план — драться на линии или пережить её и играть в лейт — решается первым
+//     (DraftPicture.Goal) и выбирает из рун, по цифрам равных: сам по себе он по
+//     матчам почти не меняет, какая руна выигрывает, и с цифрами не спорит;
 //   • Космическое знание — тому, у кого нет рывка, против тех, кто начинает драку.
 //
 // Без картины (draft = null) подбор считает по-старому: так его сравнивают.
@@ -20,7 +21,8 @@ public static partial class RuneAdvisor
     public const int CosmicInsight = 8347;
     private const int ManaflowBand = 8226, PresenceOfMind = 8009, SuddenImpact = 8143, CheapShot = 8126;
     private const int Conqueror = 8010, PressTheAttack = 8005, LethalTempo = 8008, Electrocute = 8112,
-                      DarkHarvest = 8128, Aery = 8214, Comet = 8229, PhaseRush = 8230, Grasp = 8437, Deathfire = 8992;
+                      DarkHarvest = 8128, Aery = 8214, Comet = 8229, PhaseRush = 8230, Grasp = 8437, Deathfire = 8992,
+                      Fleet = 8021, FirstStrike = 8369, Hail = 9923;
 
     /// Сколько игр весит «руны одинаковы» в сравнении рун одного чемпиона.
     private const double FiguresWeight = 2500;
@@ -39,9 +41,18 @@ public static partial class RuneAdvisor
     /// при полном Lean.
     private const double PlanBonus = 0.3;
 
-    // Руны и осколки, которые раскрываются поздно и рано, по рядам.
-    private static readonly HashSet<int> LateRunes = [8236, 8210, 8451, ShardHealthScaling];
-    private static readonly HashSet<int> EarlyRunes = [8237, 8233, ShardHealth];
+    // Руны и осколки, которые раскрываются поздно и рано: Буря, Превосходство,
+    // Разрастание, Кондиционирование; Ожог, Абсолютный фокус, Охотник за
+    // сокровищами. Главные: Жатва, Первый удар, Прыть; Электрокуция, Атака, Град.
+    private static readonly HashSet<int> LateRunes =
+        [8236, 8210, 8451, 8429, ShardHealthScaling, DarkHarvest, FirstStrike, Fleet];
+    private static readonly HashSet<int> EarlyRunes =
+        [8237, 8233, 8135, ShardHealth, Electrocute, PressTheAttack, Hail];
+
+    /// По цифрам руны равны — берём ту, что под план: она отстаёт не больше, чем
+    /// на столько п.п. (ужатых), её берут не реже этой доли, %, и игр для
+    /// сравнения хватает (FiguresWeight).
+    private const double PlanTie = 0.25, PlanShare = 20;
 
     /// Сдвиги кейстоунов против складов соперника, п.п.: на сколько кейстоун
     /// против такого соперника лучше прочих кейстоунов того же чемпиона, чем
@@ -88,6 +99,20 @@ public static partial class RuneAdvisor
                         _       => "runes.aiKsSlow",
                     }, DataDragon.Name(o)));
         }
+        // План на линию. Измерено на тех же матчах: на каждые 10% перевеса соперника
+        // Прыть прибавляет 0,3, Смертельный темп теряет 0,25; в лесу Завоеватель
+        // теряет 0,25 на каждые 5 п.п., на которые лесник сильнее поздно, чем рано.
+        // У прочих главных рун влияния не видно.
+        if (d.Role != "jungle" && d.LaneLead is { } lead)
+        {
+            var hard = Math.Clamp(-lead / 10, -1.5, 1.5);
+            Add(ks switch { Fleet => 0.3, LethalTempo => -0.25, _ => 0 } * hard,
+                Loc.T(hard > 0 ? "runes.aiKsHardLane" : "runes.aiKsGoodLane"));
+        }
+        if (d.Role == "jungle" && ks == Conqueror && d.Timer is { } timer)
+            Add(-0.25 * Math.Clamp((timer.Late - timer.Early) / 5, -1.5, 1.5), Loc.T("runes.planEarly"));
+        if (d.Goal != DraftPicture.Plan.Even)
+            Add(Later(ks, d.Lean), Loc.T(d.Goal == DraftPicture.Plan.Scale ? "runes.planLate" : "runes.planEarly"));
         // Трое танков в команде: драки длинные, хотя на линии их и нет. Это на
         // глаз — матчей с рунами и полным составом вместе сбор не пишет.
         var tanks = d.Enemies.Count(e => e != d.Opponent && ChampionTraits.IsTanky(e));
@@ -193,6 +218,21 @@ public static partial class RuneAdvisor
     private static double Later(int id, double lean) =>
         LateRunes.Contains(id) ? lean * PlanBonus / 2 : EarlyRunes.Contains(id) ? -lean * PlanBonus / 2 : 0;
 
+    /// Руна под план: раскрывается тогда, когда мы собрались играть.
+    private static bool Fits(int id, DraftPicture d) => d.Goal switch
+    {
+        DraftPicture.Plan.Scale => LateRunes.Contains(id),
+        DraftPicture.Plan.Fight => EarlyRunes.Contains(id),
+        _ => false,
+    };
+
+    /// Цифры рун равны, а под план подходит новая, а не прежняя.
+    private static bool PlanWins(int id, int from, double score, double games, double share, DraftPicture d) =>
+        Fits(id, d) && !Fits(from, d) && score >= -PlanTie && games >= FiguresWeight && share >= PlanShare;
+
+    private static string PlanReason(DraftPicture d) =>
+        Loc.T(d.Goal == DraftPicture.Plan.Scale ? "runes.planLateEqual" : "runes.planEarlyEqual");
+
     /// Руна того же ряда, с которой чемпион выигрывает заметно чаще, чем с from.
     /// Неудержимость не трогаем в обе стороны: её берут против контроля, и цифры
     /// у неё — о контроле.
@@ -201,16 +241,23 @@ public static partial class RuneAdvisor
         DraftPicture d, Func<int, (int Style, int Row)?> slotOf, List<string> trace)
     {
         if (share is null || from == Unflinching || slotOf(from) is not { } slot || NeedsMana(from, d, page)) return null;
-        (int Rune, double Score, Evidence E)? best = null;
+        (int Rune, double Score, Evidence E)? best = null, tie = null;
         foreach (var (rune, pct) in share)
         {
             if (rune == from || rune == Unflinching || pct < MinFiguresShare || slotOf(rune) != slot
                 || page.Contains(rune) || Misfit(rune, d)) continue;
-            if (CompareAll(stats, rune, from) is not { Raw: > 0 } e || e.Games < MinCite) continue;
-            var score = e.Raw * e.Games / (e.Games + FiguresWeight) + Later(rune, d.Lean) - Later(from, d.Lean);
-            if (score >= MinFigures && (best is null || score > best.Value.Score)) best = (rune, score, e);
+            if (CompareAll(stats, rune, from) is not { } e || e.Games < MinCite) continue;
+            var own = e.Raw * e.Games / (e.Games + FiguresWeight);
+            if (PlanWins(rune, from, own, e.Games, pct, d) && (tie is null || own > tie.Value.Score)) tie = (rune, own, e);
+            var score = own + Later(rune, d.Lean) - Later(from, d.Lean);
+            if (e.Raw > 0 && score >= MinFigures && (best is null || score > best.Value.Score)) best = (rune, score, e);
         }
-        if (best is not { } b) return null;
+        if (best is not { } b)
+        {
+            if (tie is not { } p) return null;
+            trace.Add($"под план: {Rune(p.Rune)} вместо {Rune(from)} — по цифрам равны ({p.E.Raw:+0.0;-0.0;0.0}%, {p.E.Total:N0} игр)");
+            return (p.Rune, PlanReason(d));
+        }
         trace.Add($"по цифрам: {Rune(b.Rune)} вместо {Rune(from)} — {b.E.Raw:+0.0}% ({b.E.Total:N0} игр, итог {b.Score:0.00})");
         return (b.Rune, Loc.T("runes.dataChamp", Pct(b.E.Raw), Rune(from), b.E.Total.ToString("N0")));
     }
@@ -235,7 +282,7 @@ public static partial class RuneAdvisor
     {
         if (ChampProfiles.Of(d.Me, d.Role)?.Shards is not { } cells || cells.Count <= cell
             || !cells[cell].TryGetValue(from, out var was)) return null;
-        (int Id, double Score, double Raw, int Games)? best = null;
+        (int Id, double Score, double Raw, int Games)? best = null, tie = null;
         foreach (var (id, s) in cells[cell])
         {
             // Стойкость — только под контроль, правилом.
@@ -243,11 +290,18 @@ public static partial class RuneAdvisor
             // Обе разницы — к самому ходовому осколку; игр — меньшая из сторон.
             var games = s.Games == 0 ? was.Games : was.Games == 0 ? s.Games : Math.Min(s.Games, was.Games);
             var raw = s.Diff - was.Diff;
-            if (raw <= 0 || games < MinCite) continue;
-            var score = raw * games / (games + FiguresWeight) + Later(id, d.Lean) - Later(from, d.Lean);
-            if (score >= MinFigures && (best is null || score > best.Value.Score)) best = (id, score, raw, games);
+            if (games < MinCite) continue;
+            var own = raw * games / (games + FiguresWeight);
+            if (PlanWins(id, from, own, games, s.Share, d)) tie = (id, own, raw, games);
+            var score = own + Later(id, d.Lean) - Later(from, d.Lean);
+            if (raw > 0 && score >= MinFigures && (best is null || score > best.Value.Score)) best = (id, score, raw, games);
         }
-        if (best is not { } b) return null;
+        if (best is not { } b)
+        {
+            if (tie is not { } p) return null;
+            trace.Add($"осколок под план: {from}→{p.Id}, по цифрам равны ({p.Raw:+0.0;-0.0;0.0}%, {p.Games:N0} игр)");
+            return (p.Id, PlanReason(d));
+        }
         trace.Add($"осколок {from}→{b.Id}: {b.Raw:+0.0}% ({b.Games:N0} игр, итог {b.Score:0.00})");
         return (b.Id, Loc.T("runes.dataShard", Pct(b.Raw)));
     }

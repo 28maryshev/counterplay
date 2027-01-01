@@ -80,6 +80,15 @@ public partial class OverlayWindow
         public Visibility TipVis => Tip.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Подбор: почему эти руны — заголовок и руны с причинами, как у строки
         // подбора сборки (OverlayWindow.RunesAi.cs, RuneWhy).
+        // План — драться на линии или играть в лейт: первым в подсказке и коротко
+        // под знаком на карточке (DraftPicture.Plan.cs).
+        public string PlanHead { get; init; } = "";
+        public string PlanWhy { get; init; } = "";
+        public string PlanTag { get; init; } = "";
+        public Visibility PlanVis => PlanHead.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility PlanTagVis => PlanTag.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Thickness AiMiniMargin => new(0, PlanTag.Length > 0 ? 1 : 5, 0, 0);
+        public Visibility PlanWhyVis => PlanWhy.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         public string WhyHead { get; init; } = "";
         public IReadOnlyList<WhyItemVm> WhyItems { get; init; } = [];
         public Visibility WhyVis => WhyItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

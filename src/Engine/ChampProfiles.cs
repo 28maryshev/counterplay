@@ -21,7 +21,13 @@ public static class ChampProfiles
     public sealed record RoleProfile(
         IReadOnlyDictionary<string, double> Weak, IReadOnlyDictionary<string, double> Strong,
         (double Early, double Mid, double Late)? Tempo,
-        IReadOnlyList<IReadOnlyDictionary<int, Shard>> Shards);
+        IReadOnlyList<IReadOnlyDictionary<int, Shard>> Shards)
+    {
+        /// На сколько чаще чемпион выигрывает линию, чем проигрывает, % игр (null —
+        /// данных нет), и поправки к ожидаемому против отдельных соперников.
+        public double? Lane { get; init; }
+        public IReadOnlyDictionary<int, double> LaneVs { get; init; } = new Dictionary<int, double>();
+    }
 
     public sealed record Profile(
         IReadOnlySet<string> Kit, int Dash, double ManaRounds,
@@ -46,6 +52,16 @@ public static class ChampProfiles
     public static Profile? Of(int champ) => Loaded.Value.GetValueOrDefault(champ);
 
     public static RoleProfile? Of(int champ, string role) => Of(champ)?.Roles.GetValueOrDefault(role);
+
+    /// Перевес на линии: на сколько чаще выигрывает её champ, чем foe, % игр.
+    /// Ожидаемое — разница двух средних, плюс поправка самой пары, если игр на неё
+    /// хватило. foe = null — против среднего героя роли. null — данных нет.
+    public static double? LaneLead(int champ, int? foe, string role)
+    {
+        if (Of(champ, role) is not { Lane: { } mine } me) return null;
+        if (foe is not { } f) return mine;
+        return Of(f, role)?.Lane is { } his ? mine - his + me.LaneVs.GetValueOrDefault(f) : null;
+    }
 
     private static IReadOnlyDictionary<int, Profile> Load()
     {
@@ -94,6 +110,10 @@ public static class ChampProfiles
                 shards.Add(slot);
             }
         }
-        return new RoleProfile(Map("weak"), Map("strong"), tempo, shards);
+        return new RoleProfile(Map("weak"), Map("strong"), tempo, shards)
+        {
+            Lane = r.TryGetProperty("lane", out var lane) ? lane.GetDouble() : null,
+            LaneVs = Map("laneVs").ToDictionary(x => int.Parse(x.Key), x => x.Value),
+        };
     }
 }

@@ -30,11 +30,30 @@ internal static class Picture
         var plain = Program.Ashe_([8444, Overgrowth]);
 
         // ── План ────────────────────────────────────────────────────────────
-        ChampStats Lane(double v) => plain with { Vs = new Dictionary<int, (int, Dictionary<int, double>)> { [222] = (5000, new() { [LT] = v }) } };
-        var (hold, press) = (Build(Lane(-3)), Build(Lane(3)));
-        Program.Check("тяжёлая линия — терпим, лёгкая — давим, и план на игру за ней",
-            hold.Lane == DraftPicture.Plan.Hold && press.Lane == DraftPicture.Plan.Press && hold.Lean > press.Lean,
-            $"{hold.Trace} / {press.Trace}");
+        // Темп и перевес на линии — заданные: базы меняются, правила нет.
+        (double, double, double) flat = (0, 0, 0);
+        DraftPicture Duel(double lead, (double, double, double) mine, string bucket = "emerald", int? opp = Zed) =>
+            DraftPicture.Build(plain with { ChampionId = 103, Role = "mid" }, opp, allies, engage, bucket,
+                               (id, _) => id == 103 ? mine : flat, (_, _, _) => lead);
+        var (press, hold) = (Duel(12, flat), Duel(-12, flat));
+        Program.Check("сильнее на линии — драться, слабее — пережить и в лейт, план на игру за решением",
+            press.Goal == DraftPicture.Plan.Fight && hold.Goal == DraftPicture.Plan.Scale && hold.Lean > press.Lean,
+            $"{press.Trace} / {hold.Trace}");
+        var (early, late) = (Duel(0, (3, 0, -3)), Duel(0, (-3, 0, 3)));
+        Program.Check("линия ровная — решает, когда я сильнее соперника: рано — драться, поздно — в лейт",
+            early is { Goal: DraftPicture.Plan.Fight, Best: DraftPicture.Span.Early }
+            && late is { Goal: DraftPicture.Plan.Scale, Best: DraftPicture.Span.Late }, $"{early.Trace} / {late.Trace}");
+        Program.Check("слабее на линии, но сильнее рано — ни драться, ни тянуть; всё ровно — так и сказано",
+            Duel(-12, (3, 0, -3)).Goal == DraftPicture.Plan.Even && Duel(0, flat) is { Goal: DraftPicture.Plan.Even, Best: null, PlanTag: "" }, "");
+        Program.Check("причина называет соперника и отрезок; соперник не известен — решение всё равно есть",
+            late.PlanWhy.Contains(DataDragon.Name(Zed)) && late.PlanWhy.Contains(Loc.T("comp.tempoLate"))
+            && Duel(12, flat, opp: null) is { Goal: DraftPicture.Plan.Fight, PlanWhy.Length: > 0 }, late.PlanWhy);
+        var bot = DraftPicture.Build(plain, 222, allies, engage, "emerald", (_, _) => flat, (_, _, r) => r == "support" ? -30 : 10);
+        Program.Check("на боте линия — двое на двое: слабый саппорт перевешивает сильного стрелка",
+            bot.LaneLead == -10 && bot.Goal == DraftPicture.Plan.Scale, bot.Trace);
+        var (a, b) = (ChampProfiles.LaneLead(39, 136, "mid"), ChampProfiles.LaneLead(136, 39, "mid"));
+        Program.Check("Ирелия на линии сильнее Аурелиона Сола, и наоборот это минус", a > 15 && b < -15, $"{a} / {b}");
+        hold = Build(plain);
         Program.Check("низкий ранг играет дольше высокого", Build(plain, "silver").Lean > Build(plain, "master").Lean, "");
         Program.Check("лесник и те, кто начинает драку, видны; у Эш рывка нет",
             hold.Jungler == 32 && hold.Ganks && hold.Engagers >= 2 && hold.Immobile, hold.Trace);
@@ -57,6 +76,22 @@ internal static class Picture
         Program.Check("без картины драфта подбор прежний", old?.Swaps.All(s => s.To != Bloodline) == true, Program.Show(old));
         var few = Legend(300, 165);
         Program.Check("игр мало — руну не трогаем", Adapt(few, Build(few))?.Swaps.All(s => s.To != Bloodline) == true, "");
+
+        // ── Цифры равны — решает план ───────────────────────────────────────
+        const int Absolute = 8233, Transcendence = 8210;
+        ChampStats Sorc(int absoluteWins) => Program.Ashe_([Absolute, 8237], sub: 8200, subPick: new() { [8200] = 95 }, perkVs: new()
+        {
+            [222] = Foe((Absolute, 40000, absoluteWins), (Transcendence, 40000, 20000), (8237, 40000, 20000), (8236, 40000, 20000)),
+        });
+        DraftPicture Want(DraftPicture.Plan g) => Build(plain) with { Goal = g, Lean = g == DraftPicture.Plan.Scale ? 0.6 : -0.6 };
+        var scale = Adapt(Sorc(20000), Want(DraftPicture.Plan.Scale));
+        var fight = Adapt(Sorc(20000), Want(DraftPicture.Plan.Fight));
+        var clear = Adapt(Sorc(21000), Want(DraftPicture.Plan.Scale));
+        bool Has(RuneAdvisor.Advice? x, int r) => x?.Choice.Page.Secondary.Contains(r) == true;
+        Program.Check("руны равны: в лейт — те, что раскрываются поздно, драться — прежние ранние",
+            Has(scale, Transcendence) && Has(scale, 8236) && Has(fight, Absolute) && Has(fight, 8237),
+            $"{Program.Show(scale)} / {Program.Show(fight)}");
+        Program.Check("…а с ранней выигрывают заметно чаще — план её не трогает", Has(clear, Absolute), Program.Show(clear));
 
         // ── Космическое знание ──────────────────────────────────────────────
         ChampStats Insp(int jackWins) => Program.Ashe_([Biscuits, Jack], sub: 8300, subPick: new() { [8300] = 95 }, perkVs: new()

@@ -8,6 +8,9 @@
   • сила по длине игры на КАЖДОЙ роли (таблица duration_wr);
   • частые тяжёлые и лёгкие соперники по линии (таблица matchup) и на каком
     складе соперников чемпион проседает — это и есть «чего ему не хватает»;
+  • линия: на сколько чаще чемпион её выигрывает, чем проигрывает, — в среднем
+    и против частых соперников (lane_* таблицы matchup; программа этих полей не
+    получает, поэтому сводка — здесь);
   • осколки, которые на нём правда берут (таблица rune_page, если база с ней
     есть: осколков в файлах связок нет).
 
@@ -17,7 +20,7 @@
 играх. Запускать заново после каждого патча.
 
     python pipeline/build_rune_profiles.py --db data.db --runes DIR \\
-        [--pages rune_pages.db] [--out assets/champ-profiles.json] [--report FILE]
+        [--pages rune_pages.db] [--lanes matchup.db] [--out assets/champ-profiles.json] [--report FILE]
 
 --runes — папка с файлами связок (выход export_runes.py), --db — база программы.
 Только стандартная библиотека.
@@ -48,6 +51,9 @@ TEMPO_CONF, TEMPO_MIN = 300, 1000
 # Склад соперника считается слабостью или силой от стольких п.п. и сигм.
 WEAK_PP, WEAK_SIGMA = 0.7, 3.0
 SHARD_MIN_GAMES = 300
+# Линия: против соперника пишем, если игр от LANE_PAIR_MIN и итог отличается от
+# ожидаемого по двум средним хотя бы на LANE_PAIR_PP; вес «как ожидалось» — LANE_CONF игр.
+LANE_PAIR_MIN, LANE_PAIR_PP, LANE_CONF = 300, 3, 300
 
 DASH = re.compile(r"\b(dash(es|ing)?|leaps?|leaping|blinks?|lunges?|lunging|vaults?|tumbles?|"
                   r"jumps?|slides?|somersaults?|charges? (?!of|up|for)|teleports?|propel|"
@@ -207,6 +213,34 @@ def matchups(con, kits, tempo):
     return out
 
 
+def lanes_by_role(path: str | None) -> dict:
+    """(чемпион, роль) → (выиграно минус проиграно линий, % игр; {соперник: поправка})."""
+    if not path:
+        return {}
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    pair = collections.defaultdict(dict)
+    for c, r, v, g, net in con.execute(
+            "SELECT champion_id, role, vs_champion_id, SUM(lane_games), SUM(lane_won) - SUM(lane_lost) "
+            "FROM matchup GROUP BY 1,2,3 HAVING SUM(lane_games) > 0"):
+        pair[(c, r)][v] = (g, 100.0 * net / g)
+    avg = {}
+    for key, foes in pair.items():
+        games = sum(g for g, _ in foes.values())
+        if games >= MIN_ROLE_GAMES:
+            avg[key] = sum(g * n for g, n in foes.values()) / games
+    out = {}
+    for (c, r), mine in avg.items():
+        vs = {}
+        for v, (g, net) in pair[(c, r)].items():
+            if g < LANE_PAIR_MIN or (v, r) not in avg:
+                continue
+            d = (net - (mine - avg[(v, r)])) * g / (g + LANE_CONF)
+            if abs(d) >= LANE_PAIR_PP:
+                vs[v] = round(d)
+        out[(c, r)] = (round(mine, 1), vs)
+    return out
+
+
 def shards_by_role(path: str | None) -> tuple[dict, dict, str]:
     """Осколки: доли по трём ячейкам и разница побед с самым ходовым осколком ячейки.
 
@@ -288,6 +322,7 @@ def main():
     ap.add_argument("--db", required=True)
     ap.add_argument("--runes", required=True)
     ap.add_argument("--pages", help="база с rune_page — ради осколков")
+    ap.add_argument("--lanes", help="база, где в matchup есть lane_* — ради силы на линии")
     ap.add_argument("--version")
     ap.add_argument("--out", default="assets/champ-profiles.json")
     ap.add_argument("--report")
@@ -305,6 +340,7 @@ def main():
     lanes = matchups(con, kits, tempo)
     shards, shard_edge, shard_patches = shards_by_role(a.pages)
     shares = rune_shares(a.runes)
+    leads = lanes_by_role(a.lanes)
 
     champs = {}
     for cid in sorted(kits):
@@ -317,6 +353,8 @@ def main():
             row = {n: lane[n] for n in ("hard", "easy", "weak", "strong") if lane[n]}
             if (cid, r) in tempo:
                 row["tempo"] = tempo[(cid, r)]
+            if (cid, r) in leads:
+                row["lane"], row["laneVs"] = leads[(cid, r)]
             if (cid, r) in shards:
                 row["shards"] = shards[(cid, r)]
                 row["shardWr"] = shard_edge[(cid, r)]
@@ -344,6 +382,7 @@ def main():
     gaps = {
         "нет ни одной роли от %d игр" % MIN_ROLE_GAMES: [name(c) for c, v in champs.items() if not v["roles"]],
         "связка есть, силы по длине игры нет": [f"{name(c)} ({r})" for c, v in champs.items() for r, x in v["roles"].items() if "tempo" not in x],
+        "связка есть, силы на линии нет": [f"{name(c)} ({r})" for c, v in champs.items() for r, x in v["roles"].items() if "lane" not in x],
         "связка есть, осколков нет": [f"{name(c)} ({r})" for c, v in champs.items() for r, x in v["roles"].items() if "shards" not in x],
         "связка есть, файла рун нет": [f"{name(c)} ({r})" for c, v in champs.items() for r in v["roles"] if (c, r) not in shares],
     }

@@ -19,7 +19,8 @@ internal static class Drafts
     private sealed class Tally
     {
         public int Runs, Any, Keystone, Minor, Shard, Tree, Items;
-        public Dictionary<string, int> Swaps = [], Why = [];
+        public Dictionary<string, int> Swaps = [], Plans = [];
+        public int ByPlan;
     }
 
     public static void Run(RecommendationEngine engine, string db, string dir, int count, string outPath)
@@ -84,6 +85,8 @@ internal static class Drafts
     {
         var t = tally.TryGetValue(role, out var x) ? x : tally[role] = new Tally();
         t.Runs++;
+        t.Plans[pic.PlanHead] = t.Plans.GetValueOrDefault(pic.PlanHead) + 1;
+        if (now.Swaps.Any(w => w.Why == Loc.T("runes.planLateEqual") || w.Why == Loc.T("runes.planEarlyEqual"))) t.ByPlan++;
         var (a, b) = (was.Choice.Page, now.Choice.Page);
         if (!Sweep.Legal(b)) odd.Add(label + ": недопустимая страница");
         var ks = was.Choice.Keystone != now.Choice.Keystone;
@@ -138,6 +141,7 @@ internal static class Drafts
         foreach (var (role, t) in tally)
         {
             sb.AppendLine($"\n── {role}: советов {t.Runs}, изменилось {P(t.Any, t.Runs)}; главная руна {P(t.Keystone, t.Runs)}, мелкие {P(t.Minor, t.Runs)}, осколки {P(t.Shard, t.Runs)}, дерево {P(t.Tree, t.Runs)}, предметы {P(t.Items, t.Runs)}");
+            sb.AppendLine($"   планы: {string.Join(", ", t.Plans.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {P(k.Value, t.Runs)}"))}; руна или осколок под план: {P(t.ByPlan, t.Runs)}");
             sb.AppendLine("   " + string.Join("; ", t.Swaps.OrderByDescending(k => k.Value).Take(22).Select(k => $"{k.Key} {k.Value}")));
         }
         sb.AppendLine($"\nСТРАННОСТИ: {odd.Count}");

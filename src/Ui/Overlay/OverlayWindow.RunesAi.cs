@@ -123,9 +123,10 @@ public partial class OverlayWindow
 
         var enemies = _lastDraft?.TheirTeam
             .Select(p => p.EffectiveChampionId).Where(x => x != 0).Distinct().ToList() ?? [];
+        var picture = done && _runeStats is { } rs ? DraftPictureFor(rs) : null;
         _runeAdvice = done && _engine is not null && RuneIcons.Loaded && _runeStats is { } stats
             ? RuneAdvisor.Adapt(stats, _runeChampId, enemies, LaneOpponent(), LaneFoes(),
-                                id => _engine.DamageShare(id), RuneIcons.SlotOf, DraftPictureFor(stats))
+                                id => _engine.DamageShare(id), RuneIcons.SlotOf, picture)
             : null;
 
         if (_runeAdvice is { } adv)
@@ -158,6 +159,9 @@ public partial class OverlayWindow
                 IsAi = true,
                 BorderBrush = card.BorderBrush == RuneOffEdge ? RuneAiEdge : card.BorderBrush,
                 KeystoneRing = newKeystone ? AiBrush : Brushes.Transparent,
+                PlanHead = picture?.PlanHead ?? "",
+                PlanWhy = Capitalize(picture?.PlanWhy ?? ""),
+                PlanTag = picture?.PlanTag ?? "",
                 WhyHead = news ? Loc.T("runes.aiTipHead") : Capitalize(Loc.T("runes.aiRunesCovered")),
                 WhyItems = RuneWhy(adv, newKeystone ? _runeChoices[0].Keystone : 0),
             };

@@ -251,9 +251,9 @@ public static partial class BuildAdvisor
         var damageFirst = all
             .OrderByDescending(n => n.Weight + (n.Defense ? 0 : 0.6)).ToList();
 
-        // Линия лёгкая, и никто не прыгнет — сначала урон: преимущество на линии
+        // План — драться, и никто не прыгнет — сначала урон: преимущество на линии
         // живёт, пока его тратят. Во всех прочих случаях — сначала выжить.
-        if (draft is { Lane: DraftPicture.Plan.Press } && burst < 2 && comp.Style != ChampionTraits.Arch.Dive)
+        if (draft is { Goal: DraftPicture.Plan.Fight } && burst < 2 && comp.Style != ChampionTraits.Arch.Dive)
             (safeFirst, damageFirst) = (damageFirst, safeFirst);
 
         var res = new List<Adapted>();
