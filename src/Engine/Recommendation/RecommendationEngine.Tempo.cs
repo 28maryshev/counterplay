@@ -21,6 +21,8 @@ public sealed partial class RecommendationEngine
     private const double TEMPO_EARLY = 2.5, TEMPO_LATE = -1.0, TEMPO_HYPER = -2.5;
 
     private Dictionary<int, (double Early, double Mid, double Late)>? _tempo;
+    // То же по ролям: один чемпион лесником силён рано, а в миде — поздно.
+    private Dictionary<(int Champ, string Role), (double Early, double Mid, double Late)>? _tempoRole;
     private bool _tempoTried;
 
     /// Сила чемпиона по отрезкам (до 25, 25–35, после 35 минут), пп к его
@@ -29,6 +31,13 @@ public sealed partial class RecommendationEngine
     {
         EnsureTempo();
         return _tempo is not null && _tempo.TryGetValue(champId, out var t) ? t : null;
+    }
+
+    /// Сила по отрезкам на роли; роль не известна или игр на ней мало — общая.
+    public (double Early, double Mid, double Late)? Tempo(int champId, string role)
+    {
+        EnsureTempo();
+        return _tempoRole is not null && _tempoRole.TryGetValue((champId, role), out var t) ? t : Tempo(champId);
     }
 
     /// Сумма силы по отрезкам у команды (только чемпионы с данными); null — данных
@@ -56,16 +65,20 @@ public sealed partial class RecommendationEngine
             if (chk.ExecuteScalar() is null) return;
             using var cmd = _db.CreateCommand();
             cmd.CommandText = $@"
-                SELECT champion_id, bucket, SUM(games*{PW}), SUM(wins*{PW}) FROM duration_wr
-                WHERE tier_bucket=@t AND patch IN (@p1,@p2,@p3) GROUP BY champion_id, bucket";
+                SELECT champion_id, bucket, SUM(games*{PW}), SUM(wins*{PW}), role FROM duration_wr
+                WHERE tier_bucket=@t AND patch IN (@p1,@p2,@p3) GROUP BY champion_id, role, bucket";
             cmd.Parameters.AddWithValue("@t",  TierBucket);
             cmd.Parameters.AddWithValue("@p1", _p1);
             cmd.Parameters.AddWithValue("@p2", _p2);
             cmd.Parameters.AddWithValue("@p3", _p3);
-            var rows = new List<(int, int, double, double)>();
+            var rows = new List<(int Champ, int Bucket, double Games, double Wins, string Role)>();
             using (var rd = cmd.ExecuteReader())
-                while (rd.Read()) rows.Add((rd.GetInt32(0), rd.GetInt32(1), rd.GetDouble(2), rd.GetDouble(3)));
-            _tempo = BuildTempo(rows);
+                while (rd.Read()) rows.Add((rd.GetInt32(0), rd.GetInt32(1), rd.GetDouble(2), rd.GetDouble(3), rd.GetString(4)));
+            _tempo = BuildTempo(rows.Select(r => (r.Champ, r.Bucket, r.Games, r.Wins)));
+            _tempoRole = rows.GroupBy(r => r.Role)
+                .SelectMany(g => BuildTempo(g.Select(r => (r.Champ, r.Bucket, r.Games, r.Wins)))
+                    .Select(kv => (Key: (kv.Key, g.Key), kv.Value)))
+                .ToDictionary(x => x.Key, x => x.Value);
             ChampionTraits.EarlyPowerData = EarlyFromTempo(_tempo);
             Log.Write($"сила по времени: {_tempo.Count} чемпионов из duration_wr");
         }

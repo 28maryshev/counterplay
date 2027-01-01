@@ -70,6 +70,8 @@
     <EmbeddedResource Include="assets\i18n\*.json" />
     <!-- Перевод справочника рун на языки, которых у Riot нет (RuneIcons.Translation.cs). -->
     <EmbeddedResource Include="assets\runes\*.json" />
+    <!-- Профили чемпионов для Counterplay AI (pipeline/build_rune_profiles.py). -->
+    <EmbeddedResource Include="assets\champ-profiles.json" />
   </ItemGroup>
 
   <!-- Секрет телеметрии: передаётся при сборке (-p:TelemetrySecret=…), в коде и в

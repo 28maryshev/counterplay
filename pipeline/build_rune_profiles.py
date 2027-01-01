@@ -98,7 +98,7 @@ def kit(c: dict) -> dict:
     return {
         "melee": st["attackrange"] < 300,
         "range": int(st["attackrange"]),
-        "dash": 0 if c["id"] in NO_DASH else max(c["id"] in HAS_DASH, sum(bool(DASH.search(plain(t))) for t in text[:3])),
+        "dash": 0 if c["id"] in NO_DASH else max(int(c["id"] in HAS_DASH), sum(bool(DASH.search(plain(t))) for t in text[:3])),
         "ultDash": bool(DASH.search(plain(ult))),
         "slow": any(re.search("slow", s, re.I) for s in status),
         "hardCc": any(HARD.search(s) for s in status) or bool(HARD.search(passive)),
@@ -200,25 +200,49 @@ def matchups(con, kits, tempo):
     return out
 
 
-def shards_by_role(path: str | None) -> tuple[dict, str]:
+def shards_by_role(path: str | None) -> tuple[dict, dict, str]:
+    """Осколки: доли по трём ячейкам и разница побед с самым ходовым осколком ячейки.
+
+    Разница — внутри одного кейстоуна: иначе осколок получал бы заслугу руны, с
+    которой его берут."""
     if not path:
-        return {}, ""
+        return {}, {}, ""
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     acc = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
-    for c, r, sh, g, w in con.execute("SELECT champion_id, role, shards, SUM(games), SUM(wins) FROM rune_page GROUP BY 1,2,3"):
+    for c, r, ks, sh, g, w in con.execute(
+            "SELECT champion_id, role, keystone, shards, SUM(games), SUM(wins) FROM rune_page GROUP BY 1,2,3,4"):
         for row, s in enumerate(sh.split(",")):
-            a = acc[(c, r)][(row, int(s))]
+            a = acc[(c, r)][(ks, row, int(s))]
             a[0] += g
             a[1] += w
     patches = ",".join(p for (p,) in con.execute("SELECT DISTINCT patch FROM rune_page ORDER BY 1"))
-    out = {}
+    share, edge = {}, {}
     for key, v in acc.items():
-        total = sum(g for (row, _), (g, _) in v.items() if row == 0)
+        by = [collections.Counter() for _ in range(3)]
+        for (_, row, s), (g, _w) in v.items():
+            by[row][s] += g
+        total = sum(by[0].values())
         if total < SHARD_MIN_GAMES:
             continue
-        out[key] = [{s: round(100 * g / total) for (rw, s), (g, _) in sorted(v.items()) if rw == row and g / total >= 0.03}
-                    for row in range(3)]
-    return out, patches
+        share[key] = [{s: round(100 * g / total) for s, g in sorted(b.items()) if g / total >= 0.03} for b in by]
+        edge[key] = []
+        for row, b in enumerate(by):
+            top, out = b.most_common(1)[0][0], {}
+            for s in share[key][row]:
+                if s == top:
+                    continue
+                n = d = 0.0
+                for ks in {k for k, rw, _ in v if rw == row}:
+                    g1, w1 = v.get((ks, row, s), (0, 0))
+                    g0, w0 = v.get((ks, row, top), (0, 0))
+                    if g1 and g0:
+                        h = 2 * g1 * g0 / (g1 + g0)
+                        n += h
+                        d += h * 100 * (w1 / g1 - w0 / g0)
+                if n >= SHARD_MIN_GAMES:
+                    out[s] = [round(d / n, 1), int(n)]
+            edge[key].append(out)
+    return share, edge, patches
 
 
 def rune_shares(folder: str) -> dict:
@@ -272,7 +296,7 @@ def main():
     con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     tempo = tempo_by_role(con)
     lanes = matchups(con, kits, tempo)
-    shards, shard_patches = shards_by_role(a.pages)
+    shards, shard_edge, shard_patches = shards_by_role(a.pages)
     shares = rune_shares(a.runes)
 
     champs = {}
@@ -288,6 +312,7 @@ def main():
                 row["tempo"] = tempo[(cid, r)]
             if (cid, r) in shards:
                 row["shards"] = shards[(cid, r)]
+                row["shardWr"] = shard_edge[(cid, r)]
             roles[r] = row
         flags = [f for f in ("melee", "slow", "hardCc", "ultCc", "ultDash", "dot", "sustain", "tank", "assassin", "mage") if k[f]]
         champs[cid] = {"kit": flags, "dash": k["dash"], "ult": k["ult"], "ultCd": k["ultCd"],
