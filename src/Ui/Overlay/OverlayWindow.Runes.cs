@@ -87,7 +87,9 @@ public partial class OverlayWindow
         public string PlanTag { get; init; } = "";
         public Visibility PlanVis => PlanHead.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility PlanTagVis => PlanTag.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        public Thickness AiMiniMargin => new(0, PlanTag.Length > 0 ? 1 : 5, 0, 0);
+        /// Знак вопроса: у готового подбора (пока шкала — объяснять нечего).
+        public Visibility HintVis => IsAi && Index >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Thickness AiMiniMargin => new(0, HintVis == Visibility.Visible ? 1 : 5, 0, 0);
         public Visibility PlanWhyVis => PlanWhy.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         public string WhyHead { get; init; } = "";
         public IReadOnlyList<WhyItemVm> WhyItems { get; init; } = [];

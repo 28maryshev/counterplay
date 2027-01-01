@@ -172,9 +172,21 @@
             <TextBlock Text="{loc:T runes.aiRunesLabel}" Visibility="{Binding FillVis}"
                        HorizontalAlignment="Left" Style="{StaticResource AiFillCaption}"/>
             <!-- План коротко — в зазоре между знаком и рунами: карточка той же высоты. -->
-            <TextBlock Text="{Binding PlanTag}" Visibility="{Binding PlanTagVis}"
-                       Height="11" Margin="0,1,0,0" Foreground="#F0D48A"
-                       FontFamily="{StaticResource UiFont}" FontSize="8.5"/>
+            <!-- Знак вопроса — как у строки предметов (владелец, 01.01.2027): под ним та
+                 же подсказка, что у всей карточки, и видно, что она есть. -->
+            <StackPanel Orientation="Horizontal" Height="12" Margin="0,1,0,0"
+                        Visibility="{Binding HintVis}">
+              <TextBlock Text="{Binding PlanTag}" Visibility="{Binding PlanTagVis}"
+                         MaxWidth="82" TextTrimming="CharacterEllipsis" Margin="0,0,4,0"
+                         VerticalAlignment="Center" Foreground="#F0D48A"
+                         FontFamily="{StaticResource UiFont}" FontSize="8.5"/>
+              <Border x:Name="AiHint" Width="12" Height="12" CornerRadius="6" Cursor="Help"
+                      Background="#2236D6E7" BorderBrush="#5536D6E7" BorderThickness="1">
+                <TextBlock Text="?" FontFamily="{StaticResource UiFont}"
+                           FontSize="8" FontWeight="Bold" Foreground="#36D6E7"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </StackPanel>
             <ItemsControl ItemsSource="{Binding AiMini}" Margin="{Binding AiMiniMargin}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>

@@ -664,6 +664,18 @@ internal static class Program
               && cut is { Icon: not null } && cut.Text.Contains(instead)
               && cut.NameBrush is SolidColorBrush cb && cb.Color == System.Windows.Media.Color.FromRgb(0x36, 0xD6, 0xE7),
               $"{ai.Vm?.WhyHead} | " + string.Join(" / ", ai.Vm?.WhyItems.Select(x => $"{x.Name}: {x.Text.Replace("\n", " · ")}") ?? []));
+        // Владелец (01.01.2027): «почему-то нет иконок для подписей» — об осколках;
+        // «иконка вопроса должна быть у рун тоже».
+        RuneIcons.WarmAsync(CancellationToken.None).GetAwaiter().GetResult();
+        var shardVm = typeof(OverlayWindow).GetMethod("WhyShard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        int[] bare = [.. new[] { 5001, 5005, 5007, 5008, 5010, 5011, 5013 }.Where(s =>
+            ((OverlayWindow.WhyItemVm)shardVm.Invoke(null, [s, System.Windows.Media.Brushes.White, ""])!).Icon is null)];
+        Check("у каждого осколка в подсказке есть иконка", bare.Length == 0, string.Join(", ", bare));
+        ai.Cp.ApplyTemplate();
+        var hint = ai.Cp.ContentTemplate.FindName("AiHint", ai.Cp) as FrameworkElement;
+        var right = hint?.TransformToAncestor(ai.Cp).Transform(new System.Windows.Point(hint.ActualWidth, 0)).X ?? 0;
+        Check("на карточке рядом с планом — знак вопроса, внутри карточки",
+              hint is { IsVisible: true, ActualWidth: > 0 } && right <= ai.Cp.ActualWidth - 8, $"{right:0} из {ai.Cp.ActualWidth:0}");
         var page = Call(w, "PageAt", sel) as RunePage;
         Check("подбор выбран сам, «Применить» отдаёт его страницу",
               sel == 1 && page is not null && page.Perks.Contains(RuneAdvisor.CutDown) && page.Shards[2] == RuneAdvisor.ShardTenacity,

@@ -260,9 +260,10 @@ public partial class OverlayWindow
     private static WhyItemVm WhyRune(int rune, Brush brush, params string[] lines) =>
         new(RuneIcons.Icon(rune), RuneIcons.NameOf(rune), brush, string.Join("\n", lines.Where(l => l.Length > 0)));
 
-    /// Осколок: названий в справочнике Riot нет — свои строки.
+    /// Осколок: названий в справочнике Riot нет — свои строки. Картинка лежит отдельно
+    /// от рун (RuneIcons.Art), поэтому Cached, а не Icon — тот осколков не знает.
     private static WhyItemVm WhyShard(int shard, Brush brush, string text) =>
-        new(RuneIcons.Icon(shard),
+        new(RuneIcons.Cached(shard),
             Loc.T(shard switch
             {
                 RuneAdvisor.ShardHealth        => "runes.shardHealth",
