@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Bu kadroya göre büyüler herkes seçimini kilitleyince görünür",
-    "aiOften": "Şunlara karşı her zamankinden daha sık seçiliyor: {0}",
-    "aiSame": "Bu rakiplere karşı da en çok alışılmış ikili seçiliyor"
+    "aiShare": "Bu şampiyonla oynanan maçların %{0}'inde seçiliyor",
+    "aiMore": "Her zamankinden daha sık, şunlara karşı: {0}",
+    "aiLess": "Her zamankinden daha az, şunlara karşı: {0}",
+    "aiUsual": "Alışılmış ikili",
+    "aiNext": "En yakın diğer ikili",
+    "aiWon": "Bu beş rakibe birlikte bakınca alışılmış ikilinin önüne geçti",
+    "aiHeld": "Bu beş rakibe karşı başka hiçbir ikili onu geçemedi",
+    "aiWr": "Kazanma oranı belirledi: “{1}” ikilisinden %{0} daha sık kazanıyor",
+    "guessCc": "Muhtemelen kitle kontrolü yüzünden: {0}",
+    "guessBurst": "Muhtemelen ani hasar yüzünden: {0}",
+    "guessHeal": "Muhtemelen iyileştirme yüzünden: {0}"
+  },
+  "aiTip": {
+    "runes": "Draftın temposuna ve şampiyonun kazandıran kurulumlarına dayanır, dalların bir kısmını rakiplere göre ayarlar",
+    "items": "Şampiyonun işe yarayan build'ini alır ve rakiplerin hasarına, iyileştirmesine, kalkanlarına ve kontrolüne göre yuvaları değiştirir — yalnızca gerçekten alınan eşyalarla",
+    "spells": "Benzer eşleşmelerde bu şampiyonda daha sık alınan büyü ikilisini seçer",
+    "warn": "Bu bir yol göstericidir, kural değil: algoritma genel kalıplarla çalışır ve bazen yanılır. Oyunun gidişatına göre karar ver."
   },
   "autostart": {
     "notice": "Counterplay artık Windows ile başlıyor ve sistem tepsisinde sessizce bekliyor — pencere yalnızca şampiyon seçiminde açılır. Tepsi menüsünden kapatabilirsin.",

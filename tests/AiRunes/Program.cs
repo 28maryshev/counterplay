@@ -109,6 +109,9 @@ internal static class Program
                 return Done();
             }
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // Тема программы: без неё подсказки на снимках выходят белыми.
+            System.Windows.Application.Current!.Resources.MergedDictionaries.Add(new ResourceDictionary
+            { Source = new Uri("/Counterplay;component/src/Ui/Theme.xaml", UriKind.Relative) });
             Window(engine, Environment.GetEnvironmentVariable("CP_SNAP"));
             app.Shutdown();
         }
@@ -716,6 +719,18 @@ internal static class Program
             Snap(w, snap, "runes-ai-2-ready.png");
             SnapRuneTip(w, snap, "runes-ai-3-tip.png");
         }
+
+        // ── 8а. Подсказки: чей совет, как устроен, предупреждение ───────────
+        SpellIcons.LoadAsync(Loc.DDragonLocale, CancellationToken.None).GetAwaiter().GetResult();
+        Tips.Rules(Tanky);
+        w.ShowRunes(Paths.Kog(phase: 12, phaseWr: 53.5) with
+        {
+            SpellPairs = [new(4, 7, 5500, 50.2), new(4, 1, 2500, 50.4), new(4, 21, 900, 49.8)],
+            SpellVs = Tips.Versus(Tanky, 1.3),
+        }, 96, DataDragon.Name(96), "adc", null);
+        Settle();
+        Tips.InWindow(w, Cards(w).First(c => c.Vm.IsAi).Vm);
+        if (snap is { Length: > 0 }) Snap(w, snap, "spells.png");
 
         // ── 9. Выбрал сам до конца пиков ────────────────────────────────────
         Draft(Jinx, Tanky, 3);

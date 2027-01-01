@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Les sorts pour cette compo apparaîtront quand tout le monde aura verrouillé son champion",
-    "aiOften": "Pris plus souvent que d'habitude contre {0}",
-    "aiSame": "La paire habituelle est aussi la plus courante contre ces ennemis"
+    "aiShare": "Prise dans {0}% des parties sur ce champion",
+    "aiMore": "Plus souvent que d'habitude contre : {0}",
+    "aiLess": "Moins souvent que d'habitude contre : {0}",
+    "aiUsual": "Paire habituelle",
+    "aiNext": "L'autre paire la plus proche",
+    "aiWon": "Contre ces cinq-là réunis, elle passe devant la paire habituelle",
+    "aiHeld": "Contre ces cinq-là, aucune autre paire ne passe devant",
+    "aiWr": "Le taux de victoire a tranché : elle gagne {0}% plus souvent que « {1} »",
+    "guessCc": "Sans doute à cause des contrôles : {0}",
+    "guessBurst": "Sans doute à cause des dégâts explosifs : {0}",
+    "guessHeal": "Sans doute à cause des soins : {0}"
+  },
+  "aiTip": {
+    "runes": "S'appuie sur le tempo du draft et les configurations gagnantes du champion, et adapte une partie des branches aux ennemis",
+    "items": "Prend une build qui marche sur le champion et change des emplacements selon les dégâts, les soins, les boucliers et les contrôles ennemis, uniquement avec des objets vraiment achetés",
+    "spells": "Choisit la paire de sorts la plus souvent prise sur ce champion dans des matchups similaires",
+    "warn": "C'est un repère, pas un dogme : l'algorithme suit des tendances générales et se trompe parfois. Adapte-toi à la partie."
   },
   "autostart": {
     "notice": "Counterplay démarre désormais avec Windows et attend dans la zone de notification — la fenêtre n'apparaît qu'à la sélection. Désactivable à tout moment dans le menu.",

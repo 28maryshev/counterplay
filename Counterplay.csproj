@@ -94,6 +94,7 @@
   <!-- Окна своих рун и предметов внутренние; проверка нажимает в них напрямую. -->
   <ItemGroup>
     <InternalsVisibleTo Include="OwnLoadout" />
+    <InternalsVisibleTo Include="AiRunes" />
     <InternalsVisibleTo Include="SandboxPanel" />
   </ItemGroup>
 

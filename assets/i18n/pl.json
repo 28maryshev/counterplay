@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Czary pod ten skład pojawią się, gdy wszyscy zatwierdzą wybór",
-    "aiOften": "Częściej niż zwykle wybierane przeciwko: {0}",
-    "aiSame": "Przeciwko tym wrogom też najczęściej wybiera się zwykłą parę"
+    "aiShare": "Wybierana w {0}% gier na tym bohaterze",
+    "aiMore": "Częściej niż zwykle przeciwko: {0}",
+    "aiLess": "Rzadziej niż zwykle przeciwko: {0}",
+    "aiUsual": "Zwykła para",
+    "aiNext": "Najbliższa inna para",
+    "aiWon": "Przeciwko tej piątce razem wyprzedza zwykłą parę",
+    "aiHeld": "Przeciwko tej piątce nie wyprzedziła jej żadna inna para",
+    "aiWr": "Zdecydował współczynnik zwycięstw: wygrywa o {0}% częściej niż „{1}”",
+    "guessCc": "Prawdopodobnie z powodu kontroli tłumu: {0}",
+    "guessBurst": "Prawdopodobnie z powodu nagłych obrażeń: {0}",
+    "guessHeal": "Prawdopodobnie z powodu leczenia: {0}"
+  },
+  "aiTip": {
+    "runes": "Opiera się na tempie draftu i wygrywających zestawach bohatera, a część gałęzi dopasowuje do wrogów",
+    "items": "Bierze sprawdzony build bohatera i zmienia sloty pod obrażenia, leczenie, tarcze i kontrolę wrogów — tylko na przedmioty, które naprawdę się kupuje",
+    "spells": "Dobiera parę czarów, którą częściej wybiera się na tym bohaterze w podobnych matchupach",
+    "warn": "To wskazówka, a nie dogmat: algorytm działa według ogólnych wzorców i czasem się myli. Kieruj się tym, co dzieje się w grze."
   },
   "tips": [
     "Kontra na linii przeciw bezpośredniemu przeciwnikowi liczy się bardziej niż ogólny winrate postaci.",

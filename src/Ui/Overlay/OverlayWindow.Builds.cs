@@ -59,6 +59,8 @@ public partial class OverlayWindow
         /// (OverlayWindow.BuildWhy.cs). Есть список — общих причин нет.
         public IReadOnlyList<WhyItemVm> WhyItems { get; init; } = [];
         public Visibility WhyItemsVis => WhyItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public AiTipVm? AiTip => AiVis == Visibility.Visible ? AiTipVm.Items : null;
+        public Visibility AiTipVis => AiVis;
         /// План на линию — тот же, что в подсказке рун (DraftPicture.Plan.cs).
         public string PlanHead { get; init; } = "";
         public string PlanWhy { get; init; } = "";

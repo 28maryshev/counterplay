@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Spells for this comp appear once everyone has locked in",
-    "aiOften": "Taken more often than usual against {0}",
-    "aiSame": "The usual pair is also the most common against these enemies"
+    "aiShare": "Taken in {0}% of games on this champion",
+    "aiMore": "More often than usual against: {0}",
+    "aiLess": "Less often than usual against: {0}",
+    "aiUsual": "Usual pair",
+    "aiNext": "Closest other pair",
+    "aiWon": "Came out ahead of the usual pair against these five together",
+    "aiHeld": "No other pair came out ahead of it against these five",
+    "aiWr": "Win rate decided: it wins {0}% more often than “{1}”",
+    "guessCc": "Probably because of crowd control: {0}",
+    "guessBurst": "Probably because of burst damage: {0}",
+    "guessHeal": "Probably because of healing: {0}"
+  },
+  "aiTip": {
+    "runes": "Builds on the draft's tempo and the champion's winning setups, and adapts some of the trees to the enemies",
+    "items": "Takes a working build for the champion and swaps slots to answer enemy damage, healing, shields and crowd control — only with items people really build",
+    "spells": "Picks the pair of spells taken most often on this champion in similar matchups",
+    "warn": "This is a guideline, not a rule: the algorithm works from general patterns and is sometimes wrong. Go by what happens in your game."
   },
   "runes": {
     "inGame": "Applied: {0}",

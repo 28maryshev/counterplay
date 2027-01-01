@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Phép bổ trợ theo đội hình sẽ hiện khi mọi người đã khóa tướng",
-    "aiOften": "Được chọn nhiều hơn bình thường khi gặp {0}",
-    "aiSame": "Khi gặp các đối thủ này, cặp phép quen thuộc vẫn được chọn nhiều nhất"
+    "aiShare": "Được chọn trong {0}% số trận của tướng này",
+    "aiMore": "Nhiều hơn bình thường khi gặp: {0}",
+    "aiLess": "Ít hơn bình thường khi gặp: {0}",
+    "aiUsual": "Cặp quen thuộc",
+    "aiNext": "Cặp khác gần nhất",
+    "aiWon": "Xét chung cả năm đối thủ này, cặp này vượt cặp quen thuộc",
+    "aiHeld": "Khi gặp năm đối thủ này, không cặp nào khác vượt được",
+    "aiWr": "Tỉ lệ thắng quyết định: thắng nhiều hơn {0}% so với “{1}”",
+    "guessCc": "Có lẽ vì khống chế: {0}",
+    "guessBurst": "Có lẽ vì sát thương dồn: {0}",
+    "guessHeal": "Có lẽ vì hồi máu: {0}"
+  },
+  "aiTip": {
+    "runes": "Dựa trên nhịp độ của lượt cấm chọn và các bộ ngọc thắng nhiều của tướng, rồi chỉnh một phần nhánh ngọc theo đối thủ",
+    "items": "Lấy build hiệu quả của tướng và đổi các ô theo sát thương, hồi máu, lá chắn và khống chế của địch — chỉ dùng những món thực sự được lên",
+    "spells": "Chọn cặp phép được dùng nhiều hơn trên tướng này trong các kèo đấu tương tự",
+    "warn": "Đây là gợi ý, không phải chân lý: thuật toán dựa trên quy luật chung và đôi khi sai. Hãy tùy theo diễn biến trận đấu."
   },
   "tips": [
     "Khắc chế trên đường trước đối thủ trực tiếp quan trọng hơn tỉ lệ thắng chung của một tướng.",

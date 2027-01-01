@@ -106,8 +106,7 @@ public partial class OverlayWindow
             wr.Margin = new Thickness(3, 0, 0, 0);
             row.Children.Add(wr);
         }
-        else row.Children.Add(new ContentPresenter
-        { ContentTemplate = (DataTemplate)RunesBar.FindResource("AiMarkTemplate"), Content = "", VerticalAlignment = VerticalAlignment.Center });
+        else row.Children.Add(SpellAiMark(ready: keys is not null));
 
         var card = new Border
         {
@@ -117,17 +116,24 @@ public partial class OverlayWindow
             BorderBrush = done ? LoadoutUi.Green : on ? RuneOnEdge : RuneOffEdge,
             Cursor = keys is null ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.Hand,
         };
-        card.ToolTip = SpellTip(index, keys, pair);
+        card.ToolTip = index == AiSpells
+            ? new System.Windows.Controls.ToolTip
+              {
+                  Content = SpellAiTip(keys is null ? null : _spellAdvice, OnKeys),
+                  ContentTemplate = (DataTemplate)RunesBar.FindResource("SpellAiTip"),
+              }
+            : SpellTip(keys, pair);
+        ToolTipService.SetShowDuration(card, 30000);
         LoadoutUi.OnClick(card, () => ChooseSpells(index));
         return card;
     }
 
-    private string SpellTip(int index, (int D, int F)? keys, SpellPair? pair)
+    private static string SpellTip((int D, int F)? keys, SpellPair? pair)
     {
-        if (keys is not { } k) return Loc.T("spells.aiSoon");
+        if (keys is not { } k) return "";
         var names = $"D — {SpellIcons.NameOf(k.D)}\nF — {SpellIcons.NameOf(k.F)}";
         if (pair is not null) return $"{names}\n{Loc.T("runes.tipBase", pair.Winrate.ToString("0.0"), pair.Games.ToString("N0"))}";
-        return index == AiSpells ? $"{names}\n{(_spellAdvice is { Foes.Count: > 0 } a ? Loc.T("spells.aiOften", string.Join(", ", a.Foes.Select(DataDragon.Name))) : Loc.T("spells.aiSame"))}" : names;
+        return names;
     }
 
     /// Заклинание с буквой клавиши в углу; пустая рамка — подбора ещё нет.

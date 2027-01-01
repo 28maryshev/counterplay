@@ -20,8 +20,19 @@ public static class SpellAdvisor
     /// Вклад врага, который стоит назвать в подсказке.
     private const double Notable = 1.1;
 
+    /// Пара с цифрами для подсказки: доля игр на чемпионе, винрейт и во сколько раз
+    /// чаще обычного её берут против каждого из пяти — от большего к меньшему.
+    public sealed record Side(int A, int B, double Share, double Winrate, IReadOnlyList<(int Foe, double Lift)> Lifts);
+
     /// Foes — враги, из-за которых пару берут чаще; пусто — это и есть самая ходовая.
-    public sealed record Advice(int A, int B, IReadOnlyList<int> Foes);
+    public sealed record Advice(int A, int B, IReadOnlyList<int> Foes)
+    {
+        public required Side Mine { get; init; }
+        /// С кем сравнить: ходовая пара, а если она и выбрана — ближайшая к ней.
+        public Side? Other { get; init; }
+        /// Пара, которая вышла бы вперёд по одной частоте: выбор решил винрейт. Обычно null.
+        public Side? WonByWinrate { get; init; }
+    }
 
     private static double Score(double share, double winrate, double average) =>
         Math.Log(Math.Max(share, 1e-6)) + PerPoint * Math.Clamp(winrate - average, -MaxPoints, MaxPoints);
@@ -45,12 +56,24 @@ public static class SpellAdvisor
         var plain = usual.Select(p => Score(p.Share, p.Winrate, average)).ToList();
         var here = plain.Select((s, i) => s + enemies.Sum(e => Math.Log(Math.Max(data.Foes[e][i], 0.01)))).ToList();
         int top = plain.IndexOf(plain.Max()), best = here.IndexOf(here.Max());
-        if (best == top) return new(usual[best].A, usual[best].B, []);
+
+        Side Of(int i) => new(usual[i].A, usual[i].B, usual[i].Share, usual[i].Winrate,
+            [.. enemies.Select(e => (e, data.Foes[e][i])).OrderByDescending(x => x.Item2)]);
+        var often = usual.Select((p, i) => here[i] - plain[i] + Score(p.Share, average, average)).ToList();
+        var byOften = often.IndexOf(often.Max());
+        var next = Enumerable.Range(0, usual.Count).Where(i => i != best).OrderByDescending(i => here[i]).FirstOrDefault(-1);
+        Advice Told(List<int> foes) => new(usual[best].A, usual[best].B, foes)
+        {
+            Mine = Of(best),
+            Other = best != top ? Of(top) : next >= 0 ? Of(next) : null,
+            WonByWinrate = byOften != best ? Of(byOften) : null,
+        };
+        if (best == top) return Told([]);
 
         // Кто перевесил: против кого выбранную берут чаще, чем ходовую.
         var pull = enemies.Select(e => (Foe: e, By: data.Foes[e][best] / Math.Max(data.Foes[e][top], 0.01)))
                           .OrderByDescending(x => x.By).ToList();
         var named = pull.Where(x => x.By >= Notable).Take(3).ToList();
-        return new(usual[best].A, usual[best].B, [.. (named.Count > 0 ? named : pull.Take(1)).Select(x => x.Foe)]);
+        return Told([.. (named.Count > 0 ? named : pull.Take(1)).Select(x => x.Foe)]);
     }
 }

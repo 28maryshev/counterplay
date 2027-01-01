@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Gli incantesimi per questa composizione appaiono quando tutti hanno confermato",
-    "aiOften": "Scelti più spesso del solito contro {0}",
-    "aiSame": "La coppia abituale è anche la più comune contro questi nemici"
+    "aiShare": "Scelta nel {0}% delle partite con questo campione",
+    "aiMore": "Più spesso del solito contro: {0}",
+    "aiLess": "Meno spesso del solito contro: {0}",
+    "aiUsual": "Coppia abituale",
+    "aiNext": "L'altra coppia più vicina",
+    "aiWon": "Contro questi cinque insieme supera la coppia abituale",
+    "aiHeld": "Contro questi cinque nessun'altra coppia la supera",
+    "aiWr": "Ha deciso il win rate: vince il {0}% più spesso di «{1}»",
+    "guessCc": "Probabilmente per i controlli: {0}",
+    "guessBurst": "Probabilmente per i danni esplosivi: {0}",
+    "guessHeal": "Probabilmente per le cure: {0}"
+  },
+  "aiTip": {
+    "runes": "Si basa sul ritmo del draft e sulle configurazioni vincenti del campione, e adatta parte dei rami ai nemici",
+    "items": "Prende una build che funziona sul campione e cambia gli slot in base a danni, cure, scudi e controlli nemici, solo con oggetti che si comprano davvero",
+    "spells": "Sceglie la coppia di incantesimi più usata su questo campione in matchup simili",
+    "warn": "È un'indicazione, non un dogma: l'algoritmo segue schemi generali e a volte sbaglia. Regolati in base alla partita."
   },
   "tips": [
     "Un counter di lane contro il tuo avversario diretto conta più del winrate generale di un campione.",

@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Zauber für diese Aufstellung erscheinen, sobald alle gewählt haben",
-    "aiOften": "Öfter als üblich gewählt gegen {0}",
-    "aiSame": "Auch gegen diese Gegner wird meist das übliche Paar gewählt"
+    "aiShare": "In {0}% der Spiele auf diesem Champion gewählt",
+    "aiMore": "Öfter als üblich gegen: {0}",
+    "aiLess": "Seltener als üblich gegen: {0}",
+    "aiUsual": "Übliches Paar",
+    "aiNext": "Nächstes anderes Paar",
+    "aiWon": "Gegen diese fünf zusammen liegt es vor dem üblichen Paar",
+    "aiHeld": "Gegen diese fünf liegt kein anderes Paar davor",
+    "aiWr": "Die Siegrate hat entschieden: Damit gewinnt man {0}% öfter als mit „{1}“",
+    "guessCc": "Vermutlich wegen Massenkontrolle: {0}",
+    "guessBurst": "Vermutlich wegen Burst-Schaden: {0}",
+    "guessHeal": "Vermutlich wegen Heilung: {0}"
+  },
+  "aiTip": {
+    "runes": "Stützt sich auf das Tempo des Drafts und die erfolgreichen Setups des Champions und passt einen Teil der Bäume an die Gegner an",
+    "items": "Nimmt einen bewährten Build des Champions und tauscht Plätze gegen Schaden, Heilung, Schilde und Kontrolle der Gegner — nur mit Items, die wirklich gebaut werden",
+    "spells": "Wählt das Zauberpaar, das auf diesem Champion in ähnlichen Matchups öfter genommen wird",
+    "warn": "Das ist eine Orientierung, kein Dogma: Der Algorithmus folgt allgemeinen Mustern und irrt sich manchmal. Richte dich nach dem Spiel."
   },
   "autostart": {
     "notice": "Counterplay startet jetzt mit Windows und wartet still im Infobereich — das Fenster erscheint nur bei der Champion-Auswahl. Du kannst das jederzeit im Tray-Menü deaktivieren.",

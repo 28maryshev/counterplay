@@ -67,6 +67,10 @@ public partial class OverlayWindow
         // Подбор под состав: вместо винрейта знак Counterplay AI; пока пики
         // идут — шкала, пустые кружки и блёклая карточка (кроме знака).
         public bool IsAi { get; init; }
+        public AiTipVm? AiTip => IsAi ? AiTipVm.Runes : null;
+        public Visibility AiTipVis => AiVis;
+        public double TipWidth => IsAi ? 400 : 320;
+        public double TipTextWidth => IsAi ? 360 : 250;
         public Visibility WrVis => IsAi ? Visibility.Collapsed : Visibility.Visible;
         public Visibility AiVis => IsAi ? Visibility.Visible : Visibility.Collapsed;
         public Visibility FillVis { get; init; } = Visibility.Collapsed;

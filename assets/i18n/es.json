@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Los hechizos para esta composición aparecerán cuando todos hayan fijado su campeón",
-    "aiOften": "Se eligen más de lo habitual contra {0}",
-    "aiSame": "La pareja habitual también es la más común contra estos enemigos"
+    "aiShare": "Se elige en el {0}% de las partidas con este campeón",
+    "aiMore": "Más de lo habitual contra: {0}",
+    "aiLess": "Menos de lo habitual contra: {0}",
+    "aiUsual": "Pareja habitual",
+    "aiNext": "La otra pareja más cercana",
+    "aiWon": "Contra estos cinco juntos supera a la pareja habitual",
+    "aiHeld": "Contra estos cinco ninguna otra pareja la supera",
+    "aiWr": "Decidió el porcentaje de victorias: gana un {0}% más que «{1}»",
+    "guessCc": "Probablemente por el control: {0}",
+    "guessBurst": "Probablemente por el daño explosivo: {0}",
+    "guessHeal": "Probablemente por las curaciones: {0}"
+  },
+  "aiTip": {
+    "runes": "Se basa en el ritmo del draft y en las configuraciones ganadoras del campeón, y adapta parte de las ramas a los enemigos",
+    "items": "Toma una build que funciona con el campeón y cambia huecos según el daño, las curaciones, los escudos y el control enemigos, solo con objetos que de verdad se compran",
+    "spells": "Elige la pareja de hechizos que más se usa con este campeón en enfrentamientos parecidos",
+    "warn": "Es una orientación, no un dogma: el algoritmo sigue patrones generales y a veces se equivoca. Guíate por la partida."
   },
   "autostart": {
     "notice": "Counterplay ahora se inicia con Windows y espera en la bandeja — solo aparece en la selección de campeones. Puedes desactivarlo cuando quieras en el menú de la bandeja.",

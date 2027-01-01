@@ -157,8 +157,23 @@
   },
   "spells": {
     "aiSoon": "Os feitiços para esta composição aparecem quando todos confirmarem",
-    "aiOften": "Escolhidos mais que o normal contra {0}",
-    "aiSame": "A dupla habitual também é a mais comum contra estes inimigos"
+    "aiShare": "Escolhida em {0}% das partidas com este campeão",
+    "aiMore": "Mais que o normal contra: {0}",
+    "aiLess": "Menos que o normal contra: {0}",
+    "aiUsual": "Dupla habitual",
+    "aiNext": "A outra dupla mais próxima",
+    "aiWon": "Contra estes cinco juntos, passou à frente da dupla habitual",
+    "aiHeld": "Contra estes cinco, nenhuma outra dupla passou à frente",
+    "aiWr": "A taxa de vitória decidiu: vence {0}% mais vezes que “{1}”",
+    "guessCc": "Provavelmente por causa do controle: {0}",
+    "guessBurst": "Provavelmente por causa do dano explosivo: {0}",
+    "guessHeal": "Provavelmente por causa da cura: {0}"
+  },
+  "aiTip": {
+    "runes": "Parte do ritmo do draft e das configurações vencedoras do campeão, e adapta parte das árvores aos inimigos",
+    "items": "Pega uma build que funciona no campeão e troca espaços de acordo com o dano, a cura, os escudos e o controle dos inimigos — só com itens que as pessoas realmente fazem",
+    "spells": "Escolhe a dupla de feitiços mais usada neste campeão em confrontos parecidos",
+    "warn": "É uma orientação, não um dogma: o algoritmo segue padrões gerais e às vezes erra. Guie-se pelo jogo."
   },
   "autostart": {
     "notice": "O Counterplay agora inicia com o Windows e espera na bandeja — a janela só aparece na seleção de campeões. Pode desativar a qualquer momento no menu da bandeja.",
