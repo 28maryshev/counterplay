@@ -892,7 +892,7 @@ internal static partial class Program
         Pump();
         Check("галочка снята — цель снова с сайта", !DonateGoal.Frozen, $"Frozen {DonateGoal.Frozen}");
 
-        var back = Descendants(panel).OfType<Button>().First(b => b.Content as string == "Подбор рун (Counterplay AI)");
+        var back = Descendants(panel).OfType<Button>().First(b => b.Content as string == "Предметы и руны (Counterplay AI)");
         Click(back);
         Pump();
         Click(tab);

@@ -77,6 +77,6 @@ internal static partial class Program
               $"вопросов {asked.Count}, в запасе {Loadouts.Reserve.Count}");
         Hit("Очистить запас");
         Hit("3");
-        Hit("Подбор рун (Counterplay AI)");
+        Hit("Предметы и руны (Counterplay AI)");
     }
 }
