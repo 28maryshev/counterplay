@@ -192,7 +192,11 @@ internal static partial class Program
         p.Page.Sections[core].Name = "Моё";
         p.Click(3143, -1, -1); Wait(0.3);
         Check("щелчок добавляет в сборку, и под другим названием", p.Page.Sections[core].Items.Any(i => i.Id == 3143));
-        Questions(1, p.Close);
+        Questions(1, p.NewPage);
+        Check("«+ Новая» — с тем же набором", p.Page.Sections.Select(s => $"{s.Name}: " + string.Join(",", s.Items.Select(i => $"{i.Id}x{i.Count}"))).SequenceEqual(usual)
+              && p.Page.Name == Loc.T("own.itemsPageN", 2), p.Page.Print());
+        Check("и ничего ещё не записано", Loadouts.ItemsFor(Shen).Count == 1 && !p.Dirty);
+        p.Close();
 
         var none = OverlayWindow.StarterPage(Shen, "top", null);
         Check("данных нет — начальные на месте, остальные разделы пустые", none.Sections is [{ Items.Count: > 5 }, { Kind: SetBlock.Core, Items.Count: 0 }, { Kind: SetBlock.Alt, Items.Count: 0 }], none.Print());

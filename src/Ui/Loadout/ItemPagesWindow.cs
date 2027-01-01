@@ -33,17 +33,20 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     internal Loadouts.ItemPage Page => _page;
     internal int Champ => _champ;
 
-    /// <param name="starter">Чем заполнить самую первую страницу чемпиона.</param>
+    /// <param name="fresh">Новая страница чемпиона с готовым набором. Каждый раз спрашиваем
+    /// заново: данные могли доехать, пока окно открыто.</param>
     /// <param name="exported">Отпечаток страницы, которая уже в клиенте.</param>
-    public ItemPagesWindow(int champ, string champion, Loadouts.ItemPage starter,
-                           Func<Loadouts.ItemPage, Task<Sent>> export, string? exported = null)
+    /// <param name="open">С какой страницы начать; null — с выбранной.</param>
+    public ItemPagesWindow(int champ, string champion, Func<Loadouts.ItemPage> fresh,
+                           Func<Loadouts.ItemPage, Task<Sent>> export, string? exported = null, Loadouts.ItemPage? open = null)
     {
         _exported = exported;
         _champ = champ;
         _export = export;
-        _page = starter;
+        _fresh = fresh;
+        _page = open ?? fresh();
         // Страниц ещё нет, но начатую в прошлый раз не сохранили — она, а не стартовая.
-        Show(LoadoutDrafts.ItemsOf(starter.Id) ?? Loadouts.SelectedFor(champ) ?? LoadoutDrafts.ItemsFor(champ).FirstOrDefault() ?? starter);
+        Show(open ?? Loadouts.SelectedFor(champ) ?? LoadoutDrafts.ItemsFor(champ).FirstOrDefault() ?? _page);
 
         Title = Loc.T("own.itemsTitle", champion);
         Background = new SolidColorBrush(PoolSettingsWindow.Bg);
@@ -131,10 +134,20 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         PageChanged?.Invoke();
     }
 
+    private readonly Func<Loadouts.ItemPage> _fresh;
+
+    /// С полным набором, как первая страница чемпиона (владелец, 01.01), а не пустая.
+    private Loadouts.ItemPage Fresh()
+    {
+        var p = _fresh();
+        p.Name = NextName();
+        return p;
+    }
+
     internal void NewPage()
     {
         if (!Leave()) return;
-        Show(Blank(_champ, NextName()));
+        Show(Fresh());
         RenderAll();
         PageChanged?.Invoke();
     }
@@ -165,7 +178,7 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         RenderFoot();
     }
 
-    /// Пустая страница: три привычных раздела.
+    /// Пустая страница: три привычных раздела, их заполнит готовый набор.
     public static Loadouts.ItemPage Blank(int champ, string name) => new()
     {
         Champ = champ, Name = Loadouts.Clip(name),
@@ -192,8 +205,8 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         _gone = _stored || Dirty ? (Loadouts.ItemsFor(_champ).FirstOrDefault(p => p.Id == _page.Id), Copy(_page)) : null;
         LoadoutDrafts.DropItems(_page.Id);
         Loadouts.RemoveItems(_page.Id);
-        // Удалили последнюю — страниц нет; пустая перед глазами пока ничья.
-        Show(Loadouts.SelectedFor(_champ) ?? Blank(_champ, NextName()));
+        // Удалили последнюю — страниц нет; новая перед глазами пока ничья.
+        Show(Loadouts.SelectedFor(_champ) ?? Fresh());
         RenderAll();
         PageChanged?.Invoke();
     }

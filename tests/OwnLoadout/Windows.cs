@@ -421,10 +421,11 @@ internal static partial class Program
         Press(ByText(p, Loc.T("own.export")).First());
         Wait(0.3);
         p.NewPage();
-        Check("новая страница — три пустых раздела, сама не записывается", p.Page.Sections is [{ Items.Count: 0 }, _, _] && Loadouts.ItemsFor(Shen).Count == 1);
+        Check("новая страница — с полным набором, сама не записывается", p.Page.Sections.Count == 4
+              && p.Page.Sections.All(s => s.Items.Count > 0) && p.Page.Sections[2].Items.Select(i => i.Id).SequenceEqual(Best()) && Loadouts.ItemsFor(Shen).Count == 1);
         Press(ByText(p, Loc.T("own.save")).First());
         Check("«Сохранить» записывает её, и она выбрана", Loadouts.ItemsFor(Shen).Count == 2
-              && Loadouts.SelectedFor(Shen)!.Sections is [{ Items.Count: 0 }, _, _]);
+              && Loadouts.SelectedFor(Shen)!.Print() == p.Page.Print());
         Press(ByText(p, Loc.T("own.delete")).First());
         Check("«Удалить» сначала переспрашивает", Loadouts.ItemsFor(Shen).Count == 2);
         Wait(0.6);

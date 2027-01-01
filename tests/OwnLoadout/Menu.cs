@@ -43,6 +43,9 @@ internal static partial class Program
         var page = Open<ItemPagesWindow>()!;
         Check("открылась страница чемпиона не из драфта, уже заполненная", page.Champ == Ahri && page.Owner == pools
               && page.Page.Sections.Take(2).All(x => x.Items.Count > 0), page.Page.Print());
+        var names = page.Page.Print().Split('|').Skip(1).ToList();
+        Questions(1, page.NewPage);
+        Check("«+ Новая» у чемпиона не из драфта — тоже с его набором", page.Page.Print().Split('|').Skip(1).SequenceEqual(names), page.Page.Print());
         var draft = w.OpenItemPages()!;
         Check("страница из драфта — другим окном", draft != page && draft.Champ == Shen);
         Press(ByText(draft, Loc.T("own.export")).First()); Wait(0.3);

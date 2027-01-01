@@ -66,7 +66,7 @@ public partial class OverlayWindow
         e.Handled = true;
         LeftBar.Visibility = Visibility.Collapsed;
         if (LoadoutDrafts.HasRunes) OpenOwnRunes();
-        else if (LoadoutDrafts.FirstItems is { } page) ShowItemPages(page.Champ, DataDragon.Name(page.Champ), page, null);
+        else if (LoadoutDrafts.FirstItems is { } page) ShowItemPages(page.Champ, DataDragon.Name(page.Champ), Starter(page.Champ).Page, null, page);
     }
 
     // ── Аккаунт ─────────────────────────────────────────────────────────────

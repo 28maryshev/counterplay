@@ -335,7 +335,18 @@ public partial class OverlayWindow
     {
         if (_runeStats is null) return null;
         if (ItemPagesOf(_runeChampId) is { } open) return Raise(open, null);
-        return ShowItemPages(_runeChampId, _runeChampName, StarterPage(_runeChampId, _runeRole, _runeStats), null);
+        return ShowItemPages(_runeChampId, _runeChampName, DraftStarter(), null);
+    }
+
+    /// Набор берём на момент нажатия; драфт ушёл к другому чемпиону — прежний.
+    private Func<Loadouts.ItemPage> DraftStarter()
+    {
+        var (champ, role, stats) = (_runeChampId, _runeRole, _runeStats);
+        return () =>
+        {
+            if (champ == _runeChampId && _runeStats is not null) (role, stats) = (_runeRole, _runeStats);
+            return StarterPage(champ, role, stats);
+        };
     }
 
     /// Окно прошлого чемпиона осталось с несохранённым: экспорт в нём ни к чему.
@@ -349,11 +360,11 @@ public partial class OverlayWindow
     /// Две правки одной страницы сразу затирали бы друг друга.
     private ItemPagesWindow? ItemPagesOf(int champ) => _itemPages.FirstOrDefault(w => w.Champ == champ);
 
-    private ItemPagesWindow ShowItemPages(int champ, string name, Loadouts.ItemPage starter, Window? over)
+    private ItemPagesWindow ShowItemPages(int champ, string name, Func<Loadouts.ItemPage> starter, Window? over, Loadouts.ItemPage? open = null)
     {
         var inGame = champ == _runeChampId && Loadouts.SelectedFor(champ) is { } p && _exportedItems == PageKey(p)
             ? p.Print() : null;
-        var w = new ItemPagesWindow(champ, name, starter, page => ExportAnyPageAsync(champ, name, page), inGame);
+        var w = new ItemPagesWindow(champ, name, starter, page => ExportAnyPageAsync(champ, name, page), inGame, open);
         w.PageChanged += RenderOwnItems;
         w.Closed += (_, _) => _itemPages.Remove(w);
         _itemPages.Add(w);
@@ -367,8 +378,9 @@ public partial class OverlayWindow
     {
         if (ItemPagesOf(champ) is { } open) return Raise(open, over);
         var ask = ++_itemPagesAsk;
-        // Данные нужны, только чтобы заполнить самую первую страницу.
-        var starter = Loadouts.SelectedFor(champ) ?? await StarterForAsync(champ);
+        // Данные нужны только новой странице. Есть сохранённые — окно их не ждёт.
+        var (ready, starter) = Starter(champ);
+        if (Loadouts.SelectedFor(champ) is null) await ready;
         // Пока ждали сеть, окно могли закрыть или выбрать другого чемпиона.
         if (ask != _itemPagesAsk || !over.IsVisible) return null;
         if (ItemPagesOf(champ) is { } now) return Raise(now, over);
@@ -376,7 +388,18 @@ public partial class OverlayWindow
         return ShowItemPages(champ, DataDragon.Name(champ), starter, over);
     }
 
-    private async Task<Loadouts.ItemPage> StarterForAsync(int champ)
+    /// Новая страница любого чемпиона. Данные ещё едут — в ней одни стартовые.
+    private (Task Ready, Func<Loadouts.ItemPage> Page) Starter(int champ)
+    {
+        var data = StarterDataAsync(champ);
+        return (data, () =>
+        {
+            var (role, stats) = data.IsCompletedSuccessfully ? data.Result : (_engine?.PrimaryRole(champ) ?? "", null);
+            return StarterPage(champ, role, stats);
+        });
+    }
+
+    private async Task<(string Role, ChampStats? Stats)> StarterDataAsync(int champ)
     {
         ChampStats? stats = null;
         string? role = null;
@@ -389,7 +412,7 @@ public partial class OverlayWindow
             if (role is not null) stats = await RunesClient.GetAsync(champ, role, limit.Token);
         }
         catch (OperationCanceledException) { }
-        return StarterPage(champ, role ?? _engine?.PrimaryRole(champ) ?? "", stats);
+        return (role ?? _engine?.PrimaryRole(champ) ?? "", stats);
     }
 
     private async Task<Sent> ExportAnyPageAsync(int champ, string name, Loadouts.ItemPage page)
