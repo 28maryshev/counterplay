@@ -84,7 +84,9 @@ internal static class Program
         foreach (var team in teams)
         {
             var roleOf = new Dictionary<int, string>();
-            for (var i = 0; i < team.Length; i++) roleOf[team[i]] = DbRole(i);
+            // Кейтлин в лесу и Эш на миду не играют: баны защищают их там, где их правда
+            // берут, — на боте (HoverRole, с 07.12.2026).
+            for (var i = 0; i < team.Length; i++) roleOf[team[i]] = team[i] is 51 or 22 ? "adc" : DbRole(i);
 
             foreach (var ban in engine.RecommendBans(Draft(team), top: 8))
                 foreach (var reason in ban.Reasons.Where(r => r.StartsWith(Many, StringComparison.Ordinal)

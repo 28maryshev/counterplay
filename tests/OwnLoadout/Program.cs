@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -52,7 +53,8 @@ internal static partial class Program
         // steady — выбор рун не скачет при смене дерева. Не названа — всё подряд.
         var part = Environment.GetEnvironmentVariable("OWN_PART") ?? "";
         bool Runs(string p) => part.Length == 0 || part == p;
-        var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root", "OwnLoadout" + part);
+        var root = Path.Combine(Path.GetTempPath(), "counterplay-test-root",
+            "OwnLoadout" + part + Environment.GetEnvironmentVariable("SHOT_LANG"));   // языки идут одновременно
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         Directory.CreateDirectory(root);
         AppPaths.RootOverride = root;
@@ -285,8 +287,26 @@ internal static partial class Program
         SpellIcons.LoadAsync(Loc.DDragonLocale, ct).GetAwaiter().GetResult();
     }
 
+    /// Подписи, которым не хватило места: обрезаны многоточием или краем. Только печатает —
+    /// названия рун и страниц обрезаются и по делу, судить по списку и снимку.
+    private static void Cut(Window w, string file)
+    {
+        foreach (var t in All<TextBlock>(w).Where(t => t is { IsVisible: true, ActualWidth: > 0 } && t.Text.Length > 1))
+        {
+            var (clip, need) = (LayoutInformation.GetLayoutClip(t), 0.0);
+            if (t.TextWrapping == TextWrapping.NoWrap && t.TextTrimming != TextTrimming.None)
+                need = new FormattedText(t.Text, System.Globalization.CultureInfo.InvariantCulture, t.FlowDirection,
+                    new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, t.Foreground, 1).WidthIncludingTrailingWhitespace
+                    + t.Padding.Left + t.Padding.Right;
+            var right = t.TransformToAncestor(w).Transform(new System.Windows.Point(t.ActualWidth, 0)).X;
+            if (need > t.ActualWidth + 1 || clip is not null || right > w.ActualWidth + 1)
+                Console.WriteLine($"  ТЕСНО {file}: «{t.Text}» — {need:0} в {t.ActualWidth:0}{(clip is null ? "" : ", срезано краем")}");
+        }
+    }
+
     private static void Snap(Window w, string? dir, string file)
     {
+        if (Environment.GetEnvironmentVariable("SHOT_LANG") is { Length: > 0 }) Cut(w, file);
         if (dir is null) return;
         Directory.CreateDirectory(dir);
         var root = (FrameworkElement)w.Content;

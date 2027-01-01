@@ -351,11 +351,12 @@ internal static partial class Program
         p.Choose(ItemCatalog.Stat.Haste);
         Check("фильтры сужают, несколько сразу — всё нужно вместе", tanks > armor && armor > p.Shown.Count && p.Shown.Count > 0,
               $"{tanks} > {armor} > {p.Shown.Count}");
+        Wait(0.3);   // каталог перерисовывается не сразу
         Snap(p, shots, "4-filter.png");
         p.Choose(ItemCatalog.Stat.None);
         p.Choose(ItemCatalog.Class.All);
         var box = All<System.Windows.Controls.TextBox>(p).First();
-        box.Text = ItemIcons.NameOf(3031)[..5];
+        box.Text = ItemIcons.NameOf(3031) is var ie ? ie[..Math.Min(5, ie.Length)] : "";   // по-китайски короче
         Wait(0.2);
         Check("поиск находит", p.Shown.Contains(3031) && p.Shown.Count < 10, p.Shown.Count);
         box.Text = "";
