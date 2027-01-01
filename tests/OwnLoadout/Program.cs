@@ -36,12 +36,17 @@ internal static partial class Program
         if (part == "drag") OnOwnDesktop(() => code = Run(args));   // спискам под мышью (panel) там не раскрыться
         else code = Run(args);
         if (part.Length > 0) return code;
-        // «Всё подряд» — и перетаскивание, но своим процессом: у него свой рабочий стол.
-        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = false };
-        info.Environment["OWN_PART"] = "drag";
-        using var drag = System.Diagnostics.Process.Start(info)!;
-        drag.WaitForExit();
-        return code != 0 ? code : drag.ExitCode;
+        // «Всё подряд» — ещё две части, но своими процессами: у перетаскивания свой рабочий стол,
+        // а кнопки меняют язык, и закрытые прежними частями окна драфта падали бы на перерисовке.
+        foreach (var own in new[] { "buttons", "drag" })
+        {
+            var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = false };
+            info.Environment["OWN_PART"] = own;
+            using var child = System.Diagnostics.Process.Start(info)!;
+            child.WaitForExit();
+            if (code == 0) code = child.ExitCode;
+        }
+        return code;
     }
 
     private static int Run(string[] args)
@@ -96,7 +101,7 @@ internal static partial class Program
                 if (Runs("leave")) Leaving(engine, args.FirstOrDefault());
                 if (Runs("life")) Life(engine, args.FirstOrDefault());
                 if (Runs("steady")) Steady(engine, args.FirstOrDefault());
-                if (Runs("buttons")) SettingsButtons(args.FirstOrDefault());
+                if (part == "buttons") SettingsButtons(args.FirstOrDefault());
                 if (part == "drag") Dragging(engine, args.FirstOrDefault());
             }
             else Console.WriteLine("базы нет — окно проверять нечем");
