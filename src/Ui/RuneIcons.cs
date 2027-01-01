@@ -57,14 +57,16 @@ public static partial class RuneIcons
     private static IReadOnlyList<(int Style, IReadOnlyList<IReadOnlyList<int>> Rows)> _trees = [];
 
     // Значки деревьев и осколков. Осколков в справочнике Riot нет — пути свои.
+    // Имена у здоровья обманчивы: сердце со стрелкой (растёт с уровнем, 5001) —
+    // HealthPlus, простое (5011) — HealthScaling (владелец, 01.01.2027).
     private static readonly Dictionary<int, string> Art = new()
     {
-        [5001] = "perk-images/StatMods/StatModsHealthScalingIcon.png",
+        [5001] = "perk-images/StatMods/StatModsHealthPlusIcon.png",
         [5005] = "perk-images/StatMods/StatModsAttackSpeedIcon.png",
         [5007] = "perk-images/StatMods/StatModsCDRScalingIcon.png",
         [5008] = "perk-images/StatMods/StatModsAdaptiveForceIcon.png",
         [5010] = "perk-images/StatMods/StatModsMovementSpeedIcon.png",
-        [5011] = "perk-images/StatMods/StatModsHealthPlusIcon.png",
+        [5011] = "perk-images/StatMods/StatModsHealthScalingIcon.png",
         [5013] = "perk-images/StatMods/StatModsTenacityIcon.png",
     };
 
@@ -157,18 +159,23 @@ public static partial class RuneIcons
     /// Деревья рун: дерево и его ряды (нулевой — кейстоуны).
     public static IReadOnlyList<(int Style, IReadOnlyList<IReadOnlyList<int>> Rows)> Trees => _trees;
 
+    /// Осколок — под именем самой картинки: под номером у игрока до нового патча
+    /// остались бы перепутанные сердца.
+    private static string FileOf(int id) => Path.Combine(CacheDir,
+        id is > 5000 and < 5100 && Art.TryGetValue(id, out var art) ? Path.GetFileName(art) : $"{id}.png");
+
     /// Докачать в фоне картинки всех рун, деревьев и осколков.
     public static Task WarmAsync(CancellationToken ct) => IconFiles.FetchAsync(
         Runes.Values.Where(r => r.IconPath.Length > 0).Select(r => (r.Id, r.IconPath))
             .Concat(Art.Select(a => (a.Key, a.Value))).ToList()
-            .Select(x => (Path.Combine(CacheDir, $"{x.Item1}.png"),
+            .Select(x => (FileOf(x.Item1),
                           $"https://ddragon.leagueoflegends.com/cdn/img/{x.Item2}")), ct);
 
     /// Картинка руны, дерева или осколка — только с диска, без сети.
     public static BitmapImage? Cached(int id)
     {
         if (Cache.TryGetValue(id, out var img)) return img;
-        if (IconFiles.Read(Path.Combine(CacheDir, $"{id}.png")) is not { } bmp) return null;
+        if (IconFiles.Read(FileOf(id)) is not { } bmp) return null;
         return Cache[id] = bmp;
     }
 

@@ -674,6 +674,19 @@ internal static class Program
         int[] bare = [.. new[] { 5001, 5005, 5007, 5008, 5010, 5011, 5013 }.Where(s =>
             ((OverlayWindow.WhyItemVm)shardVm.Invoke(null, [s, System.Windows.Media.Brushes.White, ""])!).Icon is null)];
         Check("у каждого осколка в подсказке есть иконка", bare.Length == 0, string.Join(", ", bare));
+        // Владелец (01.01.2027): «тут перепутаны иконки. за уровни идет со стрелкой» —
+        // стрелка в левом верхнем углу, у простого сердца там пусто.
+        static bool Corner(int id)
+        {
+            if (RuneIcons.Cached(id) is not { } bmp) return false;
+            var c = new System.Windows.Media.Imaging.FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+            int side = c.PixelWidth, part = side * 3 / 10;
+            var px = new byte[side * c.PixelHeight * 4];
+            c.CopyPixels(px, side * 4, 0);
+            return Enumerable.Range(0, part * part).Any(i => px[(i / part * side + i % part) * 4 + 3] > 128);
+        }
+        Check("сердце со стрелкой — у здоровья за уровни, простое — у обычного", Corner(5001) && !Corner(5011),
+              $"5001: {Corner(5001)}, 5011: {Corner(5011)}");
         ai.Cp.ApplyTemplate();
         var hint = ai.Cp.ContentTemplate.FindName("AiHint", ai.Cp) as FrameworkElement;
         var right = hint?.TransformToAncestor(ai.Cp).Transform(new System.Windows.Point(hint.ActualWidth, 0)).X ?? 0;
