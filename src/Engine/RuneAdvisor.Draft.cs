@@ -54,8 +54,8 @@ public static partial class RuneAdvisor
         [("tank", Electrocute)] = -0.52, [("tank", Comet)] = -0.47,
         [("diver", Conqueror)] = 0.32, [("diver", Aery)] = 0.34, [("diver", Grasp)] = 0.31,
         [("diver", Deathfire)] = 0.37, [("diver", Comet)] = -0.63, [("diver", PhaseRush)] = -0.62,
-        [("poke", Comet)] = 0.58, [("poke", PhaseRush)] = 0.65, [("poke", Conqueror)] = -0.51,
-        [("poke", Grasp)] = -0.61, [("poke", Aery)] = -0.34,
+        [("poke", Comet)] = 0.50, [("poke", PhaseRush)] = 0.58, [("poke", Conqueror)] = -0.48,
+        [("poke", Grasp)] = -0.60, [("poke", Aery)] = -0.28,
         [("slow", PhaseRush)] = 0.28,
     };
 

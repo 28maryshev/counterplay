@@ -55,7 +55,7 @@ DASH = re.compile(r"\b(dash(es|ing)?|leaps?|leaping|blinks?|lunges?|lunging|vaul
 DOT = re.compile(r"damage[^.]{0,40}\b(over|per|each|every)\b[^.]{0,30}second|damage over time|"
                  r"\b(burn(s|ing)?|poison(s|ed|ing)?|bleed(s|ing)?|ablaze)\b", re.I)
 HARD = re.compile(r"stun|root|knock|airborne|charm|fear|flee|taunt|suppress|sleep|drows|snar|polymorph|pull|immobil|stasis|berserk", re.I)
-IMMUNE = re.compile(r"(immun|unstoppable|ignor|cleans|remov|resist)[^.]{0,80}", re.I)
+IMMUNE = re.compile(r"(immun|unstoppable|ignor|cleans|remov|slow resist)[^.]{0,80}", re.I)
 HEAL = re.compile(r"<(healing|shield)>", re.I)
 
 # Чего описания не говорят прямо: рывок или телепорт в умении, у которого в
@@ -63,8 +63,13 @@ HEAL = re.compile(r"<(healing|shield)>", re.I)
 # всем 173 чемпионам 01.01.2027; новому чемпиону, если надо, — строка сюда.
 HAS_DASH = {"Tristana", "XinZhao", "Khazix", "Sejuani", "Gragas", "Hecarim", "Warwick", "RekSai",
             "Shyvana", "Zac", "Rell", "Jax", "Fiora", "Tryndamere", "Corki", "Kassadin", "Ahri", "Kaisa",
-            "Renekton", "Nocturne", "Volibear", "Rengar", "Ornn", "Nilah", "Ambessa", "Sion", "Alistar", "Urgot", "Nautilus", "Zeri", "Kalista"}
-NO_DASH = {"Lulu", "Draven", "Thresh", "Yunara", "Yuumi", "Taliyah", "TwistedFate", "Vladimir", "Ryze", "Heimerdinger",
+            "Renekton", "Nocturne", "Volibear", "Rengar", "Ornn", "Nilah", "Ambessa", "Sion", "Alistar", "Urgot", "Nautilus", "Zeri", "Kalista",
+            "Caitlyn", "AurelionSol", "TahmKench", "Smolder", "Yuumi"}
+# Контроль и замедление, которых в описании умений не найти: в пассивке, в смене
+# формы или оружия.
+HAS_CC = {"RekSai", "Mordekaiser", "Aphelios"}
+HAS_SLOW = {"Aphelios"}
+NO_DASH = {"Lulu", "Draven", "Thresh", "Yunara", "Taliyah", "TwistedFate", "Vladimir", "Ryze", "Heimerdinger",
            "Varus", "Zyra", "Milio", "Udyr", "Taric", "Blitzcrank", "Yorick"}
 
 
@@ -102,8 +107,8 @@ def kit(c: dict) -> dict:
         "range": int(st["attackrange"]),
         "dash": 0 if c["id"] in NO_DASH else max(int(c["id"] in HAS_DASH), sum(bool(DASH.search(plain(t))) for t in text[:3])),
         "ultDash": bool(DASH.search(plain(ult))),
-        "slow": any(re.search("slow", s, re.I) for s in status),
-        "hardCc": any(HARD.search(s) for s in status) or bool(HARD.search(passive)),
+        "slow": c["id"] in HAS_SLOW or any(re.search("slow", s, re.I) for s in status),
+        "hardCc": c["id"] in HAS_CC or any(HARD.search(s) for s in status) or bool(HARD.search(passive)),
         "ultCc": bool(HARD.search(status[3])),
         "dot": any(DOT.search(plain(t)) for t in text[:3]) or bool(DOT.search(passive)),
         "sustain": any(HEAL.search(t) for t in text) or bool(re.search(r"\bheal|regenerat", passive, re.I)),

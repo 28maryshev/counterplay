@@ -6,6 +6,22 @@
     <ResourceDictionary Source="/Counterplay;component/src/Ui/Overlay/OverlayResources.xaml"/>
   </ResourceDictionary.MergedDictionaries>
 
+  <!-- Винрейт по длине игры (TempoChipVm) — команды и, в карточке, чемпиона:
+       отрезок и насколько на нём выигрывают чаще или реже обычного. Плюс — зелёная, минус —
+       красная, около нуля — серая. Что это за цифра — в подсказке. -->
+  <DataTemplate x:Key="TempoChipTemplate">
+    <Border CornerRadius="9" BorderThickness="1" Padding="7,1,7,1" Margin="0,0,4,4"
+            BorderBrush="{Binding Border}" Background="Transparent"
+            ToolTipService.InitialShowDelay="250">
+      <Border.ToolTip>
+        <TextBlock Text="{Binding Tip}" TextWrapping="Wrap" MaxWidth="280"/>
+      </Border.ToolTip>
+      <TextBlock FontFamily="{StaticResource UiFont}" FontSize="10.5" Foreground="{Binding Fg}"
+                 VerticalAlignment="Center"><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run
+                 Text="{Binding Value, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+    </Border>
+  </DataTemplate>
+
   <!-- Строка контрпика или напарника в карточке чемпиона (ChampTipRow). -->
   <DataTemplate x:Key="ChampTipRowTemplate">
     <Grid Margin="0,2">
@@ -165,12 +181,11 @@
         </Border>
       </Grid>
 
-      <!-- Винрейт по длине игры на его роли. Шаблон плашки стоит в словаре
-           ниже, поэтому ссылка динамическая. -->
+      <!-- Винрейт по длине игры на его роли. -->
       <StackPanel Margin="0,9,0,0" Visibility="{Binding TempoVis}">
         <TextBlock Text="{Binding TempoLabel}" Foreground="#4A6880" Margin="0,0,0,4"
                    FontFamily="{StaticResource UiFont}" FontSize="9" FontWeight="Bold"/>
-        <ItemsControl ItemsSource="{Binding Tempo}" ItemTemplate="{DynamicResource TempoChipTemplate}"
+        <ItemsControl ItemsSource="{Binding Tempo}" ItemTemplate="{StaticResource TempoChipTemplate}"
                       Focusable="False">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -518,21 +533,6 @@
                    FontFamily="{StaticResource UiFont}" FontSize="10.5" FontWeight="SemiBold"
                    VerticalAlignment="Center"/>
       </StackPanel>
-    </Border>
-  </DataTemplate>
-  <!-- Винрейт команды по длине игры (TempoChipVm): отрезок и насколько команда
-       на нём выигрывает чаще или реже обычного. Плюс — зелёная, минус —
-       красная, около нуля — серая. Что это за цифра — в подсказке. -->
-  <DataTemplate x:Key="TempoChipTemplate">
-    <Border CornerRadius="9" BorderThickness="1" Padding="7,1,7,1" Margin="0,0,4,4"
-            BorderBrush="{Binding Border}" Background="Transparent"
-            ToolTipService.InitialShowDelay="250">
-      <Border.ToolTip>
-        <TextBlock Text="{Binding Tip}" TextWrapping="Wrap" MaxWidth="280"/>
-      </Border.ToolTip>
-      <TextBlock FontFamily="{StaticResource UiFont}" FontSize="10.5" Foreground="{Binding Fg}"
-                 VerticalAlignment="Center"><Run Text="{Binding Label, Mode=OneWay}"/><Run Text=" "/><Run
-                 Text="{Binding Value, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
     </Border>
   </DataTemplate>
 </ResourceDictionary>
