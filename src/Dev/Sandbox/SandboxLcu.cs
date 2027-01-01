@@ -96,6 +96,17 @@ internal sealed class SandboxLcu : HttpMessageHandler
         get { lock (_gate) return string.Join(",", _pages.Select(p => (string)p["name"]! + ((bool)p["current"]! ? "*" : ""))); }
     }
 
+    /// Последний набор, как он лёг в магазин: раздел — предметы.
+    public IReadOnlyList<string> LastSet
+    {
+        get
+        {
+            lock (_gate)
+                return [.. (JsonNode.Parse(_sets)!["itemSets"]!.AsArray().LastOrDefault()?["blocks"]?.AsArray() ?? [])
+                    .Select(b => $"{b!["type"]}: " + string.Join(",", b["items"]!.AsArray().Select(i => $"{i!["id"]}x{i["count"]}")))];
+        }
+    }
+
     /// Названия наборов в магазине.
     public IReadOnlyList<string> Sets
     {

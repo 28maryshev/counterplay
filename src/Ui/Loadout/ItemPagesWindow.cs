@@ -169,8 +169,8 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
     public static Loadouts.ItemPage Blank(int champ, string name) => new()
     {
         Champ = champ, Name = Loadouts.Clip(name),
-        Sections = [.. new[] { "own.secStart", "own.secCore", "own.secAlt" }
-            .Select(k => new Loadouts.ItemSection { Name = Loc.T(k) })],
+        Sections = [.. new[] { ("own.secStart", SetBlock.Start), ("own.secCore", SetBlock.Core), ("own.secAlt", SetBlock.Alt) }
+            .Select(k => new Loadouts.ItemSection { Name = Loc.T(k.Item1), Kind = k.Item2 })],
     };
 
     /// Открыть страницу — с правками, если их не сохранили в прошлый раз. Копией:
@@ -184,10 +184,8 @@ internal sealed partial class ItemPagesWindow : Window, ILoadoutWindow
         _page = Copy(draft ?? page);
         _undo.Clear();
         _removed = null;
-        _section = CoreIndex();
+        _section = Loadouts.CoreOf(_page);
     }
-
-    private int CoreIndex() => Math.Min(1, Math.Max(0, _page.Sections.Count - 1));
 
     private void DeletePage()
     {

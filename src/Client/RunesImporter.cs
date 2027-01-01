@@ -226,6 +226,27 @@ public static partial class RunesImporter
         catch { return null; }
     }
 
+    /// <summary>
+    /// Готовый набор по блокам — и для экспорта сборки, и для первой своей страницы
+    /// предметов: игрок правит ровно то, что обычно уходит в магазин (владелец, 01.01).
+    /// Пустых блоков нет.
+    /// </summary>
+    internal static List<SetBlock> ReadySet(string role, IReadOnlyList<int> full, IReadOnlyList<int> situational)
+    {
+        // Промежуточные предметы — все компоненты готового билда (базовые →
+        // продвинутые), кроме самих финальных предметов. Отдельным блоком.
+        var parts = full.SelectMany(ItemIcons.WithComponents).Where(p => !full.Contains(p)).Distinct();
+        // CORE и ситуативные — только готовые предметы, без компонентов.
+        SetBlock[] all =
+        [
+            new(SetBlock.Start, "runes.startBlock", StartItems(role)),
+            new(SetBlock.Parts, "runes.compBlock", [.. parts.Where(ItemIcons.InPatch)]),
+            new(SetBlock.Core, "runes.coreBlock", [.. full.Where(ItemIcons.InPatch)]),
+            new(SetBlock.Alt, "runes.altBlock", [.. situational.Distinct().Where(ItemIcons.InPatch)]),
+        ];
+        return [.. all.Where(b => b.Items.Count > 0)];
+    }
+
     public static async Task<Sent> ExportItemSetAsync(
         LcuHttpClient http, IReadOnlyList<int> core, IReadOnlyList<int> full,
         IReadOnlyList<int> situational, string role, int championId, string championName,
@@ -233,40 +254,14 @@ public static partial class RunesImporter
     {
         try
         {
-            static object[] Items(IEnumerable<int> ids) =>
-                ids.Select(i => (object)new { id = i.ToString(), count = 1 }).ToArray();
-
-            object Block(string type, IEnumerable<int> ids) => new
-            {
-                type,
-                showIfSummonerSpell = "",
-                hideIfSummonerSpell = "",
-                items = Items(ids),
-            };
-
-            // Промежуточные предметы — все компоненты готового билда (базовые →
-            // продвинутые), кроме самих финальных предметов. Отдельным блоком.
-            var fullSet = new HashSet<int>(full);
-            var compSeq = new List<int>();
-            var compSeen = new HashSet<int>();
-            foreach (var item in full)
-                foreach (var part in ItemIcons.WithComponents(item))
-                    if (!fullSet.Contains(part) && compSeen.Add(part))
-                        compSeq.Add(part);
-
-            // CORE и ситуативные — только готовые предметы, без компонентов.
-            var alt = situational.Distinct().ToList();
-
             // Подписи набора читает человек в магазине КЛИЕНТА, поэтому язык
             // берём у клиента, а не у нашего окна: они совпадают не всегда.
             var lang = await ClientLanguageAsync(http, ct);
-            var blocks = new List<object>
+            var blocks = ReadySet(role, full, situational).Select(b => (object)new
             {
-                Block(Loc.TIn(lang, "runes.startBlock"), StartItems(role)),
-            };
-            if (compSeq.Count > 0) blocks.Add(Block(Loc.TIn(lang, "runes.compBlock"), compSeq));
-            if (full.Count > 0)    blocks.Add(Block(Loc.TIn(lang, "runes.coreBlock"), full));
-            if (alt.Count > 0)     blocks.Add(Block(Loc.TIn(lang, "runes.altBlock"), alt));
+                type = Loc.TIn(lang, b.Title), showIfSummonerSpell = "", hideIfSummonerSpell = "",
+                items = b.Items.Select(i => new { id = i.ToString(), count = 1 }).ToArray(),
+            }).ToList();
 
             return await PutSetAsync(http, championId, championName, "", blocks, ct);
         }

@@ -328,8 +328,8 @@ internal static partial class Program
         Press((UIElement)w.FindName("OwnItemsSet"));
         Check("повторное нажатие «Настроить» закрывает окно", !p.IsVisible);
         p = w.OpenItemPages()!; Wait(1);
-        Check("первая страница собрана из лучшей сборки", p.Page.Sections.Count == 3
-              && p.Page.Sections[1].Items.Select(i => i.Id).SequenceEqual(Rows(w).Count > 0 ? Best() : []), p.Page.Print());
+        Check("первая страница собрана из лучшей сборки", p.Page.Sections.Count == 4
+              && p.Page.Sections[2].Items.Select(i => i.Id).SequenceEqual(Rows(w).Count > 0 ? Best() : []), p.Page.Print());
         Console.WriteLine("    каталог: " + string.Join(", ", Enum.GetValues<ItemCatalog.Class>().Select(c =>
             $"{ItemPagesWindow.NameOf(c)} {ItemCatalog.Find(c, ItemCatalog.Stat.None, "").Count()}")));
         foreach (var c in Enum.GetValues<ItemCatalog.Class>().Skip(1))
@@ -360,19 +360,19 @@ internal static partial class Program
         Check("поиск находит", p.Shown.Contains(3031) && p.Shown.Count < 10, p.Shown.Count);
         box.Text = "";
 
-        p.Highlight(2);
+        p.Highlight(3);
         p.Click(3031, -1, -1);
         p.Click(3031, -1, -1);
-        Check("клик добавляет в текущий раздел, повтор — ещё один", p.Page.Sections[2].Items[^1] is { Id: 3031, Count: 2 });
-        var at = p.Page.Sections[2].Items.Count - 1;
-        p.Click(3031, 2, at);
-        p.Click(3031, 2, at);
-        Check("клик на странице убирает по одному", p.Page.Sections[2].Items.All(i => i.Id != 3031));
-        var first = p.Page.Sections[1].Items[0].Id;
-        p.Move(1, 0, 0, -1);
-        Check("предмет переехал в другой раздел", p.Page.Sections[0].Items[^1].Id == first && p.Page.Sections[1].Items.All(i => i.Id != first));
+        Check("клик добавляет в текущий раздел, повтор — ещё один", p.Page.Sections[3].Items[^1] is { Id: 3031, Count: 2 });
+        var at = p.Page.Sections[3].Items.Count - 1;
+        p.Click(3031, 3, at);
+        p.Click(3031, 3, at);
+        Check("клик на странице убирает по одному", p.Page.Sections[3].Items.All(i => i.Id != 3031));
+        var first = p.Page.Sections[2].Items[0].Id;
+        p.Move(2, 0, 0, -1);
+        Check("предмет переехал в другой раздел", p.Page.Sections[0].Items[^1].Id == first && p.Page.Sections[2].Items.All(i => i.Id != first));
         Press(ByText(p, Loc.T("own.undo")).First());
-        Check("«Отменить» возвращает последнюю правку", p.Page.Sections[1].Items[0].Id == first);
+        Check("«Отменить» возвращает последнюю правку", p.Page.Sections[2].Items[0].Id == first);
 
         var cell = All<StackPanel>(p).Last(x => x.Tag is int id && id == first);
         var cross = All<Border>(cell).First(b => b.Background == LoadoutUi.Cross);
@@ -382,7 +382,7 @@ internal static partial class Program
               && cross.HorizontalAlignment == System.Windows.HorizontalAlignment.Right && cross.VerticalAlignment == VerticalAlignment.Top);
         Snap(p, shots, "8-cross.png");
         p.Click(first, -1, -1);   // теперь этот предмет в разделе дважды или в двух
-        var had = p.Page.Sections[1].Items.Count;
+        var had = p.Page.Sections[2].Items.Count;
         cross = All<Border>(All<StackPanel>(p).Last(x => x.Tag is int id && id == first)).First(b => b.Background == LoadoutUi.Cross);
         Press(cross);
         Check("нажали — предмета в разделе нет совсем", p.Page.Sections.SelectMany(s => s.Items).Count(i => i.Id == first) < 2

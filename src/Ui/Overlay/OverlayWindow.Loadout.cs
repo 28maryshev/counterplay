@@ -231,8 +231,10 @@ public partial class OverlayWindow
         OwnItemsBtn.ToolTip = page?.Name ?? Loc.T("own.itemsNone");
         RenderOwnName();
         OwnItemsMini.Children.Clear();
-        // Стартовые у всех одни и те же — лицо страницы дают следующие разделы.
-        var face = page is null ? [] : page.Sections.Skip(1).Concat(page.Sections.Take(1))
+        // Лицо страницы — сборка; стартовые у всех одни и те же, а промежуточные — только части.
+        var core = page is null ? 0 : Loadouts.CoreOf(page);
+        var face = page is null ? [] : page.Sections.Skip(core).Concat(page.Sections.Take(core)
+                .OrderBy(s => s.Kind is SetBlock.Parts or SetBlock.Start))
             .SelectMany(s => s.Items).Select(i => i.Id).Distinct().Take(OwnFace).ToList();
         for (var i = 0; i < OwnFace; i++)
         {
@@ -399,19 +401,19 @@ public partial class OverlayWindow
         return sent;   // у другого чемпиона набор свой: этот в клиенте остался
     }
 
-    /// Первая страница чемпиона — не пустая: стартовые роли, лучшая сборка и что
-    /// ещё берут. С готового проще начать, чем с чистого листа.
-    private static Loadouts.ItemPage StarterPage(int champ, string role, ChampStats? stats)
+    /// Первая страница чемпиона — тот же набор, что ставит в магазин обычный экспорт
+    /// (<see cref="RunesImporter.ReadySet"/>): с готового проще начать, чем с чистого листа.
+    /// Данных нет — раздел для сборки всё равно стоит, пустой.
+    internal static Loadouts.ItemPage StarterPage(int champ, string role, ChampStats? stats)
     {
         var page = ItemPagesWindow.Blank(champ, Loc.T("own.itemsPageN", 1));
         var best = stats is null ? [] : BestBuild(stats)?.Items ?? [];
-        Fill(0, RunesImporter.StartItems(role).Take(3));
-        Fill(1, best);
-        Fill(2, Situational(stats, best));
+        var ready = RunesImporter.ReadySet(role, best, Situational(stats, best)).ToDictionary(b => b.Kind);
+        if (ready.ContainsKey(SetBlock.Parts)) page.Sections.Insert(1, new() { Kind = SetBlock.Parts });
+        foreach (var s in page.Sections)
+            if (ready.TryGetValue(s.Kind, out var b))
+                (s.Name, s.Items) = (Loc.T(b.Title), [.. b.Items.Select(i => new Loadouts.ItemCount { Id = i })]);
         return page;
-
-        void Fill(int section, IEnumerable<int> ids) =>
-            page.Sections[section].Items = [.. ids.Where(ItemIcons.InPatch).Select(i => new Loadouts.ItemCount { Id = i })];
     }
 
     private void ExportOwnItems_Click(object sender, MouseButtonEventArgs e)

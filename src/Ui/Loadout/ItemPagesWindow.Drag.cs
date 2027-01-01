@@ -58,9 +58,24 @@ internal sealed partial class ItemPagesWindow
             var at = e.GetPosition(_ghostLayer) - _grab;
             Canvas.SetLeft(_ghost!, at.X);
             Canvas.SetTop(_ghost!, at.Y);
-            var to = SectionAt(p);
-            Aim(to < 0 ? null : _boxes[to].Box);
-            ShowPlace(from, to, to < 0 ? -1 : IndexAt(to, p));
+            Look(from, p);
+        };
+        // Страница длиннее окна, а нужный раздел — за краем: у края она едет сама,
+        // и колёсико при занятой кнопке работает.
+        _edge.Tick += (_, _) =>
+        {
+            if (_from is not { } from || _ghost is null) { _edge.Stop(); return; }
+            var p = Mouse.GetPosition(this);
+            var at = TranslatePoint(p, PageView);
+            if (at.X < 0 || at.X > PageView.ActualWidth || at.Y < -EdgeZone || at.Y > PageView.ActualHeight + EdgeZone) return;
+            var by = at.Y < EdgeZone ? at.Y - EdgeZone : Math.Max(0, at.Y - PageView.ActualHeight + EdgeZone);
+            ScrollPage(from, p, Math.Clamp(by / 3, -12, 12));
+        };
+        PreviewMouseWheel += (_, e) =>
+        {
+            if (_from is not { } from || _ghost is null) return;
+            e.Handled = true;
+            ScrollPage(from, e.GetPosition(this), -e.Delta / 2.0);
         };
         PreviewMouseLeftButtonUp += (_, e) =>
         {
@@ -79,10 +94,34 @@ internal sealed partial class ItemPagesWindow
         LostMouseCapture += (_, _) => { if (_ghost is not null) EndDrag(); };
     }
 
+    private const double EdgeZone = 36;
+    private readonly System.Windows.Threading.DispatcherTimer _edge = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private ScrollViewer PageView => (ScrollViewer)_sections.Parent;
+
+    private void ScrollPage(Held from, Point p, double by)
+    {
+        var to = Math.Clamp(PageView.VerticalOffset + by, 0, PageView.ScrollableHeight);
+        if (to == PageView.VerticalOffset) return;
+        PageView.ScrollToVerticalOffset(to);
+        PageView.UpdateLayout();
+        Look(from, p);
+    }
+
+    /// Раздел под курсором и место в нём.
+    private void Look(Held from, Point p)
+    {
+        var to = SectionAt(p);
+        Aim(to < 0 ? null : _boxes[to].Box);
+        ShowPlace(from, to, to < 0 ? -1 : IndexAt(to, p));
+    }
+
     internal void Click(int id, int section, int index)
     {
-        if (section < 0) Add(id, _section);
-        else RemoveOne(section, index);
+        if (section >= 0) { RemoveOne(section, index); return; }
+        Add(id, _section);
+        // Разделы длинные, и текущий бывает ниже края: показать, куда предмет лёг.
+        UpdateLayout();
+        TileOf(_section, id)?.BringIntoView();
     }
 
     // ── Взяли, несём, отпустили ─────────────────────────────────────────────
@@ -108,6 +147,7 @@ internal sealed partial class ItemPagesWindow
         Run(move, TranslateTransform.YProperty, 0, SlideMs, hold.Y - _grab.Y);
         _grab = hold;
         _slots = null;
+        _edge.Start();
         Run(from.Tile, OpacityProperty, 0.3, SlideMs);
     }
 
@@ -152,6 +192,7 @@ internal sealed partial class ItemPagesWindow
     private Border LetGo()
     {
         var ghost = _ghost!;
+        _edge.Stop();
         Aim(null);
         (_from, _ghost) = (null, null);
         if (IsMouseCaptured) ReleaseMouseCapture();
@@ -164,7 +205,7 @@ internal sealed partial class ItemPagesWindow
         // Плитки ещё съезжаются — летим туда, где плитка встанет, а не где она сейчас.
         var to = PicOf(tile).TranslatePoint(default, _ghostLayer) - ShiftOf(tile);
         if (section >= 0) to -= ShiftOf(_boxes[section].Box);
-        var view = section >= 0 ? (FrameworkElement)_sections.Parent : _catalogScroll;
+        var view = section >= 0 ? PageView : _catalogScroll;
         var seen = new Rect(view.TranslatePoint(default, _ghostLayer), view.RenderSize);
         if (!seen.Contains(to + new Vector(Pic / 2, Pic / 2))) { Vanish(ghost); return; }
         var size = ((TransformGroup)ghost.RenderTransform).Children[0];
@@ -245,7 +286,7 @@ internal sealed partial class ItemPagesWindow
         (_gap, _place) = (null, null);
     }
 
-    private int SectionAt(Point p) => _boxes.FindIndex(b => Over(b.Box, p) && Over((FrameworkElement)_sections.Parent, p));
+    private int SectionAt(Point p) => _boxes.FindIndex(b => Over(b.Box, p) && Over(PageView, p));
 
     /// Перед каким предметом раздела отпустили; мимо предметов — в конец. Меряем по
     /// местам без пустого: оно само двигает плитки, и ответ дрожал бы.

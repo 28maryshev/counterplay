@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using Image = System.Windows.Controls.Image;
 using Counterplay;
 
 namespace Counterplay.Tests;
@@ -169,6 +171,38 @@ internal static partial class Program
 
     // ── Панель и окна ───────────────────────────────────────────────────────
 
+    /// Первая своя страница — то же, что обычный экспорт кладёт в магазин (владелец, 01.01).
+    private static void SameSet(OverlayWindow w, SandboxLcu lcu, string? shots)
+    {
+        Console.WriteLine("начальная страница предметов:");
+        w.Dispatcher.Invoke(() => w.ExportBuild_Click(new Border { Tag = 0 }, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent }));
+        Wait(0.6);
+        var usual = lcu.LastSet;
+        Check("обычный экспорт: начальные, промежуточные, кор, ситуативные", usual.Count == 4, string.Join(" | ", usual));
+        var p = w.OpenItemPages()!; Wait(0.6);
+        Snap(p, shots, "20-starter.png");
+        Press(ByText(p, Loc.T("own.export")).First()); Wait(0.6);
+        Check("нетронутая страница уходит такой же: разделы, предметы, порядок", lcu.Sets[^1].Contains(p.Page.Name) && lcu.LastSet.SequenceEqual(usual),
+              string.Join(" | ", lcu.LastSet) + "\n   против " + string.Join(" | ", usual));
+
+        var core = p.Page.Sections.FindIndex(s => s.Kind == SetBlock.Core);
+        var best = p.Page.Sections[core].Items.Select(i => i.Id).ToList();
+        var face = ((StackPanel)w.FindName("OwnItemsMini")).Children.Cast<Border>().Select(b => (b.Child as Image)?.Source).ToList();
+        Check("на панели — сборка, а не промежуточные", best.Count > 2 && face.Zip(best).All(x => x.First is not null && x.First == ItemIcons.GetOrLoad(x.Second)), face.Count);
+        p.Page.Sections[core].Name = "Моё";
+        p.Click(3143, -1, -1); Wait(0.3);
+        Check("щелчок добавляет в сборку, и под другим названием", p.Page.Sections[core].Items.Any(i => i.Id == 3143));
+        Questions(1, p.Close);
+
+        var none = OverlayWindow.StarterPage(Shen, "top", null);
+        Check("данных нет — начальные на месте, остальные разделы пустые", none.Sections is [{ Items.Count: > 5 }, { Kind: SetBlock.Core, Items.Count: 0 }, { Kind: SetBlock.Alt, Items.Count: 0 }], none.Print());
+        var old = new Loadouts.ItemPage { Sections = [new() { Name = "a" }, new() { Name = "b" }] };
+        Check("у прежних страниц сборка — второй раздел", Loadouts.CoreOf(old) == 1);
+        Loadouts.RemoveItems(Loadouts.SelectedFor(Shen)!.Id);
+        w.RefreshOwnItems();
+        ShowRunes(w, Shen); Wait(1);
+    }
+
     private static void SendWindows(RecommendationEngine engine, string? shots)
     {
         Clean();
@@ -194,6 +228,8 @@ internal static partial class Program
         string Note() => Get<TextBlock>("ApplyRunesNote").Text;
         string Status() => Get<TextBlock>("RunesStatus") is { Visibility: Visibility.Visible } t ? t.Text : "";
         bool Lit() => apply.BorderBrush == Green;
+
+        SameSet(w, lcu, shots);
 
         Console.WriteLine("правда о клиенте:");
         for (var i = 0; i < 30 && Note().Length == 0; i++) Wait(0.2);

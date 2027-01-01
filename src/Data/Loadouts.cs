@@ -50,8 +50,16 @@ public static partial class Loadouts
     public sealed class ItemSection
     {
         public string Name { get; set; } = "";
+        /// Какой это был блок набора (<see cref="SetBlock"/>); пусто — завёл игрок. Название
+        /// он меняет, а сборку на панели надо узнать и под другим.
+        public string Kind { get; set; } = "";
         public List<ItemCount> Items { get; set; } = [];
     }
+
+    /// Раздел со сборкой: в него добавляет щелчок, и он — лицо страницы на панели.
+    public static int CoreOf(ItemPage p) =>
+        p.Sections.FindIndex(s => s.Kind == SetBlock.Core) is var i and >= 0 ? i
+        : Math.Min(1, Math.Max(0, p.Sections.Count - 1));
 
     /// Страница предметов: разделы, как их покажет магазин в игре.
     public sealed class ItemPage

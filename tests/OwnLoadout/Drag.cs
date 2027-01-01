@@ -153,6 +153,25 @@ internal static partial class Program
         Check("нажатие по-прежнему убирает один", !Sec().Contains("3110"), Sec());
         Wait(0.4);
         Check("и снова чисто", layer.Children.Count == 0 && Tiles().All(t => t.Opacity > 0.99));
+        // Длинная страница: раздел за краем. Держим у нижнего края — она едет сама.
+        foreach (var i in ItemCatalog.All.Select(i => i.Id).Where(i => i != id).Take(40)) p.Add(i, 0);
+        Wait(0.3);
+        var view = All<ScrollViewer>(p).First(v => v.Content is StackPanel s && All<TextBlock>(s).Any(t => t.Text == Loc.T("own.addSection")));
+        view.ScrollToTop(); Wait(0.1);
+        DragTo(Left(), Left(), () =>
+        {
+            _mouse = view.PointToScreen(new System.Windows.Point(view.ActualWidth / 2, view.ActualHeight - 8));
+            Tell("None");
+            for (var i = 0; i < 40 && view.VerticalOffset < view.ScrollableHeight - 1; i++) Wait(0.1);
+            var hole = Hole();
+            _mouse = hole.PointToScreen(new System.Windows.Point(hole.ActualWidth / 2, hole.ActualHeight / 2));
+            Tell("None");
+        });
+        Check("у края страница прокрутилась, предмет лёг в раздел за краем", view.VerticalOffset > 100 && Sec().EndsWith($" / {id}"), $"{view.VerticalOffset}, {Sec()}");
+        Wait(0.3);
+        view.ScrollToTop(); Wait(0.1);
+        p.Highlight(1); p.Click(3143, -1, -1); Wait(0.2);
+        Check("щелчок по каталогу показывает раздел, куда лёг предмет", view.VerticalOffset > 100, view.VerticalOffset);
         p.Close();
 
         w.SandboxMode = false;
