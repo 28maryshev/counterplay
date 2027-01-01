@@ -452,7 +452,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// Средняя полоса — строка с «?» и паролем — тянется за любое пустое место.
+    /// Средняя полоса — строка со своими рунами, предметами и паролем — тянется за любое пустое место.
     ///
     /// Владелец (19.11): «сделай, чтобы центральную часть можно было двигать».
     /// Полоса была, но тянулась только черта в 9 точек НАД этой строкой, а
@@ -465,25 +465,18 @@ internal static class Program
     /// </summary>
     private static void MiddleBand(Window w, GridSplitter sp, Grid frame)
     {
-        // Строка «? Как это работает … пароль» — ближайшая DockPanel над подписью.
-        var label = Walk<TextBlock>(w).FirstOrDefault(t => t.Text == Loc.T("pool.helpLabel"));
-        DependencyObject? row = label;
+        // Строка полосы — ближайшая DockPanel над кнопкой «Свои руны».
+        var own = Walk<Button>(w).Where(b => (string?)b.Content == Loc.T("own.runes")
+                                          || (string?)b.Content == Loc.T("own.items")).ToList();
+        DependencyObject? row = own.FirstOrDefault();
         while (row is not null and not DockPanel) row = VisualTreeHelper.GetParent(row);
-        Check("строка с «?» и паролем найдена", row is DockPanel, row is null ? "нет" : "да");
+        Check("строка со своими рунами и паролем найдена", own.Count == 2 && row is DockPanel, $"кнопок {own.Count}");
         if (row is not DockPanel strip) return;
 
-        // Кнопки своих рун и предметов — под этой строкой, в той же полосе (владелец, 01.01).
-        Rect At(FrameworkElement e) => e.TransformToAncestor(frame).TransformBounds(new Rect(e.RenderSize));
-        var help = At(strip);
-        var own = Walk<Button>(w).Where(b => (string?)b.Content == Loc.T("own.runes")
-                                          || (string?)b.Content == Loc.T("own.items")).Select(At).ToList();
-        var bandBox = At(sp);
-        Check("«Свои руны» и «Свои предметы» под «Как это работает»",
-              own.Count == 2 && own.All(r => r.Top >= help.Bottom && r.Bottom <= bandBox.Bottom),
-              $"строка {help.Top:0}–{help.Bottom:0}, кнопки {string.Join(", ", own.Select(r => $"{r.Top:0}–{r.Bottom:0}"))}, полоса до {bandBox.Bottom:0}");
+        BandOrder(w, sp, frame, strip, own);
 
         // Ведём мышью поперёк строки по её середине и считаем, сколько точек
-        // попадает в полосу: пустое место между «?» и паролем должно браться.
+        // попадает в полосу: пустое место между кнопками и паролем должно браться.
         var box = strip.TransformToAncestor(frame).TransformBounds(new Rect(strip.RenderSize));
         var y = box.Top + box.Height / 2;
         var grab = 0;
@@ -519,6 +512,103 @@ internal static class Program
         var disk = Saved("PoolSplit");
         Check("граница в файле, хотя окно не закрывали", disk is { } s && Math.Abs(s - want) < 0.02,
               $"{disk?.ToString("0.00") ?? "нет"} (ждали {want:0.00})");
+
+        LowWindow();
+    }
+
+    private static Rect In(Visual root, FrameworkElement e) =>
+        e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
+
+    /// Строка «? Как это работает» (у неё своя подсказка).
+    private static FrameworkElement? HelpRow(Window w) =>
+        Walk<TextBlock>(w).FirstOrDefault(t => t.Text == Loc.T("pool.helpLabel")) is { } label
+            ? VisualTreeHelper.GetParent(label) as FrameworkElement : null;
+
+    /// Порядок (владелец, 01.01): «? Как это работает» — в личном пуле внизу
+    /// слева, НАД чертой с ручкой; под чертой одной строкой свои руны и
+    /// предметы слева, пароль справа.
+    private static void BandOrder(Window w, GridSplitter sp, Grid frame, DockPanel strip, List<Button> own)
+    {
+        var help = HelpRow(w);
+        Check("«Как это работает» на месте", help is not null, help is null ? "нет" : "да");
+        if (help is null) return;
+
+        var h = In(frame, help);
+        var band = In(frame, sp);
+        var tiles = In(frame, Walk<ScrollViewer>(w).First(s => s.Content is WrapPanel));
+        Check("«Как это работает» над чертой, внизу слева личного пула",
+              h.Bottom <= band.Top && band.Top - h.Bottom < 30 && h.Top >= tiles.Bottom
+              && Math.Abs(h.Left - tiles.Left) < 1 && h.Right <= tiles.Right,
+              $"плитки до {tiles.Bottom:0}, строка {h.Top:0}–{h.Bottom:0} слева {h.Left:0}, полоса с {band.Top:0}");
+
+        // Подсказка висит на самой строке и открывается у мыши: мышь на строке
+        // должна попадать в неё, а не в то, что лежит сверху.
+        var hit = frame.InputHitTest(new System.Windows.Point(h.Left + h.Width / 2, h.Top + h.Height / 2)) as DependencyObject;
+        while (hit is not null && hit != help) hit = VisualTreeHelper.GetParent(hit);
+        Check("подсказка открывается под мышью",
+              hit == help && help.ToolTip is System.Windows.Controls.ToolTip
+                  { Placement: System.Windows.Controls.Primitives.PlacementMode.Mouse },
+              hit == help ? "да" : "мышь не попадает в строку");
+
+        var sync = (FrameworkElement)strip.Children.Cast<UIElement>().First(c => DockPanel.GetDock(c) == Dock.Right);
+        var s = In(frame, sync);
+        var boxes = own.Select(b => In(frame, b)).ToList();
+        Check("свои руны, предметы и пароль под чертой одной строкой",
+              boxes.All(b => b.Top > band.Top && b.Bottom <= band.Bottom && b.Right <= s.Left
+                             && Math.Abs(b.Top + b.Height / 2 - s.Top - s.Height / 2) < 2),
+              $"кнопки {string.Join(", ", boxes.Select(b => $"{b.Left:0}–{b.Right:0} × {b.Top:0}–{b.Bottom:0}"))}, "
+              + $"пароль {s.Left:0}–{s.Right:0} × {s.Top:0}–{s.Bottom:0}");
+    }
+
+    /// Самое низкое и узкое окно, пулов много, граница поднята до упора: плитки
+    /// прокручиваются, а не заезжают на строку. И на каждом языке с заданным
+    /// паролем (с ним справа больше всего кнопок) строка полосы не обрезана.
+    private static void LowWindow()
+    {
+        var pools = PoolStore.Current().Pools;
+        var extra = Enumerable.Range(0, 12).Select(i => new ChampPool { Id = "low" + i, Name = "low " + i }).ToList();
+        pools.AddRange(extra);
+        var split = AppSettings.Current.PoolSplit;
+        AppSettings.Current.PoolSplit = 0.25;
+        SyncPassword.Set("проверка-пароля");
+        var lang = Loc.Current;
+        try
+        {
+            foreach (var code in Loc.Languages.Select(l => l.Code))
+            {
+                Loc.SetLanguage(code);
+                var w = new PoolSettingsWindow(() => { }) { Left = -4000, Top = -4000 };
+                ShowHidden(w);
+                w.Width = w.MinWidth; w.Height = w.MinHeight;
+                Pump();
+                var sp = Walk<GridSplitter>(w).First();
+                var frame = (Grid)VisualTreeHelper.GetParent(sp);
+                var own = Walk<Button>(w).First(b => (string?)b.Content == Loc.T("own.items"));
+                DependencyObject row = own;
+                while (row is not DockPanel) row = VisualTreeHelper.GetParent(row);
+                var sync = (FrameworkElement)((DockPanel)row).Children[0];
+                var scroll = Walk<ScrollViewer>(w).First(s => s.Content is WrapPanel);
+                var h = In(frame, HelpRow(w)!);
+                var t = In(frame, scroll);
+                var band = In(frame, sp);
+                Check($"низкое окно, {code}: плитки не заезжают на «Как это работает»",
+                      scroll.ScrollableHeight > 0 && t.Height > 30 && t.Bottom <= h.Top && h.Bottom <= band.Top,
+                      $"плитки {t.Top:0}–{t.Bottom:0}, строка {h.Top:0}–{h.Bottom:0}, полоса с {band.Top:0}");
+                var o = In(frame, own); var p = In(frame, sync);
+                Check($"узкое окно, {code}: кнопки и пароль не налезают", o.Right + 8 <= p.Left,
+                      $"кнопки до {o.Right:0}, пароль с {p.Left:0}");
+                if (code == "ru" && Environment.GetEnvironmentVariable("CP_SNAP") is { Length: > 0 } snap)
+                    Snap(w, snap, "low-window.png", w.Background);
+                w.Close(); Pump();
+            }
+        }
+        finally
+        {
+            SyncPassword.Set(null);
+            Loc.SetLanguage(lang);
+            AppSettings.Current.PoolSplit = split;
+            pools.RemoveAll(extra.Contains);
+        }
     }
 
     /// <summary>

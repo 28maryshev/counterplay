@@ -80,7 +80,7 @@ public sealed partial class PoolSettingsWindow
         return sp;
     }
 
-    // Иконка «?» внизу: при наведении — пояснение, что такое пулы и зачем.
+    // Строка «? Как это работает» внизу личного пула: при наведении — пояснение, что такое пулы и зачем.
     private static FrameworkElement HelpBadge()
     {
         // 380, а не 340: шагов стало девять (19.11 — звезда, подсказка в лобби,
@@ -129,7 +129,6 @@ public sealed partial class PoolSettingsWindow
         var row = new StackPanel
         {
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,   // вровень с паролем справа
             Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, ToolTip = tip
         };
         System.Windows.Controls.ToolTipService.SetShowDuration(row, 60000);

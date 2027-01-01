@@ -7,9 +7,9 @@ using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace Counterplay;
 
-// Окно пулов — средняя полоса между пулами и винрейтами: строка «?» и пароля
-// синхронизации, под ней «Свои руны» и «Свои предметы»; полосу тянут
-// вверх-вниз, ручка по центру.
+// Окно пулов — средняя полоса между пулами и винрейтами: «Свои руны» и
+// «Свои предметы» слева, пароль синхронизации справа; полосу тянут вверх-вниз,
+// ручка по центру.
 public sealed partial class PoolSettingsWindow
 {
     // Ручка в покое и под мышью: бледная, чтобы не спорить с пулами, и синяя,
@@ -20,15 +20,16 @@ public sealed partial class PoolSettingsWindow
 
     /// <summary>
     /// Средняя полоса в строке <paramref name="row"/> сетки <paramref name="layout"/>:
-    /// черта, «? Как это работает» слева и пароль справа, под ними кнопки
-    /// «Свои руны» и «Свои предметы» (порядок — владелец, 01.01), снова черта.
+    /// черта, одной строкой кнопки «Свои руны» и «Свои предметы» слева и пароль
+    /// справа, снова черта. «? Как это работает» — над полосой, в личном пуле
+    /// (<see cref="Area"/>; владелец, 01.01).
     ///
     /// Полоса тянется за ЛЮБОЕ пустое место. Раньше тянулась только черта в
     /// 9 точек над строкой, а сама строка лежала в нижней части — человек
     /// хватался за середину, и ничего не происходило (владелец, 19.11).
     /// Устроено так: GridSplitter растянут на всю строку и лежит ПОД
     /// содержимым. У панелей строки фона нет, поэтому мышь на пустом месте
-    /// проваливается к нему, а «?» и кнопки пароля ловят её сами. Свой
+    /// проваливается к нему, а кнопки ловят её сами. Свой
     /// обработчик перетаскивания не нужен, и курсор над кнопками свой.
     /// </summary>
     private void AddMiddleBand(Grid layout, int row)
@@ -66,16 +67,14 @@ public sealed partial class PoolSettingsWindow
         DockPanel.SetDock(bottomLine, Dock.Bottom);
         band.Children.Add(bottomLine);
 
-        // «?» слева, пароль синхронизации справа — одной строкой: оба про то,
-        // «как этим пользоваться», а не про сами пулы.
-        var helpRow = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
-        DockPanel.SetDock(helpRow, Dock.Top);
+        var buttons = new DockPanel();
         _syncBox = SyncBadge.Row(() => AskSyncPassword(this), low: true);
         DockPanel.SetDock(_syncBox, Dock.Right);
-        helpRow.Children.Add(_syncBox);
-        helpRow.Children.Add(HelpBadge());
-        band.Children.Add(helpRow);
-        band.Children.Add(LoadoutMenu.Row(this, PoolUi.Btn));
+        buttons.Children.Add(_syncBox);
+        var own = LoadoutMenu.Row(this, PoolUi.Btn);
+        own.VerticalAlignment = VerticalAlignment.Center;   // вровень с паролем справа
+        buttons.Children.Add(own);
+        band.Children.Add(buttons);
 
         Grid.SetRow(band, row);
         layout.Children.Add(band);

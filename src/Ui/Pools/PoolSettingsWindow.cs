@@ -68,7 +68,7 @@ public sealed partial class PoolSettingsWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        grid.Children.Add(Area(Loc.T("pool.pool"), _poolArea, 0));
+        grid.Children.Add(Area(Loc.T("pool.pool"), _poolArea, 0, HelpBadge()));
 
         // Тонкая полупрозрачная разделительная черта.
         var divider = new Border { Width = 1, Background = new SolidColorBrush(Line), Margin = new Thickness(14, 0, 14, 0) };
@@ -127,9 +127,13 @@ public sealed partial class PoolSettingsWindow : Window
         Refresh();
     }
 
-    private FrameworkElement Area(string title, WrapPanel area, int col)
+    private FrameworkElement Area(string title, WrapPanel area, int col, FrameworkElement? foot = null)
     {
+        // Вторая строка — своя, а не поверх плиток: в низком окне плитки
+        // прокручиваются над ней и на неё не заезжают.
         var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // Название половины — крупным полупрозрачным «водяным знаком» по центру,
         // за тайлами. Текст из Loc.T → меняется вместе с языком (окно пересоздаётся).
@@ -140,6 +144,7 @@ public sealed partial class PoolSettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
+        Grid.SetRowSpan(mark, 2);   // вровень со второй половиной, где строки снизу нет
         grid.Children.Add(mark);
 
         grid.Children.Add(new ScrollViewer
@@ -147,6 +152,13 @@ public sealed partial class PoolSettingsWindow : Window
             Content = area, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
+        if (foot is not null)
+        {
+            // «? Как это работает» — внизу личного пула, над чертой (владелец, 01.01).
+            foot.Margin = new Thickness(0, 6, 0, 0);
+            Grid.SetRow(foot, 1);
+            grid.Children.Add(foot);
+        }
         Grid.SetColumn(grid, col);
         return grid;
     }
