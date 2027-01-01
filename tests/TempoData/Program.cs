@@ -24,6 +24,9 @@ namespace Counterplay.Tests;
 /// - движок на копии базы с подложенной duration_wr — Tempo и TeamTempo есть,
 ///   плашки «винрейт по длине игры» в полосе состава собираются (отрезок,
 ///   знак, «%», цвет по знаку), ранняя сила подменена.
+/// - перевес на линии (lane_lead, 01.01.2027): таблица в базе есть — из неё,
+///   пара тянет ожидаемое к своим играм; нет таблицы или чемпиона в ней — из
+///   вшитых профилей. CP_LANE_DB=база с настоящей сводкой — сверить с ними.
 /// Копия базы — во временной папке; данные игрока не трогает.
 /// </summary>
 internal static class Program
@@ -48,6 +51,7 @@ internal static class Program
         Math_();
         Override();
         Engine(player, root);
+        if (Environment.GetEnvironmentVariable("CP_LANE_DB") is { Length: > 0 } real) Real(real);
 
         ChampionTraits.EarlyPowerData = null;
         try { Directory.Delete(root, true); } catch { }
@@ -104,6 +108,7 @@ internal static class Program
         var bare = Path.Combine(root, "bare.db");
         File.Copy(db, bare);
         Exec(bare, "DROP TABLE IF EXISTS duration_wr");
+        Exec(bare, "DROP TABLE IF EXISTS lane_lead");
         ChampionTraits.EarlyPowerData = null;
         string bucket;
         using (var plain = RecommendationEngine.Create(bare, "emerald"))
@@ -114,6 +119,9 @@ internal static class Program
             bucket = plain.TierBucket;
             Check("база без duration_wr — силы по времени нет", plain.Tempo(222) is null && ChampionTraits.EarlyPowerData is null,
                   plain.Tempo(222) is null ? "нет" : "есть");
+            Check("база без lane_lead — перевес на линии из профилей",
+                  plain.LaneLead(39, 136, "mid") is { } own && own == ChampProfiles.LaneLead(39, 136, "mid"),
+                  $"{plain.LaneLead(39, 136, "mid")}");
         }
         SqliteConnection.ClearAllPools();
 
@@ -128,8 +136,19 @@ internal static class Program
                      ELSE              (CASE b WHEN 0 THEN 1200 WHEN 1 THEN 1000 ELSE 800 END) END
             FROM (SELECT 222 AS c UNION SELECT 119) JOIN (SELECT DISTINCT patch FROM base_wr) p
             JOIN (SELECT 0 AS b UNION SELECT 1 UNION SELECT 2);");
+        Exec(copy, """
+            CREATE TABLE lane_lead (champion_id INTEGER, role TEXT, vs_champion_id INTEGER, games INTEGER, net INTEGER,
+                                    PRIMARY KEY (champion_id, role, vs_champion_id)) WITHOUT ROWID;
+            INSERT INTO lane_lead VALUES (222,'adc',0,10000,-500), (119,'adc',0,10000,1500), (222,'adc',119,300,0);
+            """);
         SqliteConnection.ClearAllPools();
         using var engine = RecommendationEngine.Create(copy, "emerald");
+        // Джинкс −5, Дрейвен +15: ждём −20, в самой паре ровно 0 на 300 играх — итог посередине.
+        var (pair, back, alone) = (engine.LaneLead(222, 119, "adc"), engine.LaneLead(119, 222, "adc"), engine.LaneLead(119, null, "adc"));
+        Check("с lane_lead: пара — между ожидаемым и своими играми, без неё — разница средних, один — среднее",
+              pair == -10 && back == 20 && alone == 15, $"{pair} / {back} / {alone}");
+        Check("чемпиона в таблице нет — перевес из профилей",
+              engine.LaneLead(39, 136, "mid") is { } prof && prof == ChampProfiles.LaneLead(39, 136, "mid"), "");
         var jinx = engine.Tempo(222);
         var draven = engine.Tempo(119);
         Check("с таблицей: Джинкс сильнее поздно, Дрейвен — рано",
@@ -152,6 +171,24 @@ internal static class Program
         Check("подпись над плашками называет винрейт", Loc.T("comp.tempoHeader").Contains("Винрейт"), Loc.T("comp.tempoHeader"));
         Check("двое — плашек нет", OverlayWindow.TempoChips(engine, [222, 119]).Count == 0, "пусто");
         SqliteConnection.ClearAllPools();
+    }
+
+    /// Настоящая сводка против вшитых профилей: посчитаны одинаково, и на тех же
+    /// матчах должны сходиться (профили округлены и хранят только заметные пары).
+    private static void Real(string db)
+    {
+        Console.WriteLine("настоящая сводка:");
+        using var engine = RecommendationEngine.Create(db, "emerald");
+        var (n, worst, sum) = (0, 0.0, 0.0);
+        var ids = Enumerable.Range(1, 999).Where(i => ChampProfiles.Of(i) is not null).ToList();
+        foreach (var role in new[] { "top", "jungle", "mid", "adc", "support" })
+            foreach (var a in ids)
+                foreach (var b in ids)
+                    if (a != b && ChampProfiles.LaneLead(a, b, role) is { } p && engine.LaneLead(a, b, role) is { } e)
+                    {
+                        (n, sum, worst) = (n + 1, sum + Math.Abs(p - e), Math.Max(worst, Math.Abs(p - e)));
+                    }
+        Check("сводка из базы сходится с профилями", n > 10000 && worst < 4, $"пар {n}, в среднем {sum / n:0.00}, худшая {worst:0.0}");
     }
 
     private static void Exec(string db, string sql)

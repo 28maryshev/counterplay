@@ -67,7 +67,7 @@ internal static class Drafts
                 try
                 {
                     var was = RuneAdvisor.Adapt(s, me.Id, ids, opp, lane, share, RuneIcons.SlotOf);
-                    var pic = DraftPicture.Build(s, opp, allies, foes, engine.TierBucket, engine.Tempo);
+                    var pic = DraftPicture.Build(s, opp, allies, foes, engine.TierBucket, engine.Tempo, engine.LaneLead);
                     var now = RuneAdvisor.Adapt(s, me.Id, ids, opp, lane, share, RuneIcons.SlotOf, pic);
                     if (was is null || now is null) { if (was is null != now is null) odd.Add(label + ": подбор есть только в одном"); continue; }
                     Count(tally, s, me.Role, label, was, now, pic, allies, ids, share, odd, examples);

@@ -72,9 +72,18 @@ PAIR_KEYS = {
 }
 # Колонки, которых программа пока не читает, — в базу игрокам не кладём, чтобы
 # файл не рос зря. Линия в паре (14.11.2026, collect.LANE_COLS): копится для
-# калибровки (calibrate.py берёт полную базу через ops/pull-calib.sh); понадобится
-# программе — убрать отсюда.
+# калибровки (calibrate.py берёт полную базу через ops/pull-calib.sh), а программе
+# хватает сводки lane_lead (ниже).
 UNPUBLISHED = {'matchup': ('lane_games', 'lane_won', 'lane_lost', 'cs10_diff')}
+
+# Сводка линии для плана «драться или играть в лейт» (01.01.2027): на сколько игр
+# больше линию выиграли, чем проиграли (net). Строка vs_champion_id = 0 — чемпион
+# против всех, остальные — пары от LANE_PAIR_GAMES игр: реже это шум, и программа
+# берёт разницу средних. По всем дивизионам и опубликованным патчам вместе — кто
+# сильнее на линии, от них почти не зависит, а файл растёт на доли процента, а не
+# на четыре колонки самой большой таблицы. Прежние версии программы таблицу не читают.
+LANE_TABLE = 'lane_lead'
+LANE_PAIR_GAMES, LANE_ROLE_GAMES = 300, 1000
 
 # «Длинный хвост»: пары с малым числом игр никогда не показываются — не кладём.
 # base_wr и champion_bans оставляем полностью (знаменатели пик/бан-рейта).
@@ -99,6 +108,26 @@ def _step(what: str, t0: float):
     """Строка в лог о шаге сборки. 2 октября сборка шла 6,5 часа без единой
     строки, и понять, на чём она стоит, было нельзя — теперь видно каждый шаг."""
     print(f'[публикация] сборка: {what} ({time.monotonic() - t0:.0f} с)', flush=True)
+
+
+def _lane_lead(dst, patches):
+    """Сводка линии: из счётчиков рабочей базы, а у бакетной — копией из тонкой."""
+    has = lambda t: [x[1] for x in dst.execute(f'PRAGMA src.table_info({t})')]
+    ready = bool(has(LANE_TABLE))
+    if not ready and 'lane_games' not in has('matchup'):
+        return
+    dst.execute(f'''CREATE TABLE {LANE_TABLE} (champion_id INTEGER, role TEXT, vs_champion_id INTEGER,
+                    games INTEGER, net INTEGER, PRIMARY KEY (champion_id, role, vs_champion_id)) WITHOUT ROWID''')
+    if ready:
+        dst.execute(f'INSERT INTO {LANE_TABLE} SELECT * FROM src.{LANE_TABLE}')
+        return
+    ph = ','.join('?' * len(patches))
+    for foe, key, least in (('vs_champion_id', 'champion_id, role, vs_champion_id', LANE_PAIR_GAMES),
+                            ('0', 'champion_id, role', LANE_ROLE_GAMES)):
+        dst.execute(f'''INSERT INTO {LANE_TABLE}
+                        SELECT champion_id, role, {foe}, SUM(lane_games), SUM(lane_won) - SUM(lane_lost)
+                        FROM src.matchup WHERE patch IN ({ph}) GROUP BY {key}
+                        HAVING SUM(lane_games) >= ?''', [*patches, least])
 
 
 def build_slim(full_path: Path, dest_path: Path, patches, bucket=None, matches=0,
@@ -157,6 +186,7 @@ def build_slim(full_path: Path, dest_path: Path, patches, bucket=None, matches=0
                 conds.append('games>=?')
                 params.append(PRUNE_MIN[t])
             dst.execute(f"INSERT INTO {t} ({keep}) SELECT {keep} FROM src.{t} WHERE {' AND '.join(conds)}", params)
+        _lane_lead(dst, patches)
         # Сводка пар по ВСЕМ дивизионам — приор для разреженных пар.
         #
         # Данные по парам «чемпион против чемпиона» тонкие: в своём бакете у половины

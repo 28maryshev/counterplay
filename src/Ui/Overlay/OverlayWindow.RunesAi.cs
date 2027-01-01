@@ -96,7 +96,7 @@ public partial class OverlayWindow
             [.. team.Where(p => p.EffectiveChampionId != 0)
                     .Select(p => (p.EffectiveChampionId, RecommendationEngine.LcuToDbRole(p.Position)))];
         return DraftPicture.Build(stats, LaneOpponent(), Team(d.MyTeam), Team(d.TheirTeam),
-                                  engine.TierBucket, engine.Tempo);
+                                  engine.TierBucket, engine.Tempo, engine.LaneLead);
     }
 
     /// Разбор подбора — для песочницы: что подбор увидел и почему выбрал так.

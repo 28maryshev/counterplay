@@ -18,7 +18,9 @@ laningPhaseGoldExpAdvantage («выиграл линию с явным пере�
   * ремейк: игра в matchup есть, линии нет;
   * слоты драфта: l у всех, кроме лесников;
   * старая база без колонок получает их при запуске, и новые матчи пишутся;
-  * база игрокам (build_slim) колонок линии не несёт, остальное на месте.
+  * база игрокам (build_slim) колонок линии не несёт, остальное на месте;
+  * вместо них — сводка lane_lead: по всем дивизионам, только частые пары, одна и
+    та же в общей и бакетной базе; у базы без счётчиков её просто нет.
 Рабочих баз не трогает, сети не нужно.
 
     python tests/LaneLead/check.py        # 0 — всё хорошо, 1 — нет
@@ -132,6 +134,41 @@ allrow = s.execute("SELECT games, wins FROM matchup WHERE champion_id=1 AND vs_c
                    "AND tier_bucket='all'").fetchone()
 check("и сводка по всем дивизионам", allrow == (2, 2), f"{allrow}")
 s.close()
+
+print('\nсводка линии игрокам (lane_lead):')
+big = TMP / 'big.db'
+con = collect.init_db(str(big))
+con.executemany("INSERT INTO matchup (champion_id, role, vs_champion_id, tier_bucket, patch, games, wins, "
+                "lane_games, lane_won, lane_lost) VALUES (?,?,?,?,?,?,?,?,?,?)", [
+    (1, 'top', 2, 'emerald', '16.22', 700, 350, 700, 200, 100),
+    (1, 'top', 2, 'gold',    '16.21', 300, 150, 300, 90, 40),
+    (1, 'top', 2, 'gold',    '16.10', 900, 450, 900, 0, 900),     # старый патч — не в счёт
+    (1, 'top', 3, 'emerald', '16.22', 200, 100, 200, 10, 80),     # редкая пара — только в среднем
+    (3, 'top', 1, 'emerald', '16.22', 200, 100, 200, 80, 10)])    # мало игр на роли — нет вовсе
+con.commit()
+con.close()
+common, bucket = TMP / 'common.db', TMP / 'bucket.db'
+publish_data.build_slim(big, common, ['16.22', '16.21'])
+publish_data.build_slim(common, bucket, ['16.22', '16.21'], bucket='gold')
+def lead(path):
+    c = sqlite3.connect(path)
+    try:
+        return c.execute('SELECT * FROM lane_lead ORDER BY 1, 2, 3').fetchall()
+    finally:
+        c.close()
+want = [(1, 'top', 0, 1200, 80), (1, 'top', 2, 1000, 150)]
+check('дивизионы и патчи сложены, редкая пара и старый патч не попали', lead(common) == want, f'{lead(common)}')
+check('в бакетной базе — та же сводка', lead(bucket) == want, f'{lead(bucket)}')
+o = TMP / 'old2.db'
+c = sqlite3.connect(o)
+c.execute('CREATE TABLE matchup (champion_id, role, vs_champion_id, tier_bucket, patch, games, wins)')
+c.commit()
+c.close()
+publish_data.build_slim(o, TMP / 'oldslim.db', ['16.22'])
+c = sqlite3.connect(TMP / 'oldslim.db')
+check('база без счётчиков линии публикуется и без сводки',
+      not c.execute("SELECT 1 FROM sqlite_master WHERE name='lane_lead'").fetchone(), 'таблицы нет')
+c.close()
 
 print('\nкалибровка (calibrate.py --lane) на синтетических матчах:')
 # Восемь чемпионов на роль; у каждого линейного — своя хрупкость (шанс проиграть
