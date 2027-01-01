@@ -87,6 +87,18 @@ public partial class OverlayWindow
     private int? LaneOpponent() =>
         _lastDraft?.DirectOpponent?.EffectiveChampionId is { } id and not 0 ? id : _lastOpponentId;
 
+    /// Картина всего драфта для подбора рун и предметов. Роли врагов — с экрана:
+    /// в соло/дуо клиент их прячет, и окно раскладывает врагов само.
+    private DraftPicture? DraftPictureFor(ChampStats stats)
+    {
+        if (_engine is not { } engine || _lastDraft is not { } d) return null;
+        static List<(int, string)> Team(IReadOnlyList<DraftPlayer> team) =>
+            [.. team.Where(p => p.EffectiveChampionId != 0)
+                    .Select(p => (p.EffectiveChampionId, RecommendationEngine.LcuToDbRole(p.Position)))];
+        return DraftPicture.Build(stats, LaneOpponent(), Team(d.MyTeam), Team(d.TheirTeam),
+                                  engine.TierBucket, engine.Tempo);
+    }
+
     /// Разбор подбора — для песочницы: что подбор увидел и почему выбрал так.
     public Action<string>? RuneAiTrace { get; set; }
 
@@ -113,7 +125,7 @@ public partial class OverlayWindow
             .Select(p => p.EffectiveChampionId).Where(x => x != 0).Distinct().ToList() ?? [];
         _runeAdvice = done && _engine is not null && RuneIcons.Loaded && _runeStats is { } stats
             ? RuneAdvisor.Adapt(stats, _runeChampId, enemies, LaneOpponent(), LaneFoes(),
-                                id => _engine.DamageShare(id), RuneIcons.SlotOf)
+                                id => _engine.DamageShare(id), RuneIcons.SlotOf, DraftPictureFor(stats))
             : null;
 
         if (_runeAdvice is { } adv)
@@ -244,7 +256,16 @@ public partial class OverlayWindow
     /// Осколок: названий в справочнике Riot нет — свои строки.
     private static WhyItemVm WhyShard(int shard, Brush brush, string text) =>
         new(RuneIcons.Icon(shard),
-            Loc.T(shard == RuneAdvisor.ShardHealth ? "runes.shardHealth" : "runes.shardTenacity"), brush, text);
+            Loc.T(shard switch
+            {
+                RuneAdvisor.ShardHealth        => "runes.shardHealth",
+                RuneAdvisor.ShardHealthScaling => "runes.shardHealthScaling",
+                RuneAdvisor.ShardTenacity      => "runes.shardTenacity",
+                5005                           => "runes.shardSpeed",
+                5007                           => "runes.shardHaste",
+                5010                           => "runes.shardMove",
+                _                              => "runes.shardAdaptive",
+            }), brush, text);
 
     /// Карточка встала в сетку: анимации ждут, пока у неё появится шаблон.
     private void AfterRuneAiRender()

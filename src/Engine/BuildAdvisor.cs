@@ -27,7 +27,7 @@ namespace Counterplay;
 /// Важное ограничение: выбираем ТОЛЬКО из предметов, которые на этом чемпионе
 /// реально собирают (данные из матчей). Иначе легко выдать броню на чемпиона,
 /// который её не носит, — совет, который сразу видно как машинный.
-public static class BuildAdvisor
+public static partial class BuildAdvisor
 {
     /// Сборка под состав: что купить и почему.
     public sealed record Adapted(
@@ -93,7 +93,8 @@ public static class BuildAdvisor
     public static Advice Adapt(
         ChampStats stats, BuildData baseBuild, IReadOnlyList<int> enemies,
         IReadOnlyList<int> allies,
-        Func<int, (double Phys, double Magic, double True)?> damageShare)
+        Func<int, (double Phys, double Magic, double True)?> damageShare,
+        DraftPicture? draft = null, RunePage? runes = null)
     {
         if (!ItemFacts.Loaded || stats.Items.Count == 0 || enemies.Count == 0)
             return new Advice([], []);
@@ -227,6 +228,13 @@ public static class BuildAdvisor
         if (burst >= 2 && defense.All(n => n.Kind != "survive"))
             defense.Add(new Need("survive", 1.2, Loc.T("build.vsBurst", burst), true));
 
+        // Чего не видно по составу: слабые места чемпиона и то, что уже дали руны.
+        if (draft is not null)
+        {
+            AddByDraft(defense, pressure, comp, draft, iAmMagic);
+            EaseByRunes(defense, runes);
+        }
+
         // Обе задачи — в ОДНОЙ сборке: игрок покупает один набор предметов, и
         // разносить «против физического урона» и «враг лечится» по разным
         // строкам значит заставлять его выбирать между двумя половинами ответа.
@@ -243,11 +251,16 @@ public static class BuildAdvisor
         var damageFirst = all
             .OrderByDescending(n => n.Weight + (n.Defense ? 0 : 0.6)).ToList();
 
+        // Линия лёгкая, и никто не прыгнет — сначала урон: преимущество на линии
+        // живёт, пока его тратят. Во всех прочих случаях — сначала выжить.
+        if (draft is { Lane: DraftPicture.Plan.Press } && burst < 2 && comp.Style != ChampionTraits.Arch.Dive)
+            (safeFirst, damageFirst) = (damageFirst, safeFirst);
+
         var res = new List<Adapted>();
-        var a = Compose(stats, baseBuild, safeFirst, phys, magic, covered);
+        var a = Compose(stats, baseBuild, safeFirst, phys, magic, covered, runes);
         if (a is not null) res.Add(a);
 
-        var b = Compose(stats, baseBuild, damageFirst, phys, magic, []);
+        var b = Compose(stats, baseBuild, damageFirst, phys, magic, [], runes);
         // Тот же набор предметов — второй строки не нужно: две одинаковые
         // сборки выглядят как ошибка, а не как выбор.
         if (b is not null && (a is null || !b.Items.SequenceEqual(a.Items))) res.Add(b);
@@ -297,7 +310,7 @@ public static class BuildAdvisor
     /// Собирает вариант: база, в которой слоты заменены на ответы составу.
     private static Adapted? Compose(ChampStats stats, BuildData baseBuild,
                                     List<Need> needs, double phys, double magic,
-                                    List<string> covered,
+                                    List<string> covered, RunePage? runes = null,
                                     IReadOnlyList<int>? avoid = null)
     {
         if (needs.Count == 0) return null;
@@ -366,7 +379,7 @@ public static class BuildAdvisor
                 // отклонение от 50% приглушается объёмом выборки, как и везде в
                 // движке: на 700 играх оно засчитывается почти целиком, на 60 —
                 // примерно на треть.
-                .OrderByDescending(i => 50 + (i.Winrate - 50) * i.Games / (i.Games + 100.0))
+                .OrderByDescending(i => ItemScore(i, runes))
                 .ThenByDescending(i => i.Games)
                 .ToList();
             if (fits.Count == 0) continue;

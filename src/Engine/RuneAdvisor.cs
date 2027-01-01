@@ -27,6 +27,9 @@ namespace Counterplay;
 ///     оппонента с наскока — осколок плоского здоровья вместо растущего.
 /// Оппонент по линии весомее состава: эти руны работают в лейне.
 ///
+/// С картиной драфта (<see cref="DraftPicture"/>, с 01.01.2027) к правилам
+/// добавляются план на игру и цифры чемпиона — RuneAdvisor.Draft.cs.
+///
 /// Два ограничения, без которых совет видно как машинный:
 ///   • руна — только на своё место (ряд своего дерева): страница остаётся
 ///     такой, какую клиент примет;
@@ -102,7 +105,7 @@ public static partial class RuneAdvisor
         ChampStats stats, int me, IReadOnlyList<int> enemies, int? laneOpponent,
         IReadOnlyList<int> laneFoes,
         Func<int, (double Phys, double Magic, double True)?> damageShare,
-        Func<int, (int Style, int Row)?> slotOf)
+        Func<int, (int Style, int Row)?> slotOf, DraftPicture? draft = null)
     {
         if (stats.Keystones.Count == 0) return null;
         if (EnemyComp.Read(enemies, damageShare) is not { } comp) return null;
@@ -119,51 +122,21 @@ public static partial class RuneAdvisor
         var duoKnown = duo is { } dk && stats.VsDuo.ContainsKey(dk);
         // Все кейстоуны по порядку (база + поправки): первый — подбор, самый
         // ходовой — то, с чем его сравнивать в причине.
-        var all = RunesClient.Choices(stats, opp, int.MaxValue, duo);
+        // Кейстоун, которого нет в справочнике (новый патч, а справочник ещё
+        // прежний), не советуем: его страницу не показать и не проверить.
+        IReadOnlyList<RuneChoice> all =
+            [.. RunesClient.Choices(stats, opp, int.MaxValue, duo).Where(k => slotOf(k.Keystone) is not null)];
+        if (all.Count == 0) return null;
+        var ksRule = "";
+        if (draft is not null)
+        {
+            trace.Add(draft.Trace);
+            (all, ksRule) = ByDraft(all, draft, trace);
+        }
         var choice = all[0];
-        if (slotOf(choice.Keystone) is null) return null;
         var meta = all.MaxBy(k => k.PickRate)!;
-        string? ksWhy = null;
-        // Причина — чем он правда лучше. Не сырая поправка против оппонента:
-        // в ней и сама линия, и «Завоеватель — против Зиггса −2,3» читалось
-        // как совет взять руну в минусе (владелец, 20.11), хотя в минусе там
-        // все. Лучше прочих против оппонента — так и пишем; иначе он взят за
-        // винрейт — пишем, чем лучше ходового; он и есть ходовой — молчим.
-        // С 07.12.2026 — с числом игр этой руны (письмо игрока). Игры — против
-        // оппонента по линии: «один раз на игру по паре бот-лейнеров» данные не
-        // дают, а сложить игры против каждого значило бы считать игру дважды.
-        if (opp is { } x && choice.VsEdge >= MinKeystoneEdge)
-            ksWhy = choice.VsKsGames <= 0
-                ? Loc.T("runes.aiKsEdge",
-                        duoKnown ? Both(x, duo!.Value) : DataDragon.Name(x),
-                        choice.VsEdge.ToString("0.0"))
-                : duoKnown
-                    ? Loc.T("runes.aiKsEdgeDuoGames", Both(x, duo!.Value), choice.VsEdge.ToString("0.0"),
-                            choice.VsKsGames.ToString("N0"), DataDragon.Name(x))
-                    : Loc.T("runes.aiKsEdgeGames", DataDragon.Name(x), choice.VsEdge.ToString("0.0"),
-                            choice.VsKsGames.ToString("N0"));
-        else if (choice.Keystone != meta.Keystone)
-            ksWhy = Loc.T("runes.aiKsWr", Rune(meta.Keystone),
-                          (choice.Winrate + choice.VsDelta).ToString("0.0"),
-                          (meta.Winrate + meta.VsDelta).ToString("0.0"));
-        trace.Add(opp is { } y
-            ? $"оппонент по линии: {DataDragon.Name(y)}"
-              + (stats.Vs.ContainsKey(y) ? "" : " (поправок кейстоунов против него нет)")
-              + (duo is { } dd ? $"; второй бот-лейнер: {DataDragon.Name(dd)}"
-                                 + (duoKnown ? "" : " (поправок против него нет)") : "")
-            : "оппонент по линии не известен");
-        trace.Add(foes.Count == 0
-            ? (stats.Role == "jungle" ? "лес: линии нет, руны защиты — по составу" : "соперников на линии не знаем")
-            : "на линии: " + string.Join(", ", foes.Select(f => DataDragon.Name(f)
-                + (ChampionTraits.LanePoke(f) ? " (издалека)" : ChampionTraits.LaneAllIn(f) ? " (с наскока)" : " (тихо)")
-                + (ChampionTraits.LaneKnown(f) ? "" : " — нет в списках, по меткам"))));
-        trace.Add("кейстоуны: " + string.Join(", ", all.Select(k =>
-                      $"{Rune(k.Keystone)} {k.Winrate:0.0}%"
-                      + (k.VsGames > 0 ? $" {k.VsDelta:+0.0;-0.0;0.0} (лучше прочих {k.VsEdge:+0.0;-0.0;0.0})" : "")
-                      + $", берут {k.PickRate:0}%"))
-                  + $" → {Rune(choice.Keystone)}");
-        trace.Add($"состав: танков {comp.Tanks}, контроля {comp.Cc} (стойкость от {(EnemyComp.Close(me) ? 2 : 3)}), "
-                  + $"убийц {comp.Burst}, стиль {comp.Style?.ToString() ?? "смешанный"}");
+        var ksWhy = KeystoneWhy(choice, meta, opp, duoKnown ? duo : null, ksRule);
+        TraceDraft(trace, stats, comp, me, opp, duo, duoKnown, foes, all);
 
         var needs = Needs(comp, enemies, me, foes, choice.Page);
         // Правила по линии — сверить с цифрами: вдруг руна страницы против
@@ -171,6 +144,13 @@ public static partial class RuneAdvisor
         var kept = new List<Swap>();
         var evidence = new Dictionary<int, string>();
         needs = CheckByData(needs, stats, choice.Page, slotOf, trace, kept, evidence);
+        if (draft is not null)
+        {
+            if (Cosmic(draft, choice.Page, slotOf) is { } cosmic) needs.Add(cosmic);
+            needs = CheckOnChampion(needs, stats, choice.Page, slotOf, trace, kept);
+        }
+        // Руны, о которых правило уже высказалось, цифрами не перебиваем.
+        var settled = kept.Select(k => k.To).ToHashSet();
         trace.Add(needs.Count == 0 ? "состав ничего не требует"
             : "нужно: " + string.Join(", ", needs.Select(n => $"{Rune(n.Rune)} {n.Weight:0.#}")));
 
@@ -185,7 +165,16 @@ public static partial class RuneAdvisor
             if (slotOf(perks[i]) is not { } slot) continue;
             var best = needs.Where(n => slotOf(n.Rune) == slot)
                             .OrderByDescending(n => n.Weight).FirstOrDefault();
-            if (best is null) continue;
+            if (best is null)
+            {
+                if (draft is not null && !settled.Contains(perks[i])
+                    && ByFigures(perks[i], stats, choice.Share, [.. perks, .. page.Secondary], draft, slotOf, trace) is { } f)
+                {
+                    swaps.Add(new Swap(perks[i], f.Rune, f.Why));
+                    perks[i] = f.Rune;
+                }
+                continue;
+            }
             if (best.Rune == perks[i]) { covered.Add(new Swap(best.Rune, best.Rune, best.Why)); continue; }
             if (!Taken(choice.Share, best.Rune))
             {
@@ -218,9 +207,19 @@ public static partial class RuneAdvisor
         {
             foreach (var n in plan.NotTaken) trace.Add($"{Rune(n)} с этим деревом на чемпионе почти не берут — не ставим");
             var same = plan.Tree == page.Sub;
+            second = [.. plan.Perks.Select(p => p.Rune)];
             for (var k = 0; k < plan.Perks.Count; k++)
             {
                 var (rune, why) = plan.Perks[k];
+                // Руна стоит без причины — по ряду можно найти лучше.
+                if (draft is not null && why.Length == 0 && !settled.Contains(rune)
+                    && ByFigures(rune, stats, choice.SubShare?.GetValueOrDefault(plan.Tree),
+                                 [.. perks, .. second], draft, slotOf, trace) is { } f)
+                {
+                    swaps.Add(new Swap(same || k >= page.Secondary.Count ? rune : page.Secondary[k], f.Rune, f.Why));
+                    second[k] = f.Rune;
+                    continue;
+                }
                 if (same && page.Secondary.Contains(rune))
                 {
                     if (why.Length > 0) covered.Add(new Swap(rune, rune, why));
@@ -229,7 +228,6 @@ public static partial class RuneAdvisor
                 swaps.Add(new Swap(k < page.Secondary.Count ? page.Secondary[k] : 0, rune, why));
             }
             sub = plan.Tree;
-            second = [.. plan.Perks.Select(p => p.Rune)];
         }
 
         // ── Осколок защиты ────────────────────────────────────────────────
@@ -253,6 +251,7 @@ public static partial class RuneAdvisor
                 swaps.Add(new Swap(was, shard, shardWhy, true));
             }
         }
+        if (draft is not null) FillShards(shards, shardWant is not null, draft, swaps, trace);
 
         // Цифры, подтвердившие правило, — к своей замене.
         swaps = [.. swaps.Select(s => !s.Shard && evidence.TryGetValue(s.To, out var d) ? s with { Data = d } : s)];
@@ -262,6 +261,61 @@ public static partial class RuneAdvisor
             Page = page with { Sub = sub, Perks = perks, Secondary = second, Shards = shards },
         };
         return new Advice(result, swaps, covered, ksWhy, trace) { Kept = kept };
+    }
+
+    /// Чем выбранный кейстоун лучше; null — он и так ходовой. duo — второй
+    /// бот-лейнер, если поправки против него есть; rule — правило, если решило оно.
+    private static string? KeystoneWhy(RuneChoice choice, RuneChoice meta, int? opp, int? duo, string rule)
+    {
+        // Причина — чем он правда лучше. Не сырая поправка против оппонента:
+        // в ней и сама линия, и «Завоеватель — против Зиггса −2,3» читалось
+        // как совет взять руну в минусе (владелец, 20.11), хотя в минусе там
+        // все. Лучше прочих против оппонента — так и пишем; иначе он взят за
+        // винрейт — пишем, чем лучше ходового; он и есть ходовой — молчим.
+        // С 07.12.2026 — с числом игр этой руны (письмо игрока). Игры — против
+        // оппонента по линии: «один раз на игру по паре бот-лейнеров» данные не
+        // дают, а сложить игры против каждого значило бы считать игру дважды.
+        // Решило правило, а не игры против соперника, — так и говорим.
+        if (rule.Length > 0) return rule;
+        if (opp is { } x && choice.VsEdge >= MinKeystoneEdge)
+            return choice.VsKsGames <= 0
+                ? Loc.T("runes.aiKsEdge",
+                        duo is { } d ? Both(x, d) : DataDragon.Name(x),
+                        choice.VsEdge.ToString("0.0"))
+                : duo is { } d2
+                    ? Loc.T("runes.aiKsEdgeDuoGames", Both(x, d2), choice.VsEdge.ToString("0.0"),
+                            choice.VsKsGames.ToString("N0"), DataDragon.Name(x))
+                    : Loc.T("runes.aiKsEdgeGames", DataDragon.Name(x), choice.VsEdge.ToString("0.0"),
+                            choice.VsKsGames.ToString("N0"));
+        if (choice.Keystone != meta.Keystone && choice.Winrate + choice.VsDelta > meta.Winrate + meta.VsDelta)
+            return Loc.T("runes.aiKsWr", Rune(meta.Keystone),
+                          (choice.Winrate + choice.VsDelta).ToString("0.0"),
+                          (meta.Winrate + meta.VsDelta).ToString("0.0"));
+        return null;
+    }
+
+    /// Разбор для песочницы: соперники, кейстоуны по порядку, состав.
+    private static void TraceDraft(List<string> trace, ChampStats stats, EnemyComp comp, int me, int? opp, int? duo,
+                                   bool duoKnown, List<int> foes, IReadOnlyList<RuneChoice> all)
+    {
+        trace.Add(opp is { } y
+            ? $"оппонент по линии: {DataDragon.Name(y)}"
+              + (stats.Vs.ContainsKey(y) ? "" : " (поправок кейстоунов против него нет)")
+              + (duo is { } dd ? $"; второй бот-лейнер: {DataDragon.Name(dd)}"
+                                 + (duoKnown ? "" : " (поправок против него нет)") : "")
+            : "оппонент по линии не известен");
+        trace.Add(foes.Count == 0
+            ? (stats.Role == "jungle" ? "лес: линии нет, руны защиты — по составу" : "соперников на линии не знаем")
+            : "на линии: " + string.Join(", ", foes.Select(f => DataDragon.Name(f)
+                + (ChampionTraits.LanePoke(f) ? " (издалека)" : ChampionTraits.LaneAllIn(f) ? " (с наскока)" : " (тихо)")
+                + (ChampionTraits.LaneKnown(f) ? "" : " — нет в списках, по меткам"))));
+        trace.Add("кейстоуны: " + string.Join(", ", all.Select(k =>
+                      $"{Rune(k.Keystone)} {k.Winrate:0.0}%"
+                      + (k.VsGames > 0 ? $" {k.VsDelta:+0.0;-0.0;0.0} (лучше прочих {k.VsEdge:+0.0;-0.0;0.0})" : "")
+                      + $", берут {k.PickRate:0}%"))
+                  + $" → {Rune(all[0].Keystone)}");
+        trace.Add($"состав: танков {comp.Tanks}, контроля {comp.Cc} (стойкость от {(EnemyComp.Close(me) ? 2 : 3)}), "
+                  + $"убийц {comp.Burst}, стиль {comp.Style?.ToString() ?? "смешанный"}");
     }
 
     /// Чего требуют соперники: руна, вес, причина. Одна руна — один раз, с

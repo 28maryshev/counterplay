@@ -80,9 +80,19 @@ internal static class Program
 
             Advisor(engine);
             RealFiles(engine);
+            Picture.Run(engine);
             // Отдельный режим: подбор по всем файлам выгрузки (Sweep.cs).
             if (Environment.GetEnvironmentVariable("CP_SWEEP") is { Length: > 0 } sweepDir)
             {
+                // Настоящие драфты, было и стало (Drafts.cs).
+                if (Environment.GetEnvironmentVariable("CP_DRAFTS") is { Length: > 0 } draftDb)
+                {
+                    ItemFacts.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    Drafts.Run(engine, draftDb, sweepDir,
+                               int.Parse(Environment.GetEnvironmentVariable("CP_DRAFTS_N") ?? "2000"),
+                               Environment.GetEnvironmentVariable("CP_SWEEP_OUT") ?? Path.Combine(sweepDir, "drafts.txt"));
+                    return Done();
+                }
                 Sweep.Run(engine, sweepDir,
                           Environment.GetEnvironmentVariable("CP_SWEEP_OUT") ?? Path.Combine(sweepDir, "sweep.txt"));
                 return Done();
@@ -239,7 +249,7 @@ internal static class Program
     /// Связка Эш стрелком: Темп (Точность + вторичное sub) и, по желанию,
     /// Натиск; доли рун и деревьев — как в выгрузке с 19.11 (withShares=false —
     /// старый файл без долей).
-    private static ChampStats Ashe_(int[] secondary, int sub = 8400, int row3 = Coup,
+    internal static ChampStats Ashe_(int[] secondary, int sub = 8400, int row3 = Coup,
                                     Dictionary<int, double>? share = null,
                                     Dictionary<int, double>? subPick = null,
                                     bool withShares = true, bool withPta = false,
@@ -289,7 +299,7 @@ internal static class Program
             && sec[0]!.Value.Row != sec[1]!.Value.Row;
     }
 
-    private static string Show(RuneAdvisor.Advice? a) =>
+    internal static string Show(RuneAdvisor.Advice? a) =>
         a is null ? "нет подбора"
         : (a.Swaps.Count == 0 ? "замен нет"
            : string.Join("; ", a.Swaps.Select(s => $"{RuneIcons.NameOf(s.From)}→{(s.Shard ? "осколок " + s.To : RuneIcons.NameOf(s.To))}"
@@ -827,7 +837,7 @@ internal static class Program
         w.Show();
     }
 
-    private static void Check(string what, bool ok, string detail)
+    internal static void Check(string what, bool ok, string detail)
     {
         Console.WriteLine($"  [{(ok ? "ок" : "ПЛОХО")}] {what}{(detail.Length > 0 ? "  — " + detail : "")}");
         if (!ok) _fails++;

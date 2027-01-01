@@ -103,6 +103,8 @@ public partial class OverlayWindow
             Grade      = spot?.Grade ?? "",
             GradeColor = GradeColor(spot?.Grade ?? ""),
             PlaceText  = spot is { } s ? Loc.T("champTip.place", s.Place, s.Of) : Loc.T("champTip.noTier"),
+            Tempo      = engine.Tempo(champId, role) is { } tempo
+                ? TempoChips(tempo, Loc.T("comp.tempoChampTip")) : [],
             // Контрпики — кто бьёт его на его линии; напарники — лучшие на
             // прочих ролях, с их значком роли.
             General    = new ChampTipLists

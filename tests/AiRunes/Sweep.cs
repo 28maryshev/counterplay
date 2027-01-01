@@ -121,7 +121,7 @@ internal static class Sweep
     private static string Pct(int a, int b) => b == 0 ? "—" : $"{100.0 * a / b:0}%";
 
     /// Каждая руна страницы — в своём ряду своего дерева, ряды вторичного разные.
-    private static bool Legal(RunePage p)
+    internal static bool Legal(RunePage p)
     {
         var prim = p.Perks.Select(RuneIcons.SlotOf).ToList();
         var sec = p.Secondary.Select(RuneIcons.SlotOf).ToList();

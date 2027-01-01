@@ -151,7 +151,8 @@ public partial class OverlayWindow
         // её к обычной, и строки подбора нет вовсе.
         var troll = stats.Troll is not null;
         var advice = done && _engine is not null && !troll
-            ? BuildAdvisor.Adapt(stats, best, enemies, allies, id => _engine.DamageShare(id))
+            ? BuildAdvisor.Adapt(stats, best, enemies, allies, id => _engine.DamageShare(id),
+                                 DraftPictureFor(stats), _runeAdvice?.Choice.Page)
             : new BuildAdvisor.Advice([], []);
         var adapted = advice.Builds;
 

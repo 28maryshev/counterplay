@@ -62,7 +62,12 @@ public partial class OverlayWindow
     public static List<TempoChipVm> TempoChips(RecommendationEngine? engine, IReadOnlyList<int> team)
     {
         if (engine is null || team.Count < 3 || engine.TeamTempo(team) is not { } t) return [];
-        var tip = Loc.T("comp.tempoTip");
+        return TempoChips(t, Loc.T("comp.tempoTip"));
+    }
+
+    /// Те же три плашки по готовой силе — команды или одного чемпиона (его карточка).
+    private static List<TempoChipVm> TempoChips((double Early, double Mid, double Late) t, string tip)
+    {
         TempoChipVm Chip(string key, double v)
         {
             var (fg, line) = v >= TEMPO_NEUTRAL ? (Frozen(PlusColor, 0xFF), Frozen(PlusColor, 0x60))

@@ -55,6 +55,7 @@ DASH = re.compile(r"\b(dash(es|ing)?|leaps?|leaping|blinks?|lunges?|lunging|vaul
 DOT = re.compile(r"damage[^.]{0,40}\b(over|per|each|every)\b[^.]{0,30}second|damage over time|"
                  r"\b(burn(s|ing)?|poison(s|ed|ing)?|bleed(s|ing)?|ablaze)\b", re.I)
 HARD = re.compile(r"stun|root|knock|airborne|charm|fear|flee|taunt|suppress|sleep|drows|snar|polymorph|pull|immobil|stasis|berserk", re.I)
+IMMUNE = re.compile(r"(immun|unstoppable|ignor|cleans|remov|resist)[^.]{0,80}", re.I)
 HEAL = re.compile(r"<(healing|shield)>", re.I)
 
 # Чего описания не говорят прямо: рывок или телепорт в умении, у которого в
@@ -84,7 +85,8 @@ def kit(c: dict) -> dict:
     """Черты набора умений — из описаний Data Dragon."""
     spells = c["spells"]
     text = [s["tooltip"] + " " + s["description"] for s in spells]
-    status = [" ".join(re.findall(r"<status>(.*?)</status>", t)) for t in text]
+    # «Не замедляется», «снимает контроль» — это не то, что умение делает с врагом.
+    status = [" ".join(re.findall(r"<status>(.*?)</status>", IMMUNE.sub("", t))) for t in text]
     passive = c["passive"]["description"]
     ult = text[3]
     st = c["stats"]

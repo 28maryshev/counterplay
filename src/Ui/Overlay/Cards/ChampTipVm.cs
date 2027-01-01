@@ -34,6 +34,12 @@ public sealed class ChampTipVm
     public Visibility GradeVis   => Grade.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string     PlaceText  { get; init; } = "";
 
+    // Сила по длине игры на его роли: до 25, 25–35, после 35 минут. Пусто —
+    // таблицы в базе нет или игр мало, строки тогда нет.
+    public List<TempoChipVm> Tempo { get; init; } = [];
+    public Visibility TempoVis     => Tempo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string     TempoLabel   => Loc.T("comp.tempoHeader");
+
     // Общие списки: соперники по его линии и напарники со всех ролей.
     public ChampTipLists  General { get; init; } = new();
     // Те же списки с моей линии; нет — роль у меня не выдана или та же, что у
