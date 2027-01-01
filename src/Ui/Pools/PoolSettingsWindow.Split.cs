@@ -8,7 +8,8 @@ using VerticalAlignment = System.Windows.VerticalAlignment;
 namespace Counterplay;
 
 // Окно пулов — средняя полоса между пулами и винрейтами: строка «?» и пароля
-// синхронизации, которую тянут вверх-вниз, и ручка по центру.
+// синхронизации, под ней «Свои руны» и «Свои предметы»; полосу тянут
+// вверх-вниз, ручка по центру.
 public sealed partial class PoolSettingsWindow
 {
     // Ручка в покое и под мышью: бледная, чтобы не спорить с пулами, и синяя,
@@ -19,7 +20,8 @@ public sealed partial class PoolSettingsWindow
 
     /// <summary>
     /// Средняя полоса в строке <paramref name="row"/> сетки <paramref name="layout"/>:
-    /// черта, «? Как это работает» слева и пароль справа, снова черта.
+    /// черта, «? Как это работает» слева и пароль справа, под ними кнопки
+    /// «Свои руны» и «Свои предметы» (порядок — владелец, 01.01), снова черта.
     ///
     /// Полоса тянется за ЛЮБОЕ пустое место. Раньше тянулась только черта в
     /// 9 точек над строкой, а сама строка лежала в нижней части — человек
@@ -58,7 +60,7 @@ public sealed partial class PoolSettingsWindow
 
         var bottomLine = new Border
         {
-            Height = 1, Margin = new Thickness(0, 0, 0, 10),
+            Height = 1, Margin = new Thickness(0, 9, 0, 10),
             Background = new SolidColorBrush(Line), IsHitTestVisible = false,
         };
         DockPanel.SetDock(bottomLine, Dock.Bottom);
@@ -66,12 +68,14 @@ public sealed partial class PoolSettingsWindow
 
         // «?» слева, пароль синхронизации справа — одной строкой: оба про то,
         // «как этим пользоваться», а не про сами пулы.
-        var helpRow = new DockPanel();
+        var helpRow = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
+        DockPanel.SetDock(helpRow, Dock.Top);
         _syncBox = SyncBadge.Row(() => AskSyncPassword(this), low: true);
         DockPanel.SetDock(_syncBox, Dock.Right);
         helpRow.Children.Add(_syncBox);
         helpRow.Children.Add(HelpBadge());
         band.Children.Add(helpRow);
+        band.Children.Add(LoadoutMenu.Row(this, PoolUi.Btn));
 
         Grid.SetRow(band, row);
         layout.Children.Add(band);

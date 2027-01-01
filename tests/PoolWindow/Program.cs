@@ -472,6 +472,16 @@ internal static class Program
         Check("строка с «?» и паролем найдена", row is DockPanel, row is null ? "нет" : "да");
         if (row is not DockPanel strip) return;
 
+        // Кнопки своих рун и предметов — под этой строкой, в той же полосе (владелец, 01.01).
+        Rect At(FrameworkElement e) => e.TransformToAncestor(frame).TransformBounds(new Rect(e.RenderSize));
+        var help = At(strip);
+        var own = Walk<Button>(w).Where(b => (string?)b.Content == Loc.T("own.runes")
+                                          || (string?)b.Content == Loc.T("own.items")).Select(At).ToList();
+        var bandBox = At(sp);
+        Check("«Свои руны» и «Свои предметы» под «Как это работает»",
+              own.Count == 2 && own.All(r => r.Top >= help.Bottom && r.Bottom <= bandBox.Bottom),
+              $"строка {help.Top:0}–{help.Bottom:0}, кнопки {string.Join(", ", own.Select(r => $"{r.Top:0}–{r.Bottom:0}"))}, полоса до {bandBox.Bottom:0}");
+
         // Ведём мышью поперёк строки по её середине и считаем, сколько точек
         // попадает в полосу: пустое место между «?» и паролем должно браться.
         var box = strip.TransformToAncestor(frame).TransformBounds(new Rect(strip.RenderSize));

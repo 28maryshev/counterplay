@@ -129,7 +129,7 @@ public sealed partial class PoolSettingsWindow
         var row = new StackPanel
         {
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 10),
+            VerticalAlignment = VerticalAlignment.Center,   // вровень с паролем справа
             Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, ToolTip = tip
         };
         System.Windows.Controls.ToolTipService.SetShowDuration(row, 60000);
