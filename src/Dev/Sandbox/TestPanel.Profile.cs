@@ -88,6 +88,7 @@ sealed partial class TestPanel
     // Показ выбранного сценария профиля: пустой / первая игра / полная история.
     private void ApplyProfileScenario()
     {
+        LeaveSeason();   // смена сезона показана на прежнем профиле
         var idx = _profile.SelectedIndex;
         var stored = idx - FirstStoredProfile;
         // Пустые пулы — у отдельного аккаунта песочницы. Снять их — ДО смены

@@ -107,6 +107,10 @@ internal static partial class Program
         Personal(panel, engine);
 
         Console.WriteLine();
+        Console.WriteLine("новый сезон:");
+        NewSeason(panel, overlay, snap);
+
+        Console.WriteLine();
         Console.WriteLine("сбор донатов:");
         Donate(panel, overlay, snap);
 
@@ -145,6 +149,32 @@ internal static partial class Program
     /// песочницы». Тестовая история и пулы на месте, но подбор их не видит,
     /// пока не включат «Мастерство и пулы»; друг на голой базе свой дуо-пул не
     /// включает, а с галочкой — включает именно его.
+    /// «Новый сезон»: пусто → Iron IV → шесть игр → снова профиль.
+    private static void NewSeason(Window panel, OverlayWindow overlay, string? snap)
+    {
+        var btn = Get<Button>(panel, "_seasonBtn")!;
+        string Text(string name) => ((TextBlock)overlay.FindName(name)).Text;
+        string Seen() => $"{Text("SeasonWlText")} {Text("WinrateBig")} {Text("RankText")} {Text("RankLpText")}";
+        void Click(string shot)
+        {
+            btn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            for (var i = 0; i < 12; i++) { Pump(); Thread.Sleep(60); }
+            if (snap is { Length: > 0 }) Snap(overlay, snap, shot);
+        }
+        var before = Seen();
+        Click("season-1.png");
+        Check("первый день: счёт 0–0, ранга нет, сказано про новый сезон",
+              Text("WinrateBig") == "—" && Text("RankLpText") == "" && Text("SessionHint") == Loc.T("session.newSeason")
+              && SessionTracker.PlayedChamps(0).Count == 0, $"{before} → {Seen()}");
+        Click("season-2.png");
+        Check("отборочная: Iron IV, 0 LP", Text("RankText").EndsWith(" IV") && Text("RankLpText") == "0 LP", Seen());
+        Click("season-3.png");
+        Check("шесть игр: ранг вырос", Text("SeasonWlText") == Loc.T("session.wl", 5, 1), Seen());
+        Click("season-4.png");
+        Check("обратно к профилю", Text("SessionHint") != Loc.T("session.newSeason") && SessionTracker.SeasonPreview is null
+              && SessionTracker.PlayedChamps(0).Count > 0, Seen());
+    }
+
     private static void Personal(Window panel, RecommendationEngine engine)
     {
         var box  = Get<CheckBox>(panel, "_personal")!;

@@ -461,9 +461,13 @@ sealed partial class TestPanel
         var scenario = Caption("Сценарий");
         scenario.Margin = new Thickness(0, 8, 10, 0);
         Put(scenario, 1, 0);
-        _profile.Margin = new Thickness(0, 8, 0, 0);
         _profile.VerticalAlignment = VerticalAlignment.Center;
-        Put(_profile, 1, 1);
+        InitSeasonButton();
+        var profileRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(_seasonBtn, Dock.Right);
+        profileRow.Children.Add(_seasonBtn);
+        profileRow.Children.Add(_profile);
+        Put(profileRow, 1, 1);
 
         // Галочек пять (с 09.12 — «Нормал» и «Тролл-пики»): в узком окне строка
         // переносится, а не выталкивает край панели за окно (SandboxPanel).

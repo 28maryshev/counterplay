@@ -59,7 +59,9 @@ public partial class OverlayWindow
         // не обрезались посередине.
         int lo = pts.Min(p => p.AbsLp), hi = pts.Max(p => p.AbsLp);
         if (hi - lo < 60) { int m = (lo + hi) / 2; lo = m - 30; hi = m + 30; }
-        int min = (int)(Math.Floor((lo - 12) / 100.0) * 100);
+        // Ниже Iron IV 0 LP шкалы нет: с отрицательной границы подписи
+        // дивизионов выходили за массив, и программа падала (01.01.2027).
+        int min = Math.Max(0, (int)(Math.Floor((lo - 12) / 100.0) * 100));
         int max = (int)(Math.Ceiling((hi + 12) / 100.0) * 100);
         if (max <= min) max = min + 100;
 

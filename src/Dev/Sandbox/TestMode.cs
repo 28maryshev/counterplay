@@ -529,6 +529,7 @@ static partial class TestMode
         SessionTracker.UseStoredAccount(false);   // аккаунт выставит клиент
         SessionTracker.Preview = null;            // связки — только настоящие
         SessionTracker.PreviewGames = null;
+        SessionTracker.SeasonPreview = null;
         DuoShare.Preview = null;
         Party.Sandbox = false;                    // в бою напарник только по пати
         Party.SandboxMate(null);                  // друг из панели — не пати; её пришлёт лобби

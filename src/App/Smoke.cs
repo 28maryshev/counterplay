@@ -209,6 +209,16 @@ internal static class Smoke
                 w.ApplyDonateGoal();
             }
         });
+        // Первый день сезона: пусто, затем Iron IV, 0 LP — на нём график
+        // рейтинга уходил ниже нуля и ронял программу.
+        await Step("профиль: новый сезон", async () =>
+        {
+            for (var step = 1; step <= 3; step++)
+            {
+                w.ShowSession(TestMode.SeasonSession("SmokeSummoner", step));
+                await Task.Delay(50);
+            }
+        });
         await Step("профиль игрока", () => w.ShowSession(Session()));
         await Step("подсказка режима пула", async () =>
         {
