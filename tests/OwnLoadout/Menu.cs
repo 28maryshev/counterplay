@@ -20,7 +20,7 @@ internal static partial class Program
         Check("в пулах по одной кнопке", Btn(pools, "own.runes").Count == 1 && Btn(pools, "own.items").Count == 1);
         var items = Btn(pools, "own.items")[0];
         var right = items.TranslatePoint(new System.Windows.Point(items.ActualWidth, items.ActualHeight), pools);
-        Check("и обе в левой, личной половине", right.X < pools.ActualWidth / 2 && right.Y < pools.ActualHeight / 2 + 60, right);
+        Check("и обе в левой, личной половине", right.X < pools.ActualWidth / 2, right);   // по высоте — PoolWindow
 
         Click(Btn(pools, "own.runes")[0]); Wait(0.5);
         var runes = Open<OwnRunesWindow>();

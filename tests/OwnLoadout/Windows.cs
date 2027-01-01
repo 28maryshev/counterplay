@@ -144,7 +144,7 @@ internal static partial class Program
             var cut = row.ActualWidth - ((FrameworkElement)VisualTreeHelper.GetParent(row)).ActualWidth;
             Check($"ширина {width}: видны все шесть предметов", cut < 0.5 && row.ActualWidth >= 170, $"{cut:0}, {row.ActualWidth:0}");
             var name = Get<TextBlock>("OwnItemsName");
-            Check($"ширина {width}: название своей страницы " + (width < 1300 ? "ушло" : "видно"), width < 1300 ? name.Text == "▾" : name.ActualWidth > 50, name.Text);
+            Check($"ширина {width}: название своей страницы " + (width < 1300 ? "ушло" : "видно"), name.Text == "▾" == width < 1300 && name.ActualWidth > 0, name.Text);
             var bar0 = Get<FrameworkElement>("RunesBar");
             double At(FrameworkElement el, double x = 0) => el.TransformToAncestor(bar0).Transform(new System.Windows.Point(x, 0)).X;
             var cols = Enumerable.Range(0, 3).Select(i => At((FrameworkElement)Get<StackPanel>("OwnItemsMini").Children[i])

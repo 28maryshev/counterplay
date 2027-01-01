@@ -207,14 +207,16 @@ internal static partial class Program
         Press(ByText(p, Loc.T("own.bringBack")).First());
         Check("вернулась, и правки с ней", Loadouts.ItemsFor(Shen).Count == 2 && p.Page.Print() == edited && p.Dirty);
 
+        // По началу строки: в японском «Отменить» и «Вернуть» — одно слово, в китайском «убрано» короче восьми букв.
+        bool Removed() { Pump(); return All<TextBlock>(p).Any(t => t.Text.StartsWith(Loc.T("own.removed", "\0").Split('\0')[0])); }
         while (p.Page.Sections.Count > 0) Press(ByText(p, "✕").First(t => ((TextBlock)t).ToolTip as string == Loc.T("own.removeSection")));
-        Check("убрали раздел — названо, можно вернуть", All<TextBlock>(p).Any(t => t.Text.StartsWith(Loc.T("own.removed", "")[..8])) && Says(p, Loc.T("own.bringBack")));
+        Check("убрали раздел — названо, можно вернуть", Removed() && Says(p, Loc.T("own.bringBack")));
         p.Click(3143, -1, -1);
         Check("разделов нет — щелчок по предмету завёл новый", p.Page.Sections is [{ Items: [{ Id: 3143 }] } s] && s.Name == Loc.T("own.secNew"));
         p.Click(3143, 0, 0);
         Check("убрали предмет", p.Page.Sections[0].Items.Count == 0 && Says(p, Loc.T("own.removed", ItemIcons.NameOf(3143))));
-        Press(ByText(p, Loc.T("own.bringBack")).First());
-        Check("«Вернуть» — предмет на месте", p.Page.Sections[0].Items.Count == 1 && !Says(p, Loc.T("own.bringBack")));
+        Press(ByText(p, Loc.T("own.bringBack")).Last());
+        Check("«Вернуть» — предмет на месте", p.Page.Sections[0].Items.Count == 1 && !Removed());
 
         ShowRunes(w, Braum); Wait(0.5);
         Check("чемпион другой — вместо «Экспортировать» сказано, за кого играешь", p.IsVisible && Says(p, Loc.T("own.otherChamp", DataDragon.Name(Braum))) && !Says(p, Loc.T("own.export")));
