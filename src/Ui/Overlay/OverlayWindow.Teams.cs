@@ -251,6 +251,20 @@ public partial class OverlayWindow
             _enemyRoleOverrides[cellId] = lcuRole;
         }
 
+        RecomputeDraft();
+    }
+
+    /// <summary>
+    /// Пересчитать и перерисовать нынешний снимок драфта: сменилась роль врага,
+    /// доехали сборки или иконки.
+    ///
+    /// Прямо здесь, а не через <see cref="UpdateRecommendations"/>: тот ставит
+    /// снимок в конец очереди окна, и пришедший за это время новый затирался
+    /// прежним. 01.01.2027 сборка врага доехала вместе с «мой ход» — кнопки
+    /// «Выбрать» не было 23 секунды (tests/PickAfterBan).
+    /// </summary>
+    private void RecomputeDraft()
+    {
         if (_lastRawDraft is null) { RenderCurrentState(); return; }
         var eff = ApplyEnemyRoleOverrides(_lastRawDraft);
         _lastDraft = eff;

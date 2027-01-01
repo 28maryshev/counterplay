@@ -20,7 +20,9 @@ namespace Counterplay.Tests;
 /// 3. Выбор доживает до моего хода, кнопка готова сразу — и пока держится
 ///    панель раскрытых банов, и когда клиент переложил наведённого в championId.
 /// 4. Забанили, взяли, навёл другого в самом клиенте — выбора больше нет.
-/// 5. То же в песочнице, на её собственном драфте.
+/// 5. Сборка врага или иконки доехали в тот же миг, что и мой ход, — кнопка
+///    всё равно есть (01.01: снимок «мой ход» затирался прежним).
+/// 6. То же в песочнице, на её собственном драфте.
 ///
 /// Снимки для глаз: переменная CP_SNAP — папка.
 /// </summary>
@@ -58,6 +60,7 @@ internal static class Program
         Clicks(engine, snap);
         Turn(engine);
         Dropped(engine);
+        LateData(engine);
         Sandbox(engine, snap);
         app.Shutdown();
 
@@ -187,6 +190,43 @@ internal static class Program
                   had && Hovered(w) == 0 && !Vis(w, "PickBar")
                       && (!Vis(w, "TierListBar") || Chosen(w).Count == 0),   // на пиках тир-листа нет
                   $"выбор {Hovered(w)}, кнопка {Vis(w, "PickBar")}, подсвечено {Names(Chosen(w))}");
+            w.Close();
+        }
+    }
+
+    /// <summary>
+    /// 01.01, драфт 05:36:50: враг взял чемпиона, его сборка поехала с сервера и
+    /// доехала вместе со снимком «мой ход». Окно перерисовывало прежний снимок
+    /// поверх нового, и кнопки не было 23 секунды — до следующей перемены в драфте.
+    /// Очередь окна здесь та же: сперва «доехало», за ним мой ход.
+    /// </summary>
+    private static void LateData(RecommendationEngine engine)
+    {
+        Console.WriteLine();
+        Console.WriteLine("данные доехали вместе с моим ходом:");
+        foreach (var (what, arrived) in new (string, Action<OverlayWindow>)[]
+                 { ("сборка врага", w => w.BuildsArrived()), ("иконки", w => w.IconsArrived()) })
+        {
+            var w = Open(engine);
+            var wait = Draft(done: true, intent: Lulu, enemy: 76, picks: true);
+            w.UpdateRecommendations(engine.Recommend(wait, 6), wait, engine);
+            Pump();
+            var turn = Draft(done: true, intent: Lulu, enemy: 76, picks: true, myTurn: true);
+            var recs = engine.Recommend(turn, 6);
+            arrived(w);
+            w.UpdateRecommendations(recs, turn, engine);
+            Pump();
+            Check($"{what} — кнопка на месте", Vis(w, "PickBar") && Vis(w, "RecScroll"), Text(w, "PickText"));
+            w.Close();
+
+            // То же посреди советов бана: советы остаются на экране.
+            w = Open(engine);
+            var ban = Draft(done: false);
+            w.UpdateBans(engine.RecommendBans(ban), ban, engine);
+            Pump();
+            arrived(w);
+            Pump();
+            Check($"{what} в фазе банов — советы банов на месте", Vis(w, "BanScroll"), "");
             w.Close();
         }
     }

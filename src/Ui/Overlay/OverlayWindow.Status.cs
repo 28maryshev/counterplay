@@ -112,8 +112,7 @@ public partial class OverlayWindow
             // увидел — «картинки вообще не прогружаются», а после игры пришли.
             if (_session is not null) ShowSession(_session);
 
-            RenderCurrentState();
-            if (_lastDraft is not null) UpdateRecommendations(_lastRecs, _lastDraft, _engine);
+            RecomputeDraft();
         });
 
     /// <summary>
@@ -128,7 +127,7 @@ public partial class OverlayWindow
     public void BuildsArrived() =>
         Dispatcher.InvokeAsync(() =>
         {
-            if (_lastDraft is not null) UpdateRecommendations(_lastRecs, _lastDraft, _engine);
+            if (_lastDraft is not null) RecomputeDraft();
         });
 
     public void ShowStatus(string msg) =>
