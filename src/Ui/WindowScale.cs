@@ -49,7 +49,9 @@ static class WindowScale
             var host = HostRect(w);
             var (l, t, ww, hh) = remember?.Read() ?? default;
             var known = ww > 0 && hh > 0;            // иначе ещё ни разу не двигали
-            var place = new Rect(l, t, Math.Max(ww, 0), Math.Max(hh, 0));
+            // Ширина — та, с какой окно откроется: запомненная меньше минимума поджимается
+            // ниже, и судить по ней «за экраном» значило бы потерять место.
+            var place = new Rect(l, t, Math.Max(ww, minW * k), Math.Max(hh, 0));
             // Место принимаем, только если оно ещё на экране: монитор могли
             // отключить, и окно уехало бы туда, откуда его не достать мышью.
             var fits = known && OnScreen(place, areas);

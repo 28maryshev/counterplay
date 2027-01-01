@@ -18,7 +18,7 @@
     "runeGone": "Ngọc này không còn trong game. Mở ✎ và chọn ngọc khác",
     "temp": "Tạm thời",
     "swapNow": "Trong client cũng sẽ đổi ngay.",
-    "inClient": "Hiện trong client: «{0}»",
+    "inClient": "Trong client: «{0}»",
     "wentToReserve": "«{0}» đã chuyển vào kho dự trữ",
     "appliedDropped": "Đã áp dụng ngọc. Trang dang dở «{0}» đã bị xóa vì còn thiếu ngọc",
     "appliedMoved": "Đã áp dụng ngọc. «{0}» đã chuyển vào kho dự trữ vì hết chỗ",

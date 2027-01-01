@@ -18,7 +18,7 @@
     "runeGone": "Bu rün artık oyunda yok. ✎ simgesini aç ve başka birini seç",
     "temp": "Geçici",
     "swapNow": "İstemcide de hemen değişir.",
-    "inClient": "Şu an istemcide: “{0}”",
+    "inClient": "İstemcide: “{0}”",
     "wentToReserve": "“{0}” yedeğe geçti",
     "appliedDropped": "Rünler uygulandı. Yarım kalan “{0}” sayfası silindi: bazı rünleri eksikti",
     "appliedMoved": "Rünler uygulandı. “{0}” yedeğe geçti: yer yoktu",

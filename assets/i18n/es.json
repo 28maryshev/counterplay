@@ -18,7 +18,7 @@
     "runeGone": "Esta runa ya no está en el juego. Abre ✎ y elige otra",
     "temp": "Temporal",
     "swapNow": "También se cambiará en el cliente al momento.",
-    "inClient": "Ahora en el cliente: «{0}»",
+    "inClient": "En el cliente: «{0}»",
     "wentToReserve": "«{0}» pasó a la reserva",
     "appliedDropped": "Runas aplicadas. Se eliminó la página incompleta «{0}»: le faltaban runas",
     "appliedMoved": "Runas aplicadas. «{0}» pasó a la reserva: no había sitio",

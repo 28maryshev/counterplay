@@ -18,7 +18,7 @@
     "runeGone": "Diese Rune gibt es im Spiel nicht mehr. Öffne ✎ und wähle eine andere",
     "temp": "Temporär",
     "swapNow": "Wird sofort auch im Client geändert.",
-    "inClient": "Jetzt im Client: „{0}“",
+    "inClient": "Im Client: „{0}“",
     "wentToReserve": "„{0}“ ist jetzt in der Reserve",
     "appliedDropped": "Runen übernommen. Die unfertige Seite „{0}“ wurde gelöscht: Ihr fehlten Runen",
     "appliedMoved": "Runen übernommen. „{0}“ ist jetzt in der Reserve: Es war kein Platz",
