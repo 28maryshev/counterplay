@@ -183,7 +183,7 @@ sealed partial class TestPanel
             b.Margin = new Thickness(0, 0, 5, 0);
             return b;
         }
-        var tabRunes = Tab("Подбор рун (Counterplay AI)",
+        var tabRunes = Tab("Предметы и руны (Counterplay AI)",
             "Разбор подбора рун: что подбор увидел в драфте и почему выбрал такую страницу");
         var tabDonate = Tab("Сбор донатов",
             "Своя цель для полосы над кнопками донатов на экране ожидания — посмотреть до выпуска");
