@@ -66,7 +66,8 @@ internal static class Program
         PoolStore.Reload();
         Console.OutputEncoding = Encoding.UTF8;
         Log.FileDisabled = true;
-        Loc.SetLanguage("ru");
+        // CP_LANG=de — снимки карточки и подсказки на другом языке.
+        Loc.SetLanguage(Environment.GetEnvironmentVariable("CP_LANG") is { Length: > 0 } lang ? lang : "ru");
 
         try
         {
@@ -678,6 +679,21 @@ internal static class Program
         var right = hint?.TransformToAncestor(ai.Cp).Transform(new System.Windows.Point(hint.ActualWidth, 0)).X ?? 0;
         Check("на карточке рядом с планом — знак вопроса, внутри карточки",
               hint is { IsVisible: true, ActualWidth: > 0 } && right <= ai.Cp.ActualWidth - 8, $"{right:0} из {ai.Cp.ActualWidth:0}");
+        // Место под подпись плана — 82 точки, длиннее обрывается многоточием.
+        var wide = new List<string>();
+        foreach (var l in Loc.Languages)
+            foreach (var key in new[] { "runes.planTagFight", "runes.planTagFightJungle", "runes.planTagScale", "build.pathTag" })
+            {
+                var tag = new TextBlock
+                {
+                    Text = Loc.TIn(l.Code, key), FontSize = 8.5,
+                    FontFamily = (System.Windows.Media.FontFamily)w.FindResource("UiFont"),
+                };
+                tag.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (snap is { Length: > 0 }) Console.WriteLine($"    {l.Code} {tag.DesiredSize.Width:0.0} {tag.Text}");
+                if (tag.DesiredSize.Width > 82) wide.Add($"{l.Code} «{tag.Text}» {tag.DesiredSize.Width:0}");
+            }
+        Check("короткая подпись плана помещается на карточке на всех языках", wide.Count == 0, string.Join(", ", wide));
         var page = Call(w, "PageAt", sel) as RunePage;
         Check("подбор выбран сам, «Применить» отдаёт его страницу",
               sel == 1 && page is not null && page.Perks.Contains(RuneAdvisor.CutDown) && page.Shards[2] == RuneAdvisor.ShardTenacity,
