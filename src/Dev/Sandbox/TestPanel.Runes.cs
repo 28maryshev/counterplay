@@ -33,8 +33,16 @@ sealed partial class TestPanel
         };
 
         // Окно зовёт из своего потока отрисовки — он же поток панели.
-        _overlay.RuneAiTrace = text => Dispatcher.InvokeAsync(() => _runeAiText.Text = text);
-        Closed += (_, _) => _overlay.RuneAiTrace = null;
+        _overlay.RuneAiTrace = text => Dispatcher.InvokeAsync(() => { _runeTrace = text; ShowTrace(); });
+        _overlay.BuildAiTrace = text => Dispatcher.InvokeAsync(() => { _itemTrace = text; ShowTrace(); });
+        Closed += (_, _) => (_overlay.RuneAiTrace, _overlay.BuildAiTrace) = (null, null);
         return box;
     }
+
+    private string _runeTrace = "", _itemTrace = "";
+
+    /// Предметы — первыми: разбор рун длинный, и под ним их не видно.
+    private void ShowTrace() => _runeAiText.Text =
+        "── ПРЕДМЕТЫ ──\n" + (_itemTrace.Length > 0 ? _itemTrace : "сборки ещё нет")
+        + "\n\n── РУНЫ ──\n" + _runeTrace;
 }

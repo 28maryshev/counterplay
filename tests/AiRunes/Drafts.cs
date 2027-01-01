@@ -21,6 +21,7 @@ internal static class Drafts
         public int Runs, Any, Keystone, Minor, Shard, Tree, Items;
         public Dictionary<string, int> Swaps = [], Plans = [];
         public int ByPlan;
+        public Dictionary<string, (int N, double Sum, int Worse)> ItemCost = [];
     }
 
     public static void Run(RecommendationEngine engine, string db, string dir, int count, string outPath)
@@ -113,6 +114,14 @@ internal static class Drafts
             var mates = allies.Select(p => p.Id).ToList();
             var i0 = BuildAdvisor.Adapt(s, s.Builds[0], ids, mates, share);
             var i1 = BuildAdvisor.Adapt(s, s.Builds[0], ids, mates, share, pic, b);
+            // Во сколько побед обходится замена: общий винрейт нового предмета на
+            // чемпионе минус прежнего. Минус — правило обязано его отыграть.
+            foreach (var (kind, from, to) in i1.Swaps)
+                if (BuildAdvisor.ItemEdge(s, to) is { } e1 && BuildAdvisor.ItemEdge(s, from) is { } e0)
+                {
+                    var c = t.ItemCost.GetValueOrDefault(kind);
+                    t.ItemCost[kind] = (c.N + 1, c.Sum + e1 - e0, c.Worse + (e1 - e0 < -2 ? 1 : 0));
+                }
             var (l0, l1) = (i0.Builds.FirstOrDefault()?.Items ?? s.Builds[0].Items, i1.Builds.FirstOrDefault()?.Items ?? s.Builds[0].Items);
             items = !l0.SequenceEqual(l1);
             if (l1.Count(i => ItemFacts.Of(i) is { Boots: true }) > 1) odd.Add(label + ": две пары обуви");
@@ -142,6 +151,8 @@ internal static class Drafts
         {
             sb.AppendLine($"\n── {role}: советов {t.Runs}, изменилось {P(t.Any, t.Runs)}; главная руна {P(t.Keystone, t.Runs)}, мелкие {P(t.Minor, t.Runs)}, осколки {P(t.Shard, t.Runs)}, дерево {P(t.Tree, t.Runs)}, предметы {P(t.Items, t.Runs)}");
             sb.AppendLine($"   планы: {string.Join(", ", t.Plans.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {P(k.Value, t.Runs)}"))}; руна или осколок под план: {P(t.ByPlan, t.Runs)}");
+            sb.AppendLine("   замены предметов (доля советов, средняя цена, хуже на 2+): " + string.Join("; ", t.ItemCost.OrderByDescending(k => k.Value.N)
+                .Select(k => $"{k.Key} {P(k.Value.N, t.Runs)} {k.Value.Sum / k.Value.N:+0.0;-0.0} {P(k.Value.Worse, k.Value.N)}")));
             sb.AppendLine("   " + string.Join("; ", t.Swaps.OrderByDescending(k => k.Value).Take(22).Select(k => $"{k.Key} {k.Value}")));
         }
         sb.AppendLine($"\nСТРАННОСТИ: {odd.Count}");

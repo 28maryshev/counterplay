@@ -102,6 +102,9 @@ public partial class OverlayWindow
     /// Разбор подбора — для песочницы: что подбор увидел и почему выбрал так.
     public Action<string>? RuneAiTrace { get; set; }
 
+    /// То же про предметы: чего требует состав, что на что сменили и что это стоит.
+    public Action<string>? BuildAiTrace { get; set; }
+
     /// Пик союзника или врага — пересчитать подбор, не дожидаясь клика по панели.
     private void RefreshRunesForDraft()
     {

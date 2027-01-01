@@ -171,7 +171,7 @@ internal static class Program
         Wait(0.5);
         Check("враги все, союзников нет — подбор предметов и рун ждёт, в панели «ждём пиков»",
               AiRow(overlay) is { Index: -1, FillVis: Visibility.Visible }
-              && RuneAi(overlay) is { Index: -1 } && text.Text.StartsWith("ждём пиков"),
+              && RuneAi(overlay) is { Index: -1 } && text.Text.Contains("── ПРЕДМЕТЫ ──\nждём пиков"),
               $"строка предметов {AiRow(overlay)?.Index}, карточка рун {RuneAi(overlay)?.Index}, панель: {text.Text}");
         var ally = Get<ComboBox[]>(panel, "_ally")!;
         var me = Array.IndexOf(rows, "utility");
@@ -180,10 +180,12 @@ internal static class Program
         var ready = WaitFor(() => RuneAi(overlay) is { Index: >= 0 }, 5);
         var items = AiRow(overlay);
         Check("союзники выбрали — в строке подбора (последней) предметы",
-              items is { Index: >= 1, FillVis: Visibility.Collapsed } && items.Slots.Count(x => x.HasTip) == 6,
+              items is { Index: >= 1, FillVis: Visibility.Collapsed } && items.Slots.Count(x => x.HasTip) == 6
+              && items.PlanHead.Length > 0 && items.WhyItems.Count == items.Slots.Select(x => x.Tip).Distinct().Count(),
               $"строка {items?.Index}, предметов {items?.Slots.Count(x => x.HasTip)}");
         Check("союзники выбрали — на карточке подбора рун страница, в панели разбор",
-              ready && text.Text.Contains("оппонент по линии") && text.Text.Contains("страница:"),
+              ready && text.Text.Contains("нужно: ") && text.Text.Contains("порядок: ")
+              && text.Text.Contains("оппонент по линии") && text.Text.Contains("страница:"),
               $"карточка {RuneAi(overlay)?.Index}, панель: {text.Text.Replace("\n", " / ")}");
 
         // 4. Сменил руками.

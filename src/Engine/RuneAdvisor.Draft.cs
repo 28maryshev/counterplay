@@ -128,6 +128,10 @@ public static partial class RuneAdvisor
         var scored = all.Select(k =>
         {
             var (shift, why) = KeystonePrior(k.Keystone, d);
+            // Редкую главную руну правило наверх не поднимает: её винрейт — ещё и
+            // мастерство тех, кто её берёт, а страница собрана с десятков игр (Свейн
+            // в миде получал Штормовой налёт против Синдры — его берут в 3% игр).
+            if (k.PickRate < MinFiguresShare && shift > 0) (shift, why) = (0, "");
             var w = RunesClient.KeystoneEdgeWeight / (k.VsKsGames + RunesClient.KeystoneEdgeWeight);
             return (Choice: k, Shift: shift * w, Why: why);
         }).OrderByDescending(x => x.Choice.Winrate + x.Choice.VsDelta + x.Shift).ToList();

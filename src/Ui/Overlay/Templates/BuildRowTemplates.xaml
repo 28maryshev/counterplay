@@ -12,6 +12,16 @@
        Выше строки сборки: StaticResource вперёд не смотрит. -->
   <DataTemplate x:Key="BuildRowTip">
     <StackPanel MaxWidth="300">
+      <!-- Строка подбора: первым — план на линию, как в подсказке рун. -->
+      <StackPanel Visibility="{Binding PlanVis}" Margin="0,0,0,8">
+        <TextBlock Text="{Binding PlanHead}" TextWrapping="Wrap"
+                   FontFamily="{StaticResource UiFont}" FontSize="12"
+                   FontWeight="Bold" Foreground="#36D6E7"/>
+        <TextBlock Text="{Binding PlanWhy}" TextWrapping="Wrap" Margin="0,2,0,0"
+                   Visibility="{Binding PlanWhyVis}"
+                   FontFamily="{StaticResource UiFont}" FontSize="11" LineHeight="15"
+                   Foreground="#D7DEE6"/>
+      </StackPanel>
       <TextBlock Text="{Binding TipHead}" TextWrapping="Wrap"
                  FontFamily="{StaticResource UiFont}" FontSize="11"
                  FontWeight="Bold" Foreground="#F0D48A"/>

@@ -80,7 +80,8 @@ public partial class OverlayWindow
     /// предмета и почему именно он»). Общие причины («против маг. урона»)
     /// стояли рядом с набором, и предмет, на них не отвечающий, читался как
     /// ответ. Сначала поставленные подбором — в порядке покупки, — затем
-    /// оставленные из ходовой, если они что-то из состава уже закрывают.
+    /// оставленные из ходовой: сперва те, что из состава что-то уже закрывают.
+    /// Причина — у каждого предмета (с 01.01.2027), а не только у замен.
     /// </summary>
     private static List<WhyItemVm> RowWhy(IReadOnlyList<int> items,
                                           IReadOnlyDictionary<int, BuildAdvisor.ItemWhy>? why,
@@ -88,8 +89,9 @@ public partial class OverlayWindow
     {
         if (why is null) return [];
         return items.Take(6).Distinct()
-            .Where(id => why.TryGetValue(id, out var w) && (w.Added || w.Answers.Count > 0))
-            .OrderBy(id => why[id].Added ? 0 : 1)       // устойчивая: порядок покупки внутри
+            .Where(why.ContainsKey)
+            // Устойчивая сортировка: порядок покупки внутри каждой группы.
+            .OrderBy(id => why[id].Added ? 0 : why[id].Answers.Count > 0 ? 1 : 2)
             .Select(id => new WhyItemVm(
                 ItemIcons.GetOrLoad(id), ItemIcons.NameOf(id),
                 why[id].Added ? AiBrush : KeptName,

@@ -59,6 +59,11 @@ public partial class OverlayWindow
         /// (OverlayWindow.BuildWhy.cs). Есть список — общих причин нет.
         public IReadOnlyList<WhyItemVm> WhyItems { get; init; } = [];
         public Visibility WhyItemsVis => WhyItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        /// План на линию — тот же, что в подсказке рун (DraftPicture.Plan.cs).
+        public string PlanHead { get; init; } = "";
+        public string PlanWhy { get; init; } = "";
+        public Visibility PlanVis => PlanHead.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility PlanWhyVis => PlanWhy.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// Длина шкалы под знаком подбора; совпадает с шириной знака в шаблоне.
@@ -150,11 +155,16 @@ public partial class OverlayWindow
         // Тролл-пик (TrollPicks): сборка как есть — подбор под врагов вернул бы
         // её к обычной, и строки подбора нет вовсе.
         var troll = stats.Troll is not null;
+        var picture = done && !troll ? DraftPictureFor(stats) : null;
         var advice = done && _engine is not null && !troll
             ? BuildAdvisor.Adapt(stats, best, enemies, allies, id => _engine.DamageShare(id),
-                                 DraftPictureFor(stats), _runeAdvice?.Choice.Page)
+                                 picture, _runeAdvice?.Choice.Page)
             : new BuildAdvisor.Advice([], []);
         var adapted = advice.Builds;
+        BuildAiTrace?.Invoke(troll ? "тролль-пик: сборка как есть"
+            : !done ? $"ждём пиков: выбрали {locked} из {total}"
+            : advice.Trace.Count == 0 ? "судить не по чему: справочник предметов не загружен или врагов не разобрать"
+            : string.Join("\n", advice.Trace));
 
         // Строки: сборка с лучшим винрейтом (владелец, 31.12: одна, а не все) и
         // подбор под врагов. До появления подбора его строка стоит блёклым
@@ -274,6 +284,8 @@ public partial class OverlayWindow
                 ExportFg: sent ? LoadoutUi.Green : ExportText)
             {
                 WhyItems = whyItems,
+                PlanHead = isAi ? picture?.PlanHead ?? "" : "",
+                PlanWhy = isAi ? Capitalize(picture?.PlanWhy ?? "") : "",
             });
         }
 

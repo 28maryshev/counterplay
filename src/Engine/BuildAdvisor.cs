@@ -45,7 +45,7 @@ public static partial class BuildAdvisor
     /// Ответ целиком: варианты под состав и то, что стандартная сборка закрывает
     /// сама. Второе нужно показать: «менять нечего» без объяснения выглядит как
     /// отказ, а не как вывод.
-    public sealed record Advice(
+    public sealed partial record Advice(
         IReadOnlyList<Adapted> Builds,
         IReadOnlyList<string> Covered)
     {
@@ -243,7 +243,7 @@ public static partial class BuildAdvisor
         // выжить или сначала пробить. Часто он даёт другие предметы; если тот же
         // самый — второй строки просто не будет.
         var all = defense.Concat(pressure).ToList();
-        if (all.Count == 0) return new Advice([], []);
+        if (all.Count == 0) return Explain(new Advice([], []), stats, comp, all, draft, false);
 
         var covered = new List<string>();
         var safeFirst = all
@@ -253,7 +253,8 @@ public static partial class BuildAdvisor
 
         // План — драться, и никто не прыгнет — сначала урон: преимущество на линии
         // живёт, пока его тратят. Во всех прочих случаях — сначала выжить.
-        if (draft is { Goal: DraftPicture.Plan.Fight } && burst < 2 && comp.Style != ChampionTraits.Arch.Dive)
+        var fight = draft is { Goal: DraftPicture.Plan.Fight } && burst < 2 && comp.Style != ChampionTraits.Arch.Dive;
+        if (fight)
             (safeFirst, damageFirst) = (damageFirst, safeFirst);
 
         var res = new List<Adapted>();
@@ -267,7 +268,7 @@ public static partial class BuildAdvisor
 
         var baseWhy = baseBuild.Items.Take(6).Distinct()
             .ToDictionary(i => i, i => new ItemWhy(AnswersOf(i, all), false));
-        return new Advice(res, covered) { BaseWhy = baseWhy };
+        return Explain(new Advice(res, covered) { BaseWhy = baseWhy }, stats, comp, all, draft, fight);
     }
 
     private static string Pct(double share) => $"{share * 100:F0}";
