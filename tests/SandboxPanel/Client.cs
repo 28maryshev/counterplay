@@ -75,7 +75,7 @@ internal static partial class Program
         {
             Hit(button);
             for (var i = 0; i < 5; i++) Pump();
-            Check($"«{button}» показывает окно", News() is { } n && Descendants(n).OfType<TextBlock>().Any(t => t.Text == sign));
+            Check($"«{button}» показывает окно", News() is { } n && Descendants(n).OfType<TextBlock>().Any(t => t.Text == sign), News() is null ? "окна нет" : "окно есть");
             if (News() is { } shown && snap is { Length: > 0 }) Snap(shown, snap, $"news-{(button.EndsWith("ние") ? "update" : "account")}.png");
             News()?.Close();
             Pump();
