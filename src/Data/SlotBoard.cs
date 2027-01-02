@@ -13,7 +13,7 @@ public sealed record SlotsClient(
 /// слотах ровно столько, сколько назвал клиент. Ни на одном шаге страница не
 /// теряется: перед записью в клиент всё, что из слотов уходит, уже лежит в запасе
 /// на диске, а из запаса убираем только то, что игрок удалил или клиент принял.
-/// Расстановка с другого аккаунта — SlotBoard.Accounts.cs.
+/// Чьи страницы в слотах, а чьи в запасе, решает Loadouts.Accounts.cs.
 /// </summary>
 public sealed partial class SlotBoard
 {
@@ -43,6 +43,9 @@ public sealed partial class SlotBoard
     /// Переставили, а «Сохранить расположение» ещё не нажали.
     public bool Dirty { get; private set; }
 
+    /// Чьи слоты на доске. Клиент пропал — чьи были последними.
+    public string? Account { get; private set; }
+
     /// Клиент ответил: слоты известны.
     public bool Online => _seen is not null;
 
@@ -54,6 +57,7 @@ public sealed partial class SlotBoard
     public async Task ReadAsync()
     {
         Take(_client() is { } client ? await client.Read() : null);
+        if (Online) Loadouts.DropCopies();
         FromDisk();
     }
 
@@ -79,6 +83,8 @@ public sealed partial class SlotBoard
         Slots = new Loadouts.SavedRunes?[got?.Owned ?? 0];
         Current = -1;
         if (got is null) return;
+        Account = got.Puuid;
+        Loadouts.SeeSlots(got);
         for (var i = 0; i < got.Pages.Count && i < Slots.Length; i++)
         {
             var p = got.Pages[i];
@@ -117,8 +123,8 @@ public sealed partial class SlotBoard
     }
 
     /// Временная страница: её завело «Применить руны», и игрок её не правил. Метка
-    /// при ней остаётся — следующее «Применить руны» её заменит, — а в расстановку
-    /// для других аккаунтов она не идёт.
+    /// при ней остаётся — следующее «Применить руны» её заменит, — а другим
+    /// аккаунтам в запас она не идёт.
     public bool IsTemp(Loadouts.SavedRunes? p) => p is not null && _fromClient.TryGetValue(p.Id, out var c)
         && c.Name.Contains(RunesImporter.PageMark) && Untouched(p, c);
 
@@ -128,9 +134,6 @@ public sealed partial class SlotBoard
     /// Как страница называется в клиенте: не правили — ровно как там и называлась.
     private string ClientName(Loadouts.SavedRunes p) =>
         _fromClient.TryGetValue(p.Id, out var c) && Untouched(p, c) ? c.Name : p.Name;
-
-    /// Слоты для других аккаунтов: временная страница — всё равно что пустой слот.
-    private IReadOnlyList<Loadouts.SavedRunes?> Lasting => [.. Slots.Select(p => IsTemp(p) ? null : p)];
 
     // ── Перестановки ────────────────────────────────────────────────────────
 
@@ -189,8 +192,9 @@ public sealed partial class SlotBoard
         Refresh();
         page.At = Loadouts.Now();
         var s = Array.FindIndex(Slots, p => p?.Id == page.Id);
-        if (s >= 0) { Slots[s] = page; Dirty = true; return true; }
         var r = Reserve.FindIndex(p => p.Id == page.Id);
+        if (s >= 0 || r >= 0) Loadouts.Edited(page, inReserve: r >= 0);
+        if (s >= 0) { Slots[s] = page; Dirty = true; return true; }
         if (r >= 0) Reserve[r] = page;
         else if (ReserveFull) return false;
         else Reserve.Insert(0, page);
@@ -200,7 +204,10 @@ public sealed partial class SlotBoard
     public void Delete(string id)
     {
         Refresh();
-        if (Reserve.RemoveAll(p => p.Id == id) > 0) SaveReserve(id);
+        if (Reserve.Find(p => p.Id == id) is not { } page) return;
+        Reserve.Remove(page);
+        Loadouts.Remove(page);
+        SaveReserve();
     }
 
     /// Страница доски по номеру: из слота или из запаса.
@@ -212,13 +219,13 @@ public sealed partial class SlotBoard
         Reserve.Find(r => r.Id != page.Id && Loadouts.Same(r.ToPage(), page.ToPage()));
 
     private bool InReserve(Loadouts.SavedRunes page) =>
-        Reserve.Any(r => Loadouts.Same(r.ToPage(), page.ToPage()));
+        Reserve.Any(r => Loadouts.Key(r) == Loadouts.Key(page));
 
     /// Запас на диск. Пока перестановка не сохранена, в клиенте всё по-старому:
     /// ушедшее из слота ещё там, а стоящее в слоте на доске — ещё в запасе.
-    private bool SaveReserve(params string[] gone)
+    private bool SaveReserve()
     {
-        var ok = Loadouts.Keep([.. Reserve.Where(p => !_fromClient.ContainsKey(p.Id))], gone);
+        var ok = Loadouts.Keep([.. Reserve.Where(p => !_fromClient.ContainsKey(p.Id))]);
         Written();
         return ok;
     }

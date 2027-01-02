@@ -13,7 +13,8 @@ public sealed record RunesSent(Sent Result, string? ToReserve = null, string? Dr
 /// <param name="Added">Наша новая страница; 0 — не встала.</param>
 /// <param name="ReserveId">Копия вытесненной страницы в запасе.</param>
 /// <param name="Current">Включённая страница, если её саму не убирали.</param>
-public sealed record RunesBack(IReadOnlyList<ClientPage> Removed, long Added, string? ReserveId, long? Current);
+/// <param name="Puuid">Чьи слоты: на другом аккаунте возвращать нечего.</param>
+public sealed record RunesBack(IReadOnlyList<ClientPage> Removed, long Added, string? ReserveId, long? Current, string? Puuid = null);
 
 // «Применить руны»: своя временная страница в клиенте, с меткой Counterplay.
 public static partial class RunesImporter
@@ -52,24 +53,29 @@ public static partial class RunesImporter
         LcuHttpClient http, RunePage page, int championId, string name, CancellationToken ct)
     {
         var removed = new List<ClientPage>();
-        string? kept = null, toReserve = null, dropped = null;
+        string? kept = null, toReserve = null, dropped = null, puuid = null;
         long? current = null;
 
         // Не вышло — в слотах всё как было. Не вернулось — «клиент не ответил»:
         // страница игрока тогда остаётся в запасе.
         async Task<RunesSent> FailAsync(Sent why) =>
-            removed.Count == 0 || await PutBackAsync(http, new(removed, 0, kept, current), ct) ? why : Sent.NoAnswer;
+            removed.Count == 0 || await PutBackAsync(http, new(removed, 0, kept, current, puuid), ct) ? why : Sent.NoAnswer;
 
         async Task RemoveAsync(ClientPage p)
         {
             removed.Add(p);   // до ответа: клиент мог удалить и промолчать
             await http.DeleteAsync($"/lol-perks/v1/pages/{p.Id}", ct);
         }
+        // Страница игрока на миг есть и в клиенте, и в запасе: за дубль её не принять.
+        using var moving = Loadouts.Moving();
         try
         {
-            // Лимит страниц — ownedPageCount. Не ответил клиент — считаем, что два:
-            // меньше у аккаунта не бывает, а больше положенного не заводим никогда.
-            var slots = await RuneSlots.ReadAsync(http, ct);
+            // Не ответил клиент, сколько у него мест, — считаем, что два: меньше у
+            // аккаунта не бывает, а больше положенного не заводим никогда. Не вошли
+            // в аккаунт — не пишем вовсе.
+            var (loggedOut, slots) = await RuneSlots.LookAsync(http, anyone: true, ct);
+            if (loggedOut) return Sent.NoAnswer;
+            puuid = slots?.Puuid;
             var owned = slots?.Owned ?? 2;
             var pages = slots?.Pages ?? [];
             current = pages.FirstOrDefault(p => p.Current)?.Id;
@@ -122,9 +128,11 @@ public static partial class RunesImporter
                 if (await FreeOneAsync() is not Sent.Ok and var no) return await FailAsync(no);
                 (s, body) = await http.PostAsync("/lol-perks/v1/pages", payload, ct);
             }
+            RuneSlots.Took("POST", s, body);
             var sent = SentText.Of(ClientActionStats.Record(ClientActionStats.Runes, s));
-            return sent != Sent.Ok ? await FailAsync(sent)
-                : new(sent, toReserve, dropped, new(removed, RuneSlots.IdOf(body), kept, removed.Any(p => p.Current) ? null : current));
+            if (sent != Sent.Ok) return await FailAsync(sent);
+            if (slots is not null) Loadouts.SeeSlots(slots with { Pages = [.. players] }, sure: true);
+            return new(sent, toReserve, dropped, new(removed, RuneSlots.IdOf(body), kept, removed.Any(p => p.Current) ? null : current, puuid));
         }
         catch (Exception ex)
         {
@@ -143,18 +151,26 @@ public static partial class RunesImporter
     {
         try
         {
-            if (back.Added != 0) await http.DeleteAsync($"/lol-perks/v1/pages/{back.Added}", ct);
-            if (await RuneSlots.ReadAsync(http, ct) is not { } now) return false;
+            var (loggedOut, now) = await RuneSlots.LookAsync(http, anyone: true, ct);
+            if (loggedOut || back.Puuid is not null && now?.Puuid is { } who && who != back.Puuid) return false;
+            if (back.Added != 0)
+            {
+                await http.DeleteAsync($"/lol-perks/v1/pages/{back.Added}", ct);
+                now = (await RuneSlots.LookAsync(http, anyone: true, ct)).Slots;
+            }
+            if (now is null) return false;
             var count = now.Pages.Count;
             var all = true;
+            var stands = now.Pages.ToList();
             foreach (var p in back.Removed.Where(p => now.Pages.All(x => x.Id != p.Id)))
             {
                 if (count >= now.Owned) { all = false; break; }
                 var (s, _) = await http.PostAsync("/lol-perks/v1/pages", RuneSlots.Body(p.Name, p.Page, p.Current), ct);
-                if (s is >= 200 and < 300) count++; else all = false;
+                if (s is >= 200 and < 300) { count++; stands.Add(p); } else all = false;
             }
             if (back.Current is { } on && now.Pages.Any(p => p.Id == on && !p.Current)) await RuneSlots.EnableNowAsync(http, on, ct);
             if (all && back.ReserveId is { } id) Loadouts.Keep([], [id]);
+            Loadouts.SeeSlots(now with { Pages = stands });
             return all;
         }
         catch (Exception ex)

@@ -25,7 +25,7 @@ internal static partial class Program
         LoadoutAsk.InDraft = () => _draftNow;
         ShowHidden(w);
         w.SetEngine(engine);
-        w.ConnectLoadouts(new SandboxLcu().Http(), None);
+        w.ConnectLoadouts(new SandboxLcu { DelayMs = 10 }.Http(), None);
         Gate gate = new(w.Slots!);
         w.Slots = gate.Client;
         for (var i = 0; i < 3; i++) Loadouts.AddRunes($"Запас {i}", With(new[] { 8437, 8439, 8112 }[i]));
@@ -37,7 +37,7 @@ internal static partial class Program
         ItemDrafts(w);
         QuickDraft(w);
         GameStarts(w, shots);
-        Following(w).GetAwaiter().GetResult();   // внутри ждём прокачкой, не потоком
+        Following(w);
         Wait(2);
         w.SandboxMode = false;
         w.Close();
@@ -272,48 +272,38 @@ internal static partial class Program
         settings.Close();
     }
 
-    /// Вошли в другой аккаунт.
-    private static async Task Following(OverlayWindow w)
+    /// Вошли в другой аккаунт: его слоты запоминаем, в клиент не пишем, ни о чём не спрашиваем.
+    private static void Following(OverlayWindow w)
     {
-        Console.WriteLine("страницы с другого аккаунта:");
-        async Task<FakePerks> Enter(string puuid, params (string, int)[] pages)
+        Console.WriteLine("другой аккаунт:");
+        void Enter(FakePerks perks)
         {
-            var perks = new FakePerks(2);
-            foreach (var (n, k) in pages) perks.Add(n, With(k));
-            var fake = new FakeLcu(puuid, "me", []) { Live = perks.Answer };
+            var fake = new FakeLcu(Me, "me", []) { Live = perks.Answer };
             w.Slots = Client(new LcuHttpClient(fake.Credentials, TimeSpan.FromSeconds(5)));
-            PoolStore.SetAccount(puuid, "TEST");
+            PoolStore.SetAccount(perks.Puuid, "TEST");
             LoadoutSync.Forget();
-            await Task.Yield();
-            return perks;
         }
         Clean();
-        Loadouts.SaveArrangement("TEST-a", [Loadouts.SavedRunes.From("Моя 1", With(8010)), Loadouts.SavedRunes.From("Моя 2", With(8112))]);
         Asked.Clear();
-        _draftNow = true;
-        var perks = Enter("TEST-b").Pump();
-        w.FollowAccount(); Wait(0.5);
+        var (a, b) = (Holds(A, 2, ("Моя 1", 8010), ("Моя 2", 8112)), Holds(B, 2));
+        Enter(a);
+        w.FollowAccount(); Wait(0.7);
+        b.LoggedOut = true;
+        Enter(b);
+        w.FollowAccount(); Wait(0.7);
+        Check("клиент ещё не вошёл — помним прежний аккаунт", Loadouts.Here == A, Loadouts.Here);
+        b.LoggedOut = false;
+        b.Add("Здешняя", With(8439));
+        Wait(2.5);
+        Check("вошёл — слоты прочитаны сами, без нового события", Loadouts.Here == B, Loadouts.Here);
+        Check("основные прежнего — в запасе, вопросов и записей в клиент нет", Names(Loadouts.Reserve) == "Моя 1,Моя 2"
+              && Asked.Count == 0 && a.Writes + b.Writes == 0, $"{Names(Loadouts.Reserve)}; {Asked.Count}; {a.Writes + b.Writes}");
         var o = Runes(w);
-        Check("в драфте не спрашиваем и не переносим, а говорим, что решим потом", Asked.Count == 0 && perks.Names == ""
-              && ByText(o, Loc.T("own.syncWait")).Any(), perks.Names);
-        o.Close();
-        _draftNow = false;
+        Check("то же и в окне", Names(o.Board.Slots) == "Здешняя,—" && Spare(o.Board) == "Моя 1,Моя 2", $"{Names(o.Board.Slots)}; {Spare(o.Board)}");
+        Enter(a);
         w.FollowAccount(); Wait(0.7);
-        Check("вошли на пустой аккаунт — страницы переехали молча", Asked.Count == 0 && perks.Names == "Моя 1,Моя 2", perks.Names);
-
-        perks = Enter("TEST-c", ("Чужая", 8021), ("Здешняя", 8439)).Pump();
-        _answer = null;
-        w.FollowAccount(); Wait(0.7);
-        Check("на аккаунте свои — вопрос называет и те, и другие; крестик ничего не меняет", Asked.Count == 1 && Asked[0].Contains("Чужая")
-              && Asked[0].Contains("Моя 2") && perks.Names == "Чужая,Здешняя", string.Join(" | ", Asked));
-        w.FollowAccount(); Wait(0.5);
-        Check("«Потом» — до следующего запуска не переспрашиваем", Asked.Count == 1);
-        o = Runes(w);
-        Check("но кнопка «Взять страницы с другого аккаунта» есть", ByText(o, Loc.T("own.takeOthers")).Any() && Asked.Count == 1);
-        _answer = 1;
-        Press(ByText(o, Loc.T("own.takeOthers")).First()); Wait(0.7);
-        Check("«Заменить» — переспросили, прежние в запасе", Asked.Count == 3 && perks.Names == "Моя 1,Моя 2" && Loadouts.Reserve.Count == 2, $"{Asked.Count}; {perks.Names}");
-        Check("расставлено одинаково — кнопки больше нет", !ByText(o, Loc.T("own.takeOthers")).Any());
+        Check("вернулись при открытом окне — свои в слотах, чужая в запасе", Names(o.Board.Slots) == "Моя 1,Моя 2" && Spare(o.Board) == "Здешняя"
+              && Says(o, Loc.T("own.accountSwitched")), $"{Names(o.Board.Slots)}; {Spare(o.Board)}");
         o.Close();
     }
 }

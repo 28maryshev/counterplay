@@ -4,7 +4,7 @@ using Counterplay;
 namespace Counterplay.Tests;
 
 // Ни одна страница рун не пропадает: доска не затирает чужих правок, чужие
-// страницы в клиенте не переписываются, замена складывает прежнее в запас.
+// страницы в клиенте не переписываются.
 internal static partial class Program
 {
     private static string Names(IEnumerable<Loadouts.SavedRunes?> pages) => string.Join(",", pages.Select(p => p?.Name ?? "—"));
@@ -14,7 +14,6 @@ internal static partial class Program
         Console.WriteLine("страницы не теряются:");
         await Outside();
         await ClientEdited();
-        await Replace();
     }
 
     /// Пока окно открыто, в запас пришла страница мимо него.
@@ -43,9 +42,9 @@ internal static partial class Program
         }
         await Try("удалили другую страницу — новая цела", b => { b.Delete(b.Reserve[0].Id); return Task.CompletedTask; }, Added);
         await Try("поправили другую — новая цела", b => { b.Update(Loadouts.SavedRunes.From("Правка", With(8010), b.Reserve[0].Id)); return Task.CompletedTask; }, Added);
-        await Try("сохранили расположение — новая цела", async b => { b.Place(b.Reserve[0].Id, 1); await b.SaveAsync(Me); }, Added);
-        await Try("страница в слот из «Быстрого выбора» — новая цела", async b => { b.Put(1, Loadouts.SavedRunes.From("Быстрая", With(8021))); await b.SaveAsync(Me); }, Added);
-        await Try("пришла с синхронизацией — цела", async b => { b.Swap(0, 1); await b.SaveAsync(Me); }, Synced);
+        await Try("сохранили расположение — новая цела", async b => { b.Place(b.Reserve[0].Id, 1); await b.SaveAsync(); }, Added);
+        await Try("страница в слот из «Быстрого выбора» — новая цела", async b => { b.Put(1, Loadouts.SavedRunes.From("Быстрая", With(8021))); await b.SaveAsync(); }, Added);
+        await Try("пришла с синхронизацией — цела", async b => { b.Swap(0, 1); await b.SaveAsync(); }, Synced);
 
         // «Применить руны» увело страницу игрока в запас, пока окно открыто.
         Clean();
@@ -87,7 +86,7 @@ internal static partial class Program
         board.Place(board.Reserve[0].Id, 0);
         perks.Pages[0]["selectedPerkIds"]![0] = 8010;   // номер тот же, руны другие
         while (fake.Requests.TryDequeue(out _)) { }
-        await board.SaveAsync(Me);
+        await board.SaveAsync();
         Check("руны в клиенте другие — ничего не пишем", !fake.Requests.Any(r => r.StartsWith("PUT") || r.StartsWith("POST") || r.StartsWith("DELETE")),
               string.Join("; ", fake.Requests));
         Check("доска показывает то, что в клиенте", board.Slots[0]?.Perks[0] == 8010 && !board.Dirty, Names(board.Slots));
@@ -95,35 +94,7 @@ internal static partial class Program
         board.Swap(0, 1);
         perks.Pages[1]["name"] = "Другое имя";
         while (fake.Requests.TryDequeue(out _)) { }
-        await board.SaveAsync(Me);
+        await board.SaveAsync();
         Check("сменилось только название — тоже не пишем", !fake.Requests.Any(r => r.StartsWith("PUT")), string.Join("; ", fake.Requests));
-    }
-
-    /// «Заменить» на другом аккаунте.
-    private static async Task Replace()
-    {
-        async Task<(SlotBoard, FakePerks, FakeLcu, LcuHttpClient)> Start(int reserve)
-        {
-            Clean();
-            Loadouts.SaveArrangement("TEST-a", [Loadouts.SavedRunes.From("Моя 1", With(8010)), Loadouts.SavedRunes.From("Моя 2", With(8112))]);
-            for (var i = 0; i < reserve; i++) Loadouts.AddRunes($"Своя {i}", Page with { Shards = [5008, 5001, 5001 + i] });
-            var perks = new FakePerks(2);
-            perks.Add("Чужая", With(8021));
-            perks.Add("Здешняя", With(8439), current: true);
-            var fake = new FakeLcu(Me, "me", []) { Live = perks.Answer };
-            var http = new LcuHttpClient(fake.Credentials, TimeSpan.FromSeconds(5));
-            var b = new SlotBoard(Client(http));
-            await b.ReadAsync();
-            return (b, perks, fake, http);
-        }
-        var (b, perks, f1, h1) = await Start(0);
-        b.TakeArrangement(replace: true);
-        await b.SaveAsync(Me, bySync: true);
-        Check("«заменить» — прежние страницы в запасе", perks.Names == "Моя 1,Моя 2"
-              && Loadouts.Reserve.Select(p => p.Name).Order().SequenceEqual(["Здешняя", "Чужая"]), $"{perks.Names}; {Names(Loadouts.Reserve)}");
-        (b, perks, var f2, var h2) = await Start(19);
-        Check("в запасе одно место на две страницы — замена не начинается", !b.TakeArrangement(replace: true) && !b.Dirty
-              && Names(b.Slots) == "Чужая,Здешняя" && Loadouts.Reserve.Count == 19, Names(b.Slots));
-        foreach (var x in new IDisposable[] { h1, h2, f1, f2 }) x.Dispose();
     }
 }

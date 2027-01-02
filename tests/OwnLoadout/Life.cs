@@ -23,7 +23,7 @@ internal static partial class Program
         LoadoutAsk.InDraft = () => _draftNow;
         ShowHidden(w);
         w.SetEngine(engine);
-        var lcu = new SandboxLcu { DelayMs = 0 };
+        var lcu = new SandboxLcu { DelayMs = 0, Puuid = "TEST-one" };
         w.ConnectLoadouts(lcu.Http(1), None);
         w.UpdateRecommendations(engine.Recommend(Draft(), 6), Draft(), engine);
         ShowRunes(w, Shen); Wait(1);
@@ -59,7 +59,7 @@ internal static partial class Program
         w.ConnectLoadouts(lcu.Http(1), None); Wait(0.5);
         Check("клиент перезапустился — перестановка на месте", o.Board.Dirty && Names(o.Board.Slots) == mine, Names(o.Board.Slots));
 
-        var (home, away) = (w.Slots, new SandboxLcu { DelayMs = 0 });
+        var (home, away) = (w.Slots, new SandboxLcu { DelayMs = 0, Puuid = "TEST-two" });
         away.Fill(("Чужая", With(8021)));
         w.Slots = new SlotsClient(() => RuneSlots.ReadAsync(away.Http(1), None), home!.Write, home.Enable);
         PoolStore.SetAccount("TEST-two", "TEST");
@@ -85,9 +85,9 @@ internal static partial class Program
         o.Close();
         o = Runes(w);
         Check("закрыли в драфте и открыли — та же правка того же слота", o.Picker?.Draft.Perks[0] == 8439 && Says(o, Loc.T("own.slotN", 1)), o.Picker?.Draft.Perks[0]);
-        w.ConnectLoadouts(new SandboxLcu { DelayMs = 0 }.Http(1), None); Wait(0.5);
+        w.ConnectLoadouts(new SandboxLcu { DelayMs = 0, Puuid = "TEST-one" }.Http(1), None); Wait(0.5);
         Press(ByText(o, Loc.T("own.save")).First()); Wait(0.5);
-        Check("клиент за это время перезапустился — правка всё равно в слоте, а не копией в запасе", o.Board.Slots[0]!.Perks[0] == 8439 && Loadouts.Reserve.Count == 0,
+        Check("клиент за это время перезапустился — правка всё равно в слоте, а не копией в запасе", o.Board.Slots[0]!.Perks[0] == 8439 && Names(Loadouts.Reserve) == "Чужая",
               $"{Names(o.Board.Slots)}; {Names(Loadouts.Reserve)}");
         _draftNow = false;
         o.Close();

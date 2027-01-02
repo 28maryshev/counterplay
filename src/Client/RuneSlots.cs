@@ -5,21 +5,29 @@ namespace Counterplay;
 /// Страница рун в слоте клиента Лиги.
 public sealed record ClientPage(long Id, string Name, RunePage Page, bool Current);
 
-/// Слоты аккаунта: сколько их даёт Лига и что в них стоит.
-public sealed record ClientSlots(int Owned, IReadOnlyList<ClientPage> Pages);
+/// <summary>Слоты аккаунта: сколько страниц клиент правда даст поставить и что в них стоит.</summary>
+/// <param name="Puuid">Чьи это слоты. null — клиент не сказал: доске такие не отдаём.</param>
+public sealed record ClientSlots(int Owned, IReadOnlyList<ClientPage> Pages, string? Puuid = null)
+{
+    /// Сколько страниц у аккаунта по словам клиента — вместе с теми, которых в списке нет.
+    internal int Given { get; init; } = Owned;
+}
 
 /// <summary>
 /// Слоты рун клиента: прочитать, расставить свои страницы, включить одну.
 ///
-/// Слотов ровно столько, сколько даёт аккаунт (<c>ownedPageCount</c>), и никогда
+/// Слотов ровно столько, сколько даёт аккаунт (RuneSlots.Look.cs), и никогда
 /// больше: «риоты могут забанить» (владелец, 31.12). Не ответил клиент, сколько
 /// их, — не пишем ничего. Новую страницу заводим, только пока своих меньше
 /// этого числа; занятый слот переписываем на месте.
 ///
+/// Пока в клиент не вошли, не пишем ничего: он показывает пустой аккаунт с 25
+/// местами и записи принимает, а сохранить их ему некуда (02.01.2027).
+///
 /// Записи идут по одной (<see cref="InTurnAsync"/>): две сразу могли бы вдвоём
 /// занять последний свободный слот или стереть страницу друг друга.
 /// </summary>
-public static class RuneSlots
+public static partial class RuneSlots
 {
     private const string Pages = "/lol-perks/v1/pages";
 
@@ -31,28 +39,6 @@ public static class RuneSlots
         await Turn.WaitAsync(ct);
         try { return await write(); }
         finally { Turn.Release(); }
-    }
-
-    /// Что стоит в слотах. null — клиент не ответил.
-    public static async Task<ClientSlots?> ReadAsync(LcuHttpClient http, CancellationToken ct)
-    {
-        try
-        {
-            var (inv, invBody) = await http.GetAsync("/lol-perks/v1/inventory", ct);
-            if (inv != 200) return null;
-            using var idoc = JsonDocument.Parse(invBody);
-            if (!idoc.RootElement.TryGetProperty("ownedPageCount", out var oc)
-                || oc.ValueKind != JsonValueKind.Number) return null;
-            var owned = Math.Max(0, oc.GetInt32());
-
-            var (s, body) = await http.GetAsync(Pages, ct);
-            return s == 200 ? new ClientSlots(owned, Own(body)) : null;
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            Log.Write($"слоты рун не прочитались: {ex.Message}");
-            return null;
-        }
     }
 
     /// Собственные страницы игрока: стандартные страницы Riot слотов не занимают.
@@ -102,7 +88,7 @@ public static class RuneSlots
         try
         {
             if (await ReadAsync(http, ct) is not { } now) return Sent.NoAnswer;
-            if (!SamePages(now, seen)) return Sent.Changed;
+            if (now.Puuid != seen.Puuid || !SamePages(now, seen)) return Sent.Changed;
             if (want.Count(w => w is not null) > now.Owned) return Sent.Changed;
 
             var current = now.Pages.FirstOrDefault(p => p.Current);
@@ -115,8 +101,8 @@ public static class RuneSlots
                 var old = now.Pages[i];
                 ids[i] = old.Id;
                 if (old.Name == w.Name && Loadouts.Same(old.Page, w.Page)) continue;
-                var (s, _) = await http.PutAsync($"{Pages}/{old.Id}", Body(w.Name, w.Page, old.Current), ct);
-                ok &= s is >= 200 and < 300;
+                var (s, said) = await http.PutAsync($"{Pages}/{old.Id}", Body(w.Name, w.Page, old.Current), ct);
+                ok &= Took("PUT", s, said);
             }
             var count = now.Pages.Count;
             for (var i = 0; i < now.Pages.Count; i++)
@@ -125,15 +111,21 @@ public static class RuneSlots
                 // Слот вне списка — лишний: больше положенного не держим, но и
                 // не видев его, не удаляем.
                 if (i >= want.Count) continue;
-                var (s, _) = await http.DeleteAsync($"{Pages}/{now.Pages[i].Id}", ct);
-                if (s is >= 200 and < 300) count--; else ok = false;
+                var (s, said) = await http.DeleteAsync($"{Pages}/{now.Pages[i].Id}", ct);
+                if (Took("DELETE", s, said)) count--; else ok = false;
             }
             for (var i = now.Pages.Count; i < want.Count; i++)
             {
                 if (want[i] is not { } w) continue;
-                if (count >= now.Owned) return Sent.Refused;
+                if (count >= now.Owned) return Sent.SlotsFull;
                 var (s, body) = await http.PostAsync(Pages, Body(w.Name, w.Page, current: false), ct);
-                if (s is < 200 or >= 300) { ok = false; continue; }
+                if (!Took("POST", s, body))
+                {
+                    // Места нет, хоть клиент и называл его: запомнить, сколько их на самом деле.
+                    if (NoPlace(s, body)) { Limit(now, count); return Sent.SlotsFull; }
+                    ok = false;
+                    continue;
+                }
                 count++;
                 ids[i] = IdOf(body);
             }
@@ -154,7 +146,7 @@ public static class RuneSlots
 
     /// «Включить»: с этой страницей игрок и войдёт в игру.
     public static Task<Sent> EnableAsync(LcuHttpClient http, long id, CancellationToken ct) =>
-        InTurnAsync(() => EnableNowAsync(http, id, ct), ct);
+        InTurnAsync(async () => await OutAsync(http, ct) ? Sent.NoAnswer : await EnableNowAsync(http, id, ct), ct);
 
     internal static async Task<Sent> EnableNowAsync(LcuHttpClient http, long id, CancellationToken ct)
     {

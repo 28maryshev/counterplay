@@ -24,6 +24,9 @@ public enum Sent
     /// Пока окно было открыто, страницы в клиенте поменяли: не писали ничего.
     Changed,
 
+    /// Мест для страниц в клиенте не осталось: новая не встала.
+    SlotsFull,
+
     /// Странице игрока, уступающей слот, некуда уйти: в клиенте всё как было.
     ReserveFull,
 
@@ -52,6 +55,7 @@ public static class SentText
         Sent.NoClient => "own.noClient",
         Sent.Refused => refused,
         Sent.Changed => "own.changed",
+        Sent.SlotsFull => "own.slotsFull",
         Sent.ReserveFull => "own.fullApply",
         Sent.SetsUnread => "own.setsUnread",
         _ => "own.noAnswer",

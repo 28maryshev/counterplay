@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Counterplay;
 
@@ -7,15 +8,14 @@ namespace Counterplay;
 /// Свои руны и предметы игрока (loadouts.json): запас страниц рун, расстановка
 /// по слотам клиента и страницы предметов каждого чемпиона.
 ///
-/// Файл один на все аккаунты: «руны и предметы синхронизируются между
-/// аккаунтами» (владелец, 31.12). Слоты клиента у каждого аккаунта свои, поэтому
-/// расстановка хранится с ревизией, а у аккаунта — какую ревизию он уже видел
-/// (Loadouts.Accounts.cs). Слияние между компьютерами — Loadouts.Merge.cs.
+/// Файл один на все аккаунты, а страница помнит свой: в слотах — только страницы
+/// вошедшего, в запасе — его запасные и всё с других аккаунтов (владелец, 02.01.2027;
+/// Loadouts.Accounts.cs). Слияние между компьютерами — Loadouts.Merge.cs.
 /// </summary>
 public static partial class Loadouts
 {
-    /// Страниц в запасе — не больше (владелец, 31.12).
-    public const int MaxReserve = 20;
+    /// Страниц в запасе — не больше (владелец, 02.01.2027; прежде 20).
+    public const int MaxReserve = 50;
 
     /// Название страницы — не длиннее: столько помещается в клиенте Лиги.
     public const int MaxName = 30;
@@ -30,11 +30,14 @@ public static partial class Loadouts
         public int[] Secondary { get; set; } = [];
         public int[] Shards { get; set; } = [];
         public long At { get; set; }
+        /// С какого аккаунта страница; null — с тех времён, когда этого не помнили.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Account { get; set; }
 
         public static SavedRunes From(string name, RunePage p, string? id = null) => new()
         {
             Id = id ?? NewId(), Name = Clip(name), Primary = p.Primary, Sub = p.Sub,
-            Perks = [.. p.Perks], Secondary = [.. p.Secondary], Shards = [.. p.Shards], At = Now(),
+            Perks = [.. p.Perks], Secondary = [.. p.Secondary], Shards = [.. p.Shards], At = Now(), Account = Here,
         };
 
         public RunePage ToPage() => new(Primary, Sub, Perks, Secondary, Shards, 0, 0);
@@ -77,9 +80,14 @@ public static partial class Loadouts
 
     public sealed class Account
     {
-        public string Seen { get; set; } = "";    // какую расстановку аккаунт уже видел
-        public string Layout { get; set; } = "";  // отпечаток слотов после неё
+        // Прежние поля: их читает программа старше 02.01.2027 на другом компьютере.
+        public string Seen { get; set; } = "";
+        public string Layout { get; set; } = "";
         public long At { get; set; }
+
+        /// Основные страницы аккаунта — что стояло в его слотах, когда видели в последний раз.
+        public List<SavedRunes> Slots { get; set; } = [];
+        public long SlotsAt { get; set; }
     }
 
     internal sealed class Store
@@ -93,13 +101,15 @@ public static partial class Loadouts
         public List<SavedRunes> Runes { get; set; } = [];
         public List<ItemPage> Items { get; set; } = [];
         public Dictionary<int, string> Selected { get; set; } = [];     // чемпион → страница предметов
-        public List<SavedRunes> Slots { get; set; } = [];               // последняя сохранённая расстановка
+        // Прежняя общая расстановка: при чтении её страницы уходят в запас (Settle).
+        public List<SavedRunes> Slots { get; set; } = [];
         public string SlotsRev { get; set; } = "";
         public long SlotsAt { get; set; }
         public Dictionary<string, Account> Accounts { get; set; } = [];
         public Dictionary<string, long> Deleted { get; set; } = [];     // убранное: номер → когда
 
-        internal bool Empty => Runes.Count == 0 && Items.Count == 0 && Slots.Count == 0;
+        /// Игрок сам ничего не сохранял. Снимки слотов не в счёт: они пишутся сами.
+        internal bool Empty => Runes.Count == 0 && Items.Count == 0;
     }
 
     private static Store? _store;
@@ -167,6 +177,9 @@ public static partial class Loadouts
             || r.Perks is not { Length: 4 } || r.Secondary is null || r.Shards is not { Length: 3 };
         s.Runes.RemoveAll(Bad);
         s.Slots.RemoveAll(Bad);
+        foreach (var id in s.Accounts.Where(a => a.Value is null).Select(a => a.Key).ToList()) s.Accounts.Remove(id);
+        foreach (var a in s.Accounts.Values) (a.Slots ??= []).RemoveAll(Bad);
+        Settle(s);
         s.Items.RemoveAll(p => p?.Id is null || p.Name is null || p.Sections is null
                                || p.Sections.Any(x => x?.Name is null || x.Items is null || x.Items.Any(i => i is null)));
         return s;
@@ -199,12 +212,60 @@ public static partial class Loadouts
 
     // ── Руны ────────────────────────────────────────────────────────────────
 
-    public static IReadOnlyList<SavedRunes> Reserve => [.. Load().Runes];
+    /// <summary>
+    /// Запас, каким его видит игрок: сохранённые страницы и основные страницы других
+    /// аккаунтов. Того, что стоит в слотах этого, здесь нет, и ни одна не повторяется.
+    /// </summary>
+    public static IReadOnlyList<SavedRunes> Reserve
+    {
+        get
+        {
+            var s = Load();
+            var seen = new HashSet<string>(_standing);
+            return [.. s.Runes.Concat(OthersMains(s)).Where(r => seen.Add(Key(r)))];
+        }
+    }
 
     /// Запас целиком — как в окне «Свои руны». Больше <see cref="MaxReserve"/> не берём.
-    public static bool SetReserve(IReadOnlyList<SavedRunes> pages) =>
-        pages.Count <= MaxReserve
-        && Keep(pages, [.. Load().Runes.Select(r => r.Id).Except(pages.Select(p => p.Id))]);
+    public static bool SetReserve(IReadOnlyList<SavedRunes> pages)
+    {
+        if (pages.Count > MaxReserve) return false;
+        // И те, которых в запасе сейчас не видно: их страница стоит в слоте.
+        var s = Load();
+        foreach (var p in s.Runes.Concat(OthersMains(s)).Where(r => pages.All(p => p.Id != r.Id)).ToList()) Remove(p);
+        return Keep(pages);
+    }
+
+    /// <summary>
+    /// Игрок удалил страницу запаса. Вместе с ней — её двойники, иначе на её месте
+    /// показался бы следующий. Основную страницу другого аккаунта не трогаем: в его
+    /// клиенте она стоит, а из запаса её только убираем.
+    /// </summary>
+    internal static bool Remove(SavedRunes page)
+    {
+        var s = Load();
+        var (key, now) = (Key(page), Now());
+        foreach (var r in s.Runes.Where(r => r.Id == page.Id || Key(r) == key).ToList()) { s.Runes.Remove(r); s.Deleted[r.Id] = now; }
+        foreach (var r in OthersMains(s).Where(r => Key(r) == key).ToList()) s.Deleted[r.Id] = now;
+        return Save();
+    }
+
+    /// <summary>
+    /// Страницу поправили: она остаётся у своего аккаунта. Правка основной с другого
+    /// аккаунта — новая страница: в его клиенте стоит прежняя.
+    /// </summary>
+    /// <param name="inReserve">Правили в запасе — правленая и занимает там место прежней.
+    /// Поправленная уже в слоте место в запасе прежней оставляет.</param>
+    internal static void Edited(SavedRunes fresh, bool inReserve)
+    {
+        var s = Load();
+        if (Mains(s).FirstOrDefault(r => r.Id == fresh.Id) is { } main)
+        {
+            if (inReserve) s.Deleted[main.Id] = Now();
+            (fresh.Id, fresh.Account) = (NewId(), Here);
+        }
+        else if (s.Runes.Find(r => r.Id == fresh.Id)?.Account is { } whose) fresh.Account = whose;
+    }
 
     /// <summary>
     /// Записать страницы запаса и убрать названные. Чего нет ни там, ни там — остаётся:
@@ -217,8 +278,17 @@ public static partial class Loadouts
         foreach (var id in gone ?? [])
             if (s.Runes.RemoveAll(r => r.Id == id) > 0) s.Deleted[id] = Now();
         var list = new List<SavedRunes>();
-        foreach (var p in pages.DistinctBy(p => p.Id).Where(p => gone?.Contains(p.Id) != true))
+        foreach (var x in pages.DistinctBy(p => p.Id).Where(p => gone?.Contains(p.Id) != true))
         {
+            var p = x;
+            if (IsMain(s, p.Id))
+            {
+                // Основная другого аккаунта лежит в его снимке, вторая копия не нужна.
+                // Убрали и просят назад — возвращаем запасной страницей.
+                if (!s.Deleted.TryGetValue(p.Id, out var hid) || hid < p.At) continue;
+                p = SavedRunes.From(p.Name, p.ToPage());
+                p.Account = x.Account;
+            }
             // Вернулась в запас — новее отметки об удалении, иначе её убрало бы слияние.
             if (s.Deleted.Remove(p.Id)) p.At = Now();
             list.Add(s.Runes.Find(r => r.Id == p.Id) is { } have && have.At > p.At ? have : p);
@@ -235,7 +305,7 @@ public static partial class Loadouts
     internal static string? StoreRunes(string name, RunePage page)
     {
         var s = Load();
-        if (s.Runes.Count >= MaxReserve) return null;
+        if (Reserve.Count >= MaxReserve) return null;
         var fresh = SavedRunes.From(name, page);
         s.Runes.Add(fresh);
         return Save() ? fresh.Id : null;

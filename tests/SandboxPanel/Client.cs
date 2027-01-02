@@ -45,8 +45,8 @@ internal static partial class Program
         Check("отказывает", lcu.Now == SandboxLcu.Mood.Refuses && o.Board.Online, Slots());
         Hit("Отвечает");
 
-        Hit("Запас до 20");
-        Check("запас полон", o.Board.ReserveFull && Loadouts.Reserve.Count == 20, $"{Loadouts.Reserve.Count}");
+        Hit($"Запас до {Loadouts.MaxReserve}");
+        Check("запас полон", o.Board.ReserveFull && Loadouts.Reserve.Count == 50, $"{Loadouts.Reserve.Count}");
         Hit("Очистить запас");
         Check("запас пуст", Loadouts.Reserve.Count == 0, $"{Loadouts.Reserve.Count}");
 

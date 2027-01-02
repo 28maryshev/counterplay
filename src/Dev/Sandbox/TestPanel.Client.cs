@@ -57,10 +57,10 @@ sealed partial class TestPanel
             (SandboxLcu.Mood.Off, "Нет клиента", "Клиент закрыт. «Отвечает» — запустился снова"));
         var slots = Row("Слотов");
         Choice(slots, Lcu.Owned, n => { Lcu.Give(n); Reconnect(); }, (2, "2", "Как на новом аккаунте"), (3, "3", "Обычный аккаунт"), (5, "5", "Докупил страницы"));
-        Add(slots, "Запас до 20", "Заполнить запас рун: «Применить руны» попросит освободить место", FillReserve);
+        Add(slots, $"Запас до {Loadouts.MaxReserve}", "Заполнить запас рун: «Применить руны» попросит освободить место", FillReserve);
         Add(slots, "Очистить запас", "Убрать все страницы запаса песочницы", () => Loadouts.SetReserve([]));
         var life = Row("Случай");
-        Add(life, "Сменить аккаунт", "По кругу: пустые слоты, чужие страницы, снова свой. Вне драфта руны переезжают или спрашивают", NextAccount);
+        Add(life, "Сменить аккаунт", "По кругу: пустые слоты, чужие страницы, снова свой. В слотах — только его страницы, основные прочих — в запасе", NextAccount);
         Add(life, "С другого компьютера", "Пришли руны и предметы, собранные отдельно, — программа спросит, что оставить", FromComputer);
         Add(life, "Изменить в клиенте", "Игрок сам поменял ключевую руну включённой страницы: зелёное должно погаснуть", () => Lcu.EditCurrent(NextKeystone()));
         Add(life, "До игры 0:30", "Финализация: отсчёт в шапке окон рун и предметов", () => DraftClock.Set(new DraftTimer("FINALIZATION", 30000, 30000, false)));
@@ -114,7 +114,7 @@ sealed partial class TestPanel
         var id = _clientAccount == 0 ? _homeAccount : $"test-account-runes-{_clientAccount}";
         (string, RunePage)[] pages = _clientAccount == 2
             ? [("Чужая 1", SandboxLcu.Tank with { Perks = [8465, 8446, 8429, 8451] }), ("Чужая 2", SandboxLcu.Mage with { Perks = [8128, 8126, 8140, 8135] })] : [];
-        Lcu.Enter(_clientAccount == 0 ? "" : id ?? "", pages);
+        Lcu.Enter(_clientAccount == 0 ? SandboxLcu.Home : id!, pages);
         PoolStore.SetAccount(id, "TEST");
         LoadoutSync.Forget();   // «Потом» прошлой проверки не в счёт
         _overlay.RefreshPoolMode();

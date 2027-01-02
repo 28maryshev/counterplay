@@ -115,28 +115,25 @@ internal static partial class Program
         using var c = new Lcu(3, ("А", With(8437)));
         await c.Apply(8021);
         var mark = (string)c.Perks.Mine.Last()["name"]!;
+        string ElseWhere()   // что в запасе у другого, пустого аккаунта
+        {
+            Loadouts.SeeSlots(new ClientSlots(2, [], "TEST-else"));
+            var got = Names(Loadouts.Reserve);
+            Client(c.Http).Read().GetAwaiter().GetResult();   // и обратно
+            return got;
+        }
         var b = new SlotBoard(Client(c.Http));
         await b.ReadAsync();
         Check("страница с меткой — временная", b.IsTemp(b.Slots[1]) && !b.IsTemp(b.Slots[0]));
         b.Swap(0, 1);
-        await b.SaveAsync("TEST-a");
+        await b.SaveAsync();
         Check("расположение сохранили — метка при ней", c.Perks.Names == $"{mark},А", c.Perks.Names);
-        Check("другим аккаунтам она не едет", Names([.. Loadouts.Arrangement]) == "А", Names([.. Loadouts.Arrangement]));
+        Check("другим аккаунтам она не едет", ElseWhere() == "А", ElseWhere());
         var temp = b.Slots[0]!;
         b.Update(Loadouts.SavedRunes.From("Моя", With(8465), temp.Id));
-        await b.SaveAsync("TEST-a");
-        Check("поправили — теперь она игрока", c.Perks.Names == "Моя,А" && Names([.. Loadouts.Arrangement]) == "Моя,А", c.Perks.Names);
+        await b.SaveAsync();
+        Check("поправили — теперь она игрока", c.Perks.Names == "Моя,А" && ElseWhere() == "Моя,А", c.Perks.Names);
         Check("поправили ту, что «В игре», — доска об этом говорит", b.Switched?.Name == "Моя", b.Switched?.Name);
-
-        using var d = new Lcu(2);
-        Loadouts.SaveArrangement("TEST-a", [Loadouts.SavedRunes.From("А", With(8437)), Loadouts.SavedRunes.From("Б", With(8439))]);
-        await d.Apply(8021);
-        b = new SlotBoard(Client(d.Http));
-        await b.ReadAsync();
-        Check("в слотах одна временная — аккаунт пустой, страницы берём молча", b.SyncFor("TEST-d") == Loadouts.SlotSync.Take && b.Differ().Here.Count == 0);
-        b.FollowArrangement();
-        await b.SaveAsync("TEST-d", bySync: true);
-        Check("и временная уступает им место, а в запас не идёт", d.Perks.Names == "А,Б" && Loadouts.Reserve.Count == 0, $"{d.Perks.Names}; {Names(Loadouts.Reserve)}");
     }
 
     /// Р4: у каждого чемпиона свой набор; С10: чего нет в игре, не отправляем.
@@ -316,18 +313,18 @@ internal static partial class Program
         void Full()
         {
             lcu.Fill(("А", With(8437)), ("Б", With(8439)), ("В", With(8021)));
-            Loadouts.SetReserve([.. Enumerable.Range(0, 20).Select(i => Loadouts.SavedRunes.From($"Своя {i}", With(8465) with { Shards = [5008, 5001 + i, 5001] }))]);
+            Loadouts.SetReserve([.. Enumerable.Range(0, Loadouts.MaxReserve).Select(i => Loadouts.SavedRunes.From($"Своя {i}", With(8465) with { Shards = [5008, 5001 + i, 5001] }))]);
         }
         Full();
         _draftNow = true;
         Press(apply); Wait(1.2);
         var o = Open<OwnRunesWindow>();
         var name = DataDragon.Name(Shen);
-        Check("запас полон — окно со словами, чего ждём", o is not null && ByText(o, Loc.T("own.roomRunes", 20, name)).Any() && lcu.Names == "А*,Б,В", lcu.Names);
-        Check("у страниц запаса — только «Удалить»", ByText(o!, Loc.T("own.delete")).Count() == 20 && !ByText(o!, Loc.T("own.toSlot")).Any());
+        Check("запас полон — окно со словами, чего ждём", o is not null && ByText(o, Loc.T("own.roomRunes", Loadouts.MaxReserve, name)).Any() && lcu.Names == "А*,Б,В", lcu.Names);
+        Check("у страниц запаса — только «Удалить»", ByText(o!, Loc.T("own.delete")).Count() == Loadouts.MaxReserve && !ByText(o!, Loc.T("own.toSlot")).Any());
         Snap(o!, shots, "13-room.png");
         o!.Close();
-        Check("закрыли крестиком — ничего не изменилось", lcu.Names == "А*,Б,В" && Loadouts.Reserve.Count == 20 && apply.BorderBrush != Green);
+        Check("закрыли крестиком — ничего не изменилось", lcu.Names == "А*,Б,В" && Loadouts.Reserve.Count == Loadouts.MaxReserve && apply.BorderBrush != Green);
 
         Press(apply); Wait(1.2);
         o = Open<OwnRunesWindow>()!;
@@ -336,14 +333,14 @@ internal static partial class Program
         Check("на панели «Удалена … Вернуть»", status() == Loc.T("own.deleted", "Своя 0") && ((UIElement)w.FindName("RunesUndo")).IsVisible, status());
         Snap(w, shots, "13-undo.png");
         Press((UIElement)w.FindName("RunesUndo")); Wait(1.5);
-        Check("«Вернуть» — и страница, и прежние руны в клиенте", Loadouts.Reserve.Count == 20 && Loadouts.Reserve.Any(p => p.Name == "Своя 0")
+        Check("«Вернуть» — и страница, и прежние руны в клиенте", Loadouts.Reserve.Count == Loadouts.MaxReserve && Loadouts.Reserve.Any(p => p.Name == "Своя 0")
               && lcu.Names.Split(',').Order().SequenceEqual(["А*", "Б", "В"]) && apply.BorderBrush != Green, $"{lcu.Names}; {Loadouts.Reserve.Count}");
 
         Press(apply); Wait(1.2);
         o = Open<OwnRunesWindow>()!;
         lcu.Now = SandboxLcu.Mood.Refuses;
         Press(ByText(o, Loc.T("own.delete")).First()); Wait(1.2);
-        Check("клиент отказал — удалённая снова в запасе, окно ждёт дальше", o.IsVisible && Loadouts.Reserve.Count == 20
+        Check("клиент отказал — удалённая снова в запасе, окно ждёт дальше", o.IsVisible && Loadouts.Reserve.Count == Loadouts.MaxReserve
               && ByText(o, Loc.T("own.refusedRunes")).Any() && ByText(o, Loc.T("own.delete")).Any(), Loadouts.Reserve.Count);
         lcu.Now = SandboxLcu.Mood.Fine;
         ShowRunes(w, Braum); Wait(0.8);
@@ -354,12 +351,12 @@ internal static partial class Program
         _draftNow = false;
         o = Runes(w);
         Press(ByText(o, Loc.T("own.enable")).Last()); Wait(1.2);
-        Check("«Включить» из полного запаса — тот же вопрос, про страницу", ByText(o, Loc.T("own.roomPage", 20, "Своя 0")).Any()
+        Check("«Включить» из полного запаса — тот же вопрос, про страницу", ByText(o, Loc.T("own.roomPage", Loadouts.MaxReserve, "Своя 0")).Any()
               || All<TextBlock>(o).Any(t => t.Text.Contains("включится сама") || t.Text.Contains("enabled automatically")));
         Press(ByText(o, Loc.T("own.delete")).First()); Wait(1.5);
         Check("вне драфта окно остаётся, «Вернуть» — в нём", o.IsVisible && ByText(o, Loc.T("own.bringBack")).Any() && lcu.Names.EndsWith("Counterplay*"), lcu.Names);
         Press(ByText(o, Loc.T("own.bringBack")).First()); Wait(1.5);
-        Check("вернулось и там", Loadouts.Reserve.Count == 20 && !lcu.Names.Contains("Counterplay"), $"{lcu.Names}; {Loadouts.Reserve.Count}");
+        Check("вернулось и там", Loadouts.Reserve.Count == Loadouts.MaxReserve && !lcu.Names.Contains("Counterplay"), $"{lcu.Names}; {Loadouts.Reserve.Count}");
         o.Close();
         Loadouts.SetReserve([]);
     }

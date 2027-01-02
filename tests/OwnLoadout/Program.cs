@@ -73,25 +73,26 @@ internal static partial class Program
         try
         {
             Assets();
+            if (part == "accounts") ByAccount().GetAwaiter().GetResult();
             if (Runs("data")) {
+            ByAccount().GetAwaiter().GetResult();
             FlashMemory();
             Sending().GetAwaiter().GetResult();
             ToClient().GetAwaiter().GetResult();
             Rules();
             Store(root);
             Slots().GetAwaiter().GetResult();
-            Accounts().GetAwaiter().GetResult();
             Safety().GetAwaiter().GetResult();
             Computers();
             Items().GetAwaiter().GetResult();
             Advice();
             }
             // Картинки заранее: доехав посреди проверки, они перерисовали бы окно под рукой.
-            if (part != "data") Task.Run(() => ItemIcons.WarmAsync(ItemCatalog.All.Select(i => i.Id), CancellationToken.None)).GetAwaiter().GetResult();
+            if (part is not ("data" or "accounts")) Task.Run(() => ItemIcons.WarmAsync(ItemCatalog.All.Select(i => i.Id), CancellationToken.None)).GetAwaiter().GetResult();
             var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/Counterplay;component/src/Ui/Theme.xaml", UriKind.Relative) });
-            if (part == "data") { }
+            if (part is "data" or "accounts") { }
             else if (RecommendationEngine.FindDb() is { } db)
             {
                 using var engine = RecommendationEngine.Create(db, "emerald");

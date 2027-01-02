@@ -19,6 +19,12 @@ internal static partial class Program
         public bool Broken;   // клиент не принимает записи
         public string? Refuse;   // не примет новую страницу с такой руной
         public bool RefuseOnce;   // откажет одной новой странице
+        public string? Puuid;     // кто вошёл; null — отвечает сам FakeLcu
+        public bool LoggedOut;    // запустился, но в аккаунт ещё не вошли: страниц 0, мест 25
+        public bool NotReady;     // вошли, а настройки ещё грузятся
+        public int Hidden;        // страницы, которых в списке нет, а место они занимают
+        public bool Silent;       // о невидимых клиент и не говорит: узнаём только из отказа
+        public int Writes;
 
         public void Add(string name, RunePage p, bool current = false, bool riot = false) => Pages.Add(new JsonObject
         {
@@ -34,7 +40,16 @@ internal static partial class Program
         {
             lock (Pages)
             {
-                if (path == "/lol-perks/v1/inventory") return (200, $"{{\"ownedPageCount\":{owned}}}");
+                if (path == "/lol-summoner/v1/current-summoner" && (LoggedOut || Puuid is not null))
+                    return LoggedOut ? (404, """{"message":"You are not logged in."}""") : (200, $"{{\"puuid\":\"{Puuid}\"}}");
+                if (path == "/lol-settings/v2/ready") return (200, NotReady ? "false" : "true");
+                var taken = Mine.Count() + Hidden;
+                var told = Silent ? Mine.Count() : taken;
+                if (path == "/lol-perks/v1/inventory")
+                    return (200, LoggedOut ? """{"canAddCustomPage":true,"customPageCount":0,"ownedPageCount":25}"""
+                        : $"{{\"canAddCustomPage\":{(told < owned ? "true" : "false")},\"customPageCount\":{told},\"ownedPageCount\":{owned}}}");
+                if (method != "GET") Writes++;
+                if (LoggedOut && method == "GET" && path == Perks) return (200, "[]");
                 if (path == Perks && method == "GET") return (200, new JsonArray([.. Pages.Select(p => p.DeepClone())]).ToJsonString());
                 if (!path.StartsWith("/lol-perks/v1/") || method == "GET") return null;
                 if (Broken) return (500, "{}");
@@ -43,7 +58,7 @@ internal static partial class Program
                 {
                     if (RefuseOnce) { RefuseOnce = false; return (400, "{}"); }
                     if (Refuse is not null && body.Contains(Refuse)) return (400, "{}");
-                    if (Mine.Count() >= owned) { Refused++; return (400, """{"message":"Max pages reached"}"""); }
+                    if (taken >= owned) { Refused++; return (400, """{"message":"Max pages reached"}"""); }
                     var p = JsonNode.Parse(body)!.AsObject();
                     (p["id"], p["isDeletable"]) = (_next++, true);
                     Pages.Add(p);
@@ -69,6 +84,7 @@ internal static partial class Program
     private static void Clean()
     {
         foreach (var f in Directory.GetFiles(AppPaths.Root, "loadouts*")) File.Delete(f);
+        Loadouts.ForgetClient();
         Loadouts.Reload();
     }
 
@@ -77,14 +93,14 @@ internal static partial class Program
         Console.WriteLine("сохранённое:");
         Clean();
         for (var i = 0; i < Loadouts.MaxReserve; i++) Loadouts.AddRunes($"Страница {i}", Page with { Shards = [5008, 5008, 5001 + i] });
-        Check("двадцать страниц помещаются, двадцать первая — нет",
-              Loadouts.Reserve.Count == 20 && !Loadouts.AddRunes("Лишняя", With(8439)) && Loadouts.Reserve.Count == 20);
+        Check("пятьдесят страниц помещаются, пятьдесят первая — нет",
+              Loadouts.Reserve.Count == 50 && !Loadouts.AddRunes("Лишняя", With(8439)) && Loadouts.Reserve.Count == 50);
         Loadouts.SaveItems(Items(Shen, "Танк", 3068));
         Loadouts.SaveItems(Items(Shen, "Против магов", 3065));
         Loadouts.SaveItems(Items(Braum, "Щит", 3190));
         Loadouts.Reload();
         Check("после перезапуска на месте, у каждого чемпиона свои предметы",
-              Loadouts.Reserve.Count == 20 && Loadouts.ItemsFor(Shen).Count == 2 && Loadouts.ItemsFor(Braum).Count == 1);
+              Loadouts.Reserve.Count == 50 && Loadouts.ItemsFor(Shen).Count == 2 && Loadouts.ItemsFor(Braum).Count == 1);
         Check("выбрана та, что правили последней", Loadouts.SelectedFor(Shen)?.Name == "Против магов");
         var file = Path.Combine(root, "loadouts.json");
         File.WriteAllText(file, "{битый");
@@ -121,24 +137,24 @@ internal static partial class Program
         Check("страница встала в слот, прежняя ушла в запас",
               board.Slots[1]?.Name == "Из запаса" && board.Reserve is [{ Name: "Вторая" }] && board.Dirty);
         Check("до «Сохранить» клиент не тронут", perks.Names == "Первая,Вторая", perks.Names);
-        Check("сохранилось", await board.SaveAsync(Me) == Sent.Ok && perks.Names == "Первая,Из запаса", perks.Names);
+        Check("сохранилось", await board.SaveAsync() == Sent.Ok && perks.Names == "Первая,Из запаса", perks.Names);
         Check("вытесненная — в запасе на диске", Loadouts.Reserve is [{ Name: "Вторая" }], Loadouts.Reserve.Count);
         board.Swap(0, 1);
-        await board.SaveAsync(Me);
+        await board.SaveAsync();
         Check("поменяли слоты местами — включённая осталась включённой",
               perks.Names == "Из запаса,Первая" && (bool)perks.Mine.Last()["current"]!, perks.Names);
-        Check("«Включить» включает её же", await board.EnableAsync(0, Me) == Sent.Ok && (bool)perks.Mine.First()["current"]!);
+        Check("«Включить» включает её же", await board.EnableAsync(0) == Sent.Ok && (bool)perks.Mine.First()["current"]!);
         board.Place(board.Reserve[0].Id, 2);
-        await board.SaveAsync(Me);
+        await board.SaveAsync();
         Check("свободный слот занят новой", perks.Names == "Из запаса,Первая,Вторая", perks.Names);
         board.ToReserve(0);
-        await board.SaveAsync(Me);
+        await board.SaveAsync();
         Check("слот освобождён, страница в запасе", perks.Mine.Count() == 2 && Loadouts.Reserve.Any(p => p.Name == "Из запаса"), perks.Names);
 
         perks.Broken = true;
         var had = perks.Names;
         board.Place(board.Reserve[0].Id, 0);
-        Check("клиент отказал — сказали, что не вышло", await board.SaveAsync(Me) == Sent.Refused && perks.Names == had, perks.Names);
+        Check("клиент отказал — сказали, что не вышло", await board.SaveAsync() == Sent.Refused && perks.Names == had, perks.Names);
         Check("и ни одна страница не пропала", Loadouts.Reserve.Any(p => p.Name == "Из запаса"));
         perks.Broken = false;
 
@@ -165,13 +181,13 @@ internal static partial class Program
             if (ours)
                 Check(what, got == Sent.Ok && perks.Names.Contains("Игрока 0") && perks.Names.Contains("Игрока 1"), $"{got}: {perks.Names}");
             else
-                Check(what, got == Sent.ReserveFull && perks.Names == names && Loadouts.Reserve.Count == 20, $"{got}: {names} → {perks.Names}");
+                Check(what, got == Sent.ReserveFull && perks.Names == names && Loadouts.Reserve.Count == 50, $"{got}: {names} → {perks.Names}");
         }
         await Full("запас полон — не применяем, все страницы игрока в слотах", ours: false);
         Loadouts.SetReserve([.. Loadouts.Reserve.Skip(1)]);
         Check("удалили одну — применяется, вытесненная в запасе",
               (await RunesImporter.ApplyRunesAsync(http, With(8465), Shen, "Шен", CancellationToken.None)).Result == Sent.Ok
-              && Loadouts.Reserve.Count == 20 && Loadouts.Reserve.Any(p => p.Name.StartsWith("Игрока")), perks.Names);
+              && Loadouts.Reserve.Count == 50 && Loadouts.Reserve.Any(p => p.Name.StartsWith("Игрока")), perks.Names);
         await Full("слот занят нашей прошлой — полный запас не мешает", ours: true);
         var stood = perks.Names;
         perks.RefuseOnce = true;
@@ -179,50 +195,9 @@ internal static partial class Program
         Check("клиент отказал, когда наша прошлая уже убрана, — она возвращается, страницы игрока целы",
               late == Sent.ReserveFull && perks.Names == stood, $"{late}: {stood} → {perks.Names}");
 
-        // Аккаунт с двумя слотами получает расстановку из трёх.
         var none = new SlotBoard((SlotsClient?)null);
         await none.ReadAsync();
         Check("клиента нет — слотов нет, запас виден", !none.Online && none.Slots.Length == 0 && none.Reserve.Count > 0);
-    }
-
-    private static async Task Accounts()
-    {
-        Console.WriteLine("другой аккаунт:");
-        Clean();
-        async Task<(SlotBoard, FakePerks, FakeLcu, LcuHttpClient)> Login(int owned, params (string, int)[] pages)
-        {
-            var perks = new FakePerks(owned);
-            foreach (var (n, k) in pages) perks.Add(n, With(k));
-            var fake = new FakeLcu(Me, "me", []) { Live = perks.Answer };
-            var http = new LcuHttpClient(fake.Credentials, TimeSpan.FromSeconds(5));
-            var b = new SlotBoard(Client(http));
-            await b.ReadAsync();
-            return (b, perks, fake, http);
-        }
-        var (a, _, f1, h1) = await Login(3, ("Танк", 8437), ("Маг", 8112));
-        a.Swap(0, 1);
-        await a.SaveAsync("TEST-a");
-
-        var (b, pb, f2, h2) = await Login(2);
-        Check("на пустом аккаунте расстановка берётся молча", b.SyncFor("TEST-b") == Loadouts.SlotSync.Take);
-        b.FollowArrangement();
-        await b.SaveAsync("TEST-b", bySync: true);
-        Check("и встаёт в слоты", pb.Names == "Маг,Танк", pb.Names);
-        Check("второй раз не спрашиваем", b.SyncFor("TEST-b") == Loadouts.SlotSync.Nothing);
-
-        var (c, pc, f3, h3) = await Login(2, ("Чужая", 8021), ("Своя", 8439));
-        Check("на аккаунте другие страницы — спросить", c.SyncFor("TEST-c") == Loadouts.SlotSync.Ask);
-        c.TakeArrangement(replace: false);
-        await c.SaveAsync("TEST-c", bySync: true);
-        Check("«добавить»: здешние на местах, лишние в запасе, слотов два",
-              pc.Names == "Чужая,Своя" && Loadouts.Reserve.Count == 2 && pc.Most <= 2, $"{pc.Names}; {Loadouts.Reserve.Count}");
-
-        var (d, pd, f4, h4) = await Login(2, ("Чужая", 8021), ("Своя", 8439));
-        d.TakeArrangement(replace: true);
-        await d.SaveAsync("TEST-d", bySync: true);
-        Check("«заменить»: в слотах мои, прежние — в копии",
-              pd.Names == "Маг,Танк" && File.ReadAllText(Path.Combine(AppPaths.Root, "loadouts.json.before-replace")).Contains("8439"), pd.Names);
-        foreach (var x in new IDisposable[] { h1, h2, h3, h4, f1, f2, f3, f4 }) x.Dispose();
     }
 
     private static void Computers()

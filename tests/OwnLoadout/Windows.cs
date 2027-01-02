@@ -93,7 +93,7 @@ internal static partial class Program
         Press(Apply()); Wait(0.6);
         var room = Open<OwnRunesWindow>();
         Check("запас полон — просим освободить место и открываем «Свои руны»", Apply().BorderBrush != Green
-              && Get<TextBlock>("RunesStatus").Text == Loc.T("own.fullApply") && room is not null && ByText(room, Loc.T("own.roomRunes", 20, DataDragon.Name(Shen))).Any());
+              && Get<TextBlock>("RunesStatus").Text == Loc.T("own.fullApply") && room is not null && ByText(room, Loc.T("own.roomRunes", Loadouts.MaxReserve, DataDragon.Name(Shen))).Any());
         Snap(w, shots, "10-full.png");
         if (room is not null) { Snap(room, shots, "10-full-own.png"); room.Close(); }
         accepts = true;

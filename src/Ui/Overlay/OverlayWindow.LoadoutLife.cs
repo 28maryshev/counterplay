@@ -72,28 +72,42 @@ public partial class OverlayWindow
     // ── Аккаунт ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Вошли в аккаунт — руны с другого переезжают сразу, а не когда откроют «Свои
-    /// руны» (Р3): пустые слоты заполняем молча, занятые — спрашиваем. Клиент сразу
-    /// после входа страниц ещё не отдаёт, поэтому зовут и на каждой смене фазы. В
-    /// драфте и в игре не делаем ничего.
+    /// Вошли в аккаунт — запомнить, какие страницы у него в слотах: на другом они
+    /// окажутся в запасе, даже если «Свои руны» ни разу не открыли. В клиент не пишем
+    /// ничего. Сразу после входа он страниц ещё не отдаёт или показывает ни одной —
+    /// переспрашиваем, и зовут ещё на каждой смене фазы. В драфте и в игре не делаем
+    /// ничего.
     /// </summary>
     public void FollowAccount() => Dispatcher.InvokeAsync(async () =>
     {
-        if (_ownRunes is { IsVisible: true } open) await open.ClientAgainAsync(reconnected: false);
-        if (_followingAccount || _lastDraft is not null || _gameActive || Slots is null || LoadoutWindows.Open.Any()) return;
-        _followingAccount = true;
+        var mine = ++_following;   // позвали снова — прежний круг больше не нужен
         try
         {
-            var board = new SlotBoard(() => Slots);
-            await board.ReadAsync();
-            if (_lastDraft is not null || LoadoutWindows.Open.Any()) return;   // пока читали, начался драфт
-            if (await LoadoutSync.RunAsync(this, board, PoolStore.AccountPuuid) is { } said)
-                Log.Write($"руны с другого аккаунта: {said.Text}");
+            for (var left = 5; left > 0; left--)
+            {
+                bool known;
+                if (_ownRunes is { IsVisible: true } open)
+                {
+                    await open.ClientAgainAsync(reconnected: false);
+                    known = open.Board.Online || Slots is null;
+                }
+                else
+                {
+                    if (_lastDraft is not null || _gameActive || Slots is null || LoadoutWindows.Open.Any()) return;
+                    var board = new SlotBoard(() => Slots);
+                    await board.ReadAsync();
+                    if (mine != _following || _lastDraft is not null || LoadoutWindows.Open.Any()) return;   // пока читали, начался драфт
+                    if (LoadoutSync.Run(this, board) is { } said) Log.Write($"руны с другого компьютера: {said.Text}");
+                    known = board.Online && board.Slots.Any(p => p is not null);
+                }
+                if (known || left == 1) return;
+                await Task.Delay(2000);
+                if (mine != _following) return;
+            }
         }
-        catch (Exception ex) { Log.Write($"руны с другого аккаунта не переехали: {ex.Message}"); }
-        finally { _followingAccount = false; }
+        catch (Exception ex) { Log.Write($"страницы рун аккаунта не прочитались: {ex.Message}"); }
     });
 
-    private bool _followingAccount;
+    private int _following;
     private bool _loadoutsClosing;
 }

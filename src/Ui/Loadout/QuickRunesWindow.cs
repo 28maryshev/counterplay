@@ -164,7 +164,7 @@ internal sealed class QuickRunesWindow : Window, ILoadoutWindow
         if (!_board.Put(slot, Loadouts.SavedRunes.From(PageName(page), page))) { Say(Loc.T("own.full")); return; }
         _busy = true;
         Say(Loc.T("own.sending"), ok: true);
-        var sent = await _board.SaveAsync(PoolStore.AccountPuuid);
+        var sent = await _board.SaveAsync();
         _busy = false;
         _slots.Visibility = Visibility.Collapsed;
         if (sent == Sent.Ok) Used();

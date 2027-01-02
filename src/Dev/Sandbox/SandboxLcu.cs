@@ -53,7 +53,14 @@ internal sealed class SandboxLcu : HttpMessageHandler
     }
 
     private readonly Dictionary<string, List<JsonObject>> _accounts = [];
-    private string _account = "";
+    private string _account = Home;
+
+    /// Аккаунт, с которого песочница начинает.
+    public const string Home = "sandbox-home";
+
+    /// Кто вошёл. null — ещё никто: как настоящий клиент в первые секунды.
+    public string? Puuid { get => _out ? null : _account; set { lock (_gate) (_out, _account) = (value is null, value ?? _account); } }
+    private bool _out;
 
     /// Вошли в другой аккаунт. Страницы у каждого свои: вернулись — они на месте.
     public void Enter(string account, params (string Name, RunePage Page)[] first)
@@ -132,13 +139,16 @@ internal sealed class SandboxLcu : HttpMessageHandler
         {
             switch (method, path)
             {
-                case ("GET", "/lol-perks/v1/inventory"): return (200, $"{{\"ownedPageCount\":{Owned}}}");
+                case ("GET", "/lol-perks/v1/inventory"):
+                    return (200, $"{{\"canAddCustomPage\":{(_pages.Count < Owned ? "true" : "false")},\"customPageCount\":{_pages.Count},\"ownedPageCount\":{Owned}}}");
+                case ("GET", "/lol-settings/v2/ready"): return (200, "true");
                 case ("GET", Pages): return (200, new JsonArray([.. _pages.Select(p => p.DeepClone())]).ToJsonString());
                 case ("PUT", "/lol-perks/v1/currentpage"): TurnOn(int.Parse(body)); return (201, "");
                 case ("POST", Pages):
                     if (_pages.Count >= Owned) return (400, """{"message":"Max pages reached"}""");
                     return (200, Put(JsonNode.Parse(body)!.AsObject()).ToJsonString());
-                case ("GET", "/lol-summoner/v1/current-summoner"): return (200, """{"summonerId":1}""");
+                case ("GET", "/lol-summoner/v1/current-summoner"): 
+                    return _out ? (404, "{}") : (200, $"{{\"summonerId\":1,\"puuid\":\"{_account}\"}}");
                 case ("GET", "/lol-item-sets/v1/item-sets/1/sets"): return (200, _sets);
                 case ("PUT", "/lol-item-sets/v1/item-sets/1/sets"): _sets = body; return (201, "");
                 case ("PATCH", "/lol-champ-select/v1/session/my-selection"): return (204, "");

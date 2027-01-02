@@ -33,17 +33,16 @@ internal sealed partial class OwnRunesWindow : Window
     private readonly TextBox _search;
     private readonly Border _new;
     private readonly ContentControl _save = new() { HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly ContentControl _others = new();
     private readonly TextBlock _say = LoadoutUi.Text("", 13, LoadoutUi.Muted);
     private readonly Grid _pages;
     private string? _pick;     // страница запаса, которой ищут слот
     private bool _busy;
-    private bool _room;        // открыто, чтобы освободить место: вопросы о других аккаунтах — потом
+    private bool _room;        // открыто, чтобы освободить место: вопрос о другом компьютере — потом
 
     internal SlotBoard Board => _board;
 
     /// Аккаунт, чьи слоты на экране.
-    private string? Puuid { get; set; } = PoolStore.AccountPuuid;
+    private string? Puuid => _board.Account;
 
     public OwnRunesWindow(Func<SlotsClient?> client, IReadOnlyList<RunePage> popular)
     {
@@ -76,7 +75,7 @@ internal sealed partial class OwnRunesWindow : Window
         Loaded += async (_, _) => await StartAsync();
         Closing += OnClosing;
         // Правки едут на другие компьютеры сразу, как и прочие настройки.
-        Closed += (_, _) => { if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(Puuid, "свои руны"); };
+        Closed += (_, _) => { if (Loadouts.Version != _version) _ = SyncClient.AfterEditAsync(PoolStore.AccountPuuid, "свои руны"); };
         Render();
     }
 
@@ -118,9 +117,6 @@ internal sealed partial class OwnRunesWindow : Window
         var foot = new DockPanel { Margin = new Thickness(0, 10, 12, 0) };
         DockPanel.SetDock(_save, Dock.Left);
         foot.Children.Add(_save);
-        _others.Margin = new Thickness(8, 0, 0, 0);
-        DockPanel.SetDock(_others, Dock.Right);
-        foot.Children.Add(_others);
         DockPanel.SetDock(_undo, Dock.Right);
         foot.Children.Add(_undo);
         _say.Margin = new Thickness(12, 0, 0, 0);
@@ -149,7 +145,7 @@ internal sealed partial class OwnRunesWindow : Window
     {
         await _board.ReadAsync();
         RestoreDrafts();
-        await FollowOthersAsync();
+        AskComputer();
         await RuneIcons.WarmAsync(CancellationToken.None);
         if (IsLoaded && !_editing) Render();
         if (_again) await ClientAgainAsync();
@@ -163,29 +159,28 @@ internal sealed partial class OwnRunesWindow : Window
     {
         if (_busy || !_started) { _again = true; return; }
         _again = false;
-        var me = PoolStore.AccountPuuid ?? Puuid;
-        var moved = Puuid is not null && me != Puuid;
-        if (!moved && !reconnected && _board.Online) return;
+        // Чьи слоты, говорят сами слоты: пулы узнают о новом игроке раньше или позже.
+        var was = Puuid;
+        if (!reconnected && _board.Online && was == PoolStore.AccountPuuid) return;
         Lock(true);
-        Puuid = me;
         await _board.ReadAsync();
         Lock(false);
         if (_edited is { } e && SlotLike(e) is { } same) _edited = same;   // номера страниц слотов — новые
         RestoreDrafts();
-        if (moved) Say(Loc.T("own.accountSwitched"));
-        if (_board.Online) await FollowOthersAsync();
+        if (was is not null && was != Puuid) Say(Loc.T("own.accountSwitched"));
+        AskComputer();
     }
 
     /// Страница доски, как эта: та же или, если слоты перечитали, с теми же названием и рунами.
     private Loadouts.SavedRunes? SlotLike(Loadouts.SavedRunes p) => _board.Find(p.Id)
         ?? _board.Slots.FirstOrDefault(s => s is not null && s.Name == p.Name && Loadouts.Same(s.ToPage(), p.ToPage()));
 
-    /// Расстановку сохранили на другом аккаунте или приехала с другого компьютера.
-    internal async Task FollowOthersAsync(bool press = false)
+    /// Руны и предметы с другого компьютера ждут решения.
+    private void AskComputer()
     {
-        if (_busy || _room && !press) return;
+        if (_busy || _room) return;
         Lock(true);
-        var said = await LoadoutSync.RunAsync(this, _board, Puuid, press);
+        var said = LoadoutSync.Run(this, _board);
         Lock(false);
         if (said is not null) Say(said.Text, said.Ok switch { true => LoadoutUi.Green, false => LoadoutUi.Bad, _ => LoadoutUi.Muted });
         if (!_editing) Render();
@@ -237,10 +232,6 @@ internal sealed partial class OwnRunesWindow : Window
                                     () => _ = SaveAsync(), 40, 14);
         LoadoutUi.Enable(save, _board.Dirty);
         _save.Content = save;
-        // Расставлено не так, как на другом аккаунте, — взять оттуда можно всегда (С11).
-        var others = _board.Online && _board.Differ().There.Count > 0;
-        _others.Content = others ? LoadoutUi.Button(Loc.T("own.takeOthers"), LoadoutUi.Look.Plain, () => _ = FollowOthersAsync(press: true), 40, 13) : null;
-        LoadoutUi.Enable(_others, !_board.Dirty);
         Remember();
     }
 
@@ -430,7 +421,7 @@ internal sealed partial class OwnRunesWindow : Window
         if (!_board.Dirty) return true;
         Lock(true);
         Say(Loc.T("own.saving"));
-        var sent = await _board.SaveAsync(Puuid);
+        var sent = await _board.SaveAsync();
         Lock(false);
         Say(sent == Sent.Ok ? "" : sent.Say("own.saveFailed"), LoadoutUi.Bad);
         if (sent == Sent.Ok && _board.Switched is { } on) Enabled?.Invoke(on.Name, on.ToPage());
@@ -444,7 +435,7 @@ internal sealed partial class OwnRunesWindow : Window
         if (_busy || _board.Slots[slot] is not { } page) return;
         Lock(true);
         Say(Loc.T("own.sending"));
-        var sent = await _board.EnableAsync(slot, Puuid);
+        var sent = await _board.EnableAsync(slot);
         Lock(false);
         Say(sent == Sent.Ok ? "" : sent.Say(), LoadoutUi.Bad);
         Render();

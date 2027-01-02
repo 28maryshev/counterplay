@@ -9,15 +9,34 @@ public sealed partial class SlotBoard
     /// <summary>
     /// «Сохранить расположение». Не принял клиент — расстановка остаётся на доске,
     /// можно нажать ещё раз. Поменяли страницы в самом клиенте — не пишем ничего и
-    /// показываем его нынешние (<see cref="Sent.Changed"/>).
+    /// показываем его нынешние (<see cref="Sent.Changed"/>). Мест в нём не хватило
+    /// (<see cref="Sent.SlotsFull"/>) — нажимать ещё раз незачем: показываем, что
+    /// встало, остальное лежит в запасе.
     /// </summary>
-    /// <param name="bySync">Расстановка пришла с другого аккаунта, игрок сам
-    /// ничего не сохранял: новой для остальных аккаунтов она не считается.</param>
-    public async Task<Sent> SaveAsync(string? puuid, bool bySync = false)
+    public async Task<Sent> SaveAsync()
     {
         Switched = null;
         if (_client() is not { } client) return Sent.NoClient;
         if (_seen is not { } before) return Sent.NoAnswer;
+        Sent sent;
+        ClientSlots? show;
+        // Всё, что едет, на время лежит и в запасе: за дубли это не принимать.
+        using (Loadouts.Moving()) (sent, show) = await WriteAsync(client, before);
+        if (show is null) return sent;
+
+        Take(show);
+        if (sent == Sent.Ok) Loadouts.SeeSlots(show, sure: true);
+        Loadouts.DropCopies();
+        FromDisk();
+        // Слот, который «В игре», занят теперь другими рунами: играть будут с ними.
+        if (sent == Sent.Ok && Current >= 0 && Slots[Current] is { } on && before.Pages.FirstOrDefault(p => p.Current) is { } was
+            && !Loadouts.Same(was.Page, on.ToPage())) Switched = on;
+        return sent;
+    }
+
+    /// Show — что показать на доске вместо расстановки игрока; null — она остаётся.
+    private async Task<(Sent Sent, ClientSlots? Show)> WriteAsync(SlotsClient client, ClientSlots before)
+    {
         Refresh();
         var want = Slots.ToArray();
         var coming = want.OfType<Loadouts.SavedRunes>().Where(p => !_fromClient.ContainsKey(p.Id)).ToList();
@@ -29,32 +48,27 @@ public sealed partial class SlotBoard
 
         var sent = await client.Write(before, [.. want.Select(p => p is null ? ((string, RunePage)?)null : (ClientName(p), p.ToPage()))]);
         var now = await client.Read();
-        if (sent == Sent.Changed)
+        switch (sent)
         {
-            // Ничего не писали — и запас как был.
-            Loadouts.Keep([], added);
-            Take(now);
-            FromDisk();
-            return sent;
+            case Sent.Changed:
+                Loadouts.Keep([], added);   // ничего не писали — и запас как был
+                // Клиент молчит — слотов не знаем, показывать нечего.
+                if (now is null) { Take(null); FromDisk(); }
+                return (sent, now);
+            case Sent.Ok when now is null:
+                return (Sent.NoAnswer, null);   // принял, а что в слотах, не сказал: копии остаются в запасе
+            case Sent.Ok:
+                Loadouts.Keep([], [.. coming.Select(p => p.Id)]);
+                return (sent, now);
+            default:
+                Refused(before, now, want, added);
+                return (sent, sent == Sent.SlotsFull ? now : null);
         }
-        if (sent != Sent.Ok) { Refused(before, now, want, added); return sent; }
-        // Принял, а что теперь в слотах, не сказал: копии остаются в запасе.
-        if (now is null) return Sent.NoAnswer;
-        Loadouts.Keep([], [.. coming.Select(p => p.Id)]);
-        Take(now);
-        FromDisk();
-        if (bySync) Seen(puuid);
-        else Loadouts.SaveArrangement(puuid, Lasting);
-        // Слот, который «В игре», занят теперь другими рунами: играть будут с ними.
-        if (Current >= 0 && Slots[Current] is { } on && before.Pages.FirstOrDefault(p => p.Current) is { } was
-            && !Loadouts.Same(was.Page, on.ToPage())) Switched = on;
-        Written();
-        return Sent.Ok;
     }
 
     /// Клиент принял не всё. Расстановку не трогаем, а запас сверяем с тем, что в
-    /// слотах на самом деле: чего там больше нет — лежит в запасе, что осталось —
-    /// вторая копия не нужна.
+    /// слотах на самом деле: чего там больше нет — лежит в запасе, что осталось или
+    /// всё-таки встало — вторая копия не нужна.
     private void Refused(ClientSlots before, ClientSlots? now, Loadouts.SavedRunes?[] want, HashSet<string> added)
     {
         if (now is null)
@@ -69,8 +83,17 @@ public sealed partial class SlotBoard
             var there = now.Pages.ToLookup(p => Loadouts.Print(p.Page));
             var lost = new List<Loadouts.SavedRunes>();
             var stayed = new List<string>();
-            foreach (var p in Reserve.Concat(want.OfType<Loadouts.SavedRunes>()).Where(p => _fromClient.ContainsKey(p.Id)).ToList())
-                if (there[Loadouts.Print(p.ToPage())].FirstOrDefault() is { } still)
+            foreach (var p in Reserve.Concat(want.OfType<Loadouts.SavedRunes>()).ToList())
+            {
+                var here = there[Loadouts.Print(p.ToPage())];
+                if (!_fromClient.ContainsKey(p.Id))
+                {
+                    // Ехала из запаса и доехала: теперь она страница клиента.
+                    if (Reserve.Contains(p) || here.FirstOrDefault(c => Loadouts.Clip(Plain(c.Name)) == p.Name) is not { } landed) continue;
+                    _fromClient[p.Id] = landed;
+                    stayed.Add(p.Id);
+                }
+                else if (here.FirstOrDefault() is { } still)
                 {
                     _fromClient[p.Id] = still;
                     if (added.Contains(p.Id)) stayed.Add(p.Id);
@@ -80,6 +103,7 @@ public sealed partial class SlotBoard
                     _fromClient.Remove(p.Id);
                     lost.Add(p);
                 }
+            }
             Loadouts.Keep(lost, stayed);
             _seen = now;
         }
@@ -89,12 +113,12 @@ public sealed partial class SlotBoard
 
     /// «Включить» слот. Перестановка не сохранена — сначала сохраняем её: включить
     /// можно только то, что уже в клиенте.
-    public async Task<Sent> EnableAsync(int slot, string? puuid)
+    public async Task<Sent> EnableAsync(int slot)
     {
         if (slot < 0 || slot >= Slots.Length || Slots[slot] is not { } page) return Sent.Refused;
         if (Dirty)
         {
-            if (await SaveAsync(puuid) is not Sent.Ok and var no) return no;
+            if (await SaveAsync() is not Sent.Ok and var no) return no;
             slot = Array.FindIndex(Slots, p => p is not null && Loadouts.Same(p.ToPage(), page.ToPage()));
         }
         if (_client() is not { } client) return Sent.NoClient;

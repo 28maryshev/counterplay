@@ -137,7 +137,7 @@ internal sealed partial class OwnRunesWindow
         Lock(true);
         Say(Loc.T("own.sending"));
         // Перестановку сперва сохраняем, как и «Включить» в слоте: потом слоты уже другие.
-        var saved = _board.Dirty ? await _board.SaveAsync(Puuid) : Sent.Ok;
+        var saved = _board.Dirty ? await _board.SaveAsync() : Sent.Ok;
         var got = saved == Sent.Ok ? await send(page.ToPage(), page.Name) : saved;
         if (got.Result == Sent.Ok) await RereadAsync();
         Lock(false);

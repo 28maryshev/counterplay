@@ -17,8 +17,8 @@ public static partial class Loadouts
         Store a, b;
         try { a = Parse(mine); } catch { return (theirs, false); }
         try { b = Parse(theirs); } catch { return (mine, false); }
-        if (b.Empty && b.Lineage != a.Lineage) return (mine, false);
-        if (a.Empty && b.Lineage != a.Lineage) return (theirs, false);
+        if (b.Empty && b.Lineage != a.Lineage) return (MergeAccounts(a, b) ? JsonSerializer.Serialize(a) : mine, false);
+        if (a.Empty && b.Lineage != a.Lineage) return (MergeAccounts(b, a) ? JsonSerializer.Serialize(b) : theirs, false);
         var takesTheirs = b.Absorbed.Contains(a.Lineage) && !a.Absorbed.Contains(b.Lineage);
         if (a.Lineage != b.Lineage && !takesTheirs && !a.Absorbed.Contains(b.Lineage)) return (theirs, true);
 
@@ -27,13 +27,14 @@ public static partial class Loadouts
         if (takesTheirs) a.Lineage = b.Lineage;
         foreach (var (id, at) in b.Deleted)
             if (!a.Deleted.TryGetValue(id, out var own) || own < at) a.Deleted[id] = at;
+        KeepOwners(a, b);
+        KeepOwners(b, a);
         a.Runes = Newest(a.Runes, b.Runes, a.Deleted, r => r.Id, r => r.At);
         a.Items = Newest(a.Items, b.Items, a.Deleted, p => p.Id, p => p.At);
         foreach (var (champ, id) in b.Selected)
             if (!a.Selected.TryGetValue(champ, out var own) || a.Items.All(p => p.Id != own)) a.Selected[champ] = id;
-        if (b.SlotsAt > a.SlotsAt) (a.Slots, a.SlotsRev, a.SlotsAt) = (b.Slots, b.SlotsRev, b.SlotsAt);
-        foreach (var (puuid, acc) in b.Accounts)
-            if (!a.Accounts.TryGetValue(puuid, out var own) || own.At < acc.At) a.Accounts[puuid] = acc;
+        if (b.SlotsAt > a.SlotsAt) (a.SlotsRev, a.SlotsAt) = (b.SlotsRev, b.SlotsAt);
+        MergeAccounts(a, b);
         var after = JsonSerializer.Serialize(a);
         // Нового нет — свой текст байт в байт: проход не должен переписывать файл.
         return (after == before ? mine : after, false);
@@ -95,7 +96,7 @@ public static partial class Loadouts
             return false;
         }
         var a = Load();
-        if (replace) { Backup([]); _store = b; }
+        if (replace) { Backup(); MergeAccounts(b, a); _store = b; }
         else
         {
             var runes = b.Runes.Concat(a.Runes.Where(r => b.Runes.All(x => !Same(x.ToPage(), r.ToPage())))).ToList();
@@ -104,8 +105,7 @@ public static partial class Loadouts
             b.Runes = runes;
             b.Items = [.. b.Items, .. a.Items.Where(p => b.Items.All(x => x.Champ != p.Champ || x.Print() != p.Print()))];
             foreach (var (champ, id) in a.Selected) b.Selected[champ] = id;
-            if (b.Slots.Count == 0) (b.Slots, b.SlotsRev, b.SlotsAt) = (a.Slots, a.SlotsRev, a.SlotsAt);
-            foreach (var (puuid, acc) in a.Accounts) b.Accounts.TryAdd(puuid, acc);
+            MergeAccounts(b, a);
             _store = b;
         }
         // Что не взяли, помечаем убранным: старая копия лежит ещё в строках других
@@ -117,9 +117,19 @@ public static partial class Loadouts
         foreach (var r in b.Runes.Where(r => a.Deleted.ContainsKey(r.Id))) r.At = now + 1;
         foreach (var p in b.Items.Where(p => a.Deleted.ContainsKey(p.Id))) p.At = now + 1;
         b.Absorbed = [.. b.Absorbed.Union(a.Absorbed).Append(a.Lineage).Where(l => l != b.Lineage).Distinct()];
-        if (replace) b.SlotsAt = now;
         if (!Save()) return false;
         DropIncoming();
         return true;
+    }
+
+    /// Копия перед «Заменить»: передумал — страницы не потеряны.
+    private static void Backup()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath + ".before-replace", JsonSerializer.Serialize(new { Store = Load() }));
+        }
+        catch (Exception ex) { Log.Write($"копия своих рун перед заменой не записалась: {ex.Message}"); }
     }
 }
