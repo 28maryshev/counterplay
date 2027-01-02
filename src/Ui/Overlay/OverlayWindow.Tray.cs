@@ -152,6 +152,7 @@ public partial class OverlayWindow
         // Уходим в трей в конце драфта (за секунду до игры) — самое время
         // запомнить, где человек оставил окно.
         if (_lastDraft is not null) RememberDraftPlacement();
+        HideMoved();
         EnsureTray();
         if (userInitiated) _userHidden = true;
         if (_inTray) return;

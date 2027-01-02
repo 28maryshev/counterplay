@@ -107,6 +107,7 @@ public partial class OverlayWindow
                 _draftSuppressed = false;      // …и запрет на авто-показ снят
                 _placementApplied = false;     // следующий драфт снова расставит окно
             }
+            if (_lastDraft is null && draft is not null) HideMoved();
             _lastRawDraft = draft;
             var eff = draft != null ? ApplyEnemyRoleOverrides(draft) : null;
             _lastDraft = eff;
@@ -147,6 +148,7 @@ public partial class OverlayWindow
             _lastRecs  = null;
             _lastHoverHistory = hovers;
             if (draft is null && _lastRawDraft is not null) LoadoutDrafts.DraftOver();
+            if (_lastDraft is null && draft is not null) HideMoved();
             _lastRawDraft = draft;
             _lastDraft = draft != null ? ApplyEnemyRoleOverrides(draft) : null;
 

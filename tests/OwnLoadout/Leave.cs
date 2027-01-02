@@ -38,6 +38,7 @@ internal static partial class Program
         QuickDraft(w);
         GameStarts(w, shots);
         Following(w);
+        NewsWindow(w, shots);
         Wait(2);
         w.SandboxMode = false;
         w.Close();

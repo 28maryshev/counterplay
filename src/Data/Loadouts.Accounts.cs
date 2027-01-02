@@ -54,11 +54,14 @@ public static partial class Loadouts
             left.Remove(was);
             pages[i] = was;
         }
+        var named = got.Name is { Length: > 0 } nick && acc.Name != nick;
+        if (named) acc.Name = got.Name!;
         if ((pages.Count > 0 || sure) && !pages.Select(p => p.Id).SequenceEqual(acc.Slots.Select(p => p.Id)))
         {
             (acc.Slots, acc.SlotsAt) = (pages, Now());
             Save();
         }
+        else if (named) Save();
         else if (moved) Touch();
     }
 
@@ -73,6 +76,7 @@ public static partial class Loadouts
         var s = Load();
         var copies = s.Runes.Where(r => (r.Account is null || r.Account == Here) && _standing.Contains(Key(r))).ToList();
         if (copies.Count == 0) return;
+        _copies += copies.Count(r => !r.Moved);   // переехавших игрок в запасе и не видел
         foreach (var r in copies) { s.Runes.Remove(r); s.Deleted[r.Id] = Now(); }
         Log.Write($"свои руны: из запаса убраны копии страниц, стоящих в слотах, — {copies.Count}");
         Save();
@@ -97,7 +101,7 @@ public static partial class Loadouts
     }
 
     /// Проверкам: клиента ещё не видели.
-    internal static void ForgetClient() => (Here, _standing) = (null, []);
+    internal static void ForgetClient() => (Here, _standing, _copies) = (null, [], 0);
 
     /// <summary>
     /// Привести прежний файл к нынешнему виду. До 02.01.2027 расстановка была одна на все
@@ -107,9 +111,11 @@ public static partial class Loadouts
     /// Зовут на каждое чтение файла, и на двух компьютерах итог обязан совпасть: время и
     /// номера — только из самого файла, иначе слияние гоняло бы правки по кругу.
     /// </summary>
-    private static void Settle(Store s)
+    /// <returns>Сколько повторов сложили.</returns>
+    private static int Settle(Store s)
     {
         FromSlots(s);
+        var was = s.Runes.Count;
         // Сложенную отметкой «убрано» не помечаем: на другом компьютере игрок мог удалить
         // как раз ту копию, что осталась здесь, и пропали бы обе.
         foreach (var same in s.Runes.GroupBy(r => (r.Account, Key: Key(r))).Where(g => g.Count() > 1).ToList())
@@ -117,6 +123,7 @@ public static partial class Loadouts
             var stays = same.MinBy(r => r.Id, StringComparer.Ordinal);
             foreach (var extra in same.Where(r => r != stays).ToList()) s.Runes.Remove(extra);
         }
+        return was - s.Runes.Count;
     }
 
     /// Страницы прежней общей расстановки — в запас. Отказ клиента ставил на такую страницу
@@ -127,6 +134,7 @@ public static partial class Loadouts
         foreach (var p in s.Slots.Where(p => have.Add(Key(p))))
         {
             while (s.Runes.Any(r => r.Id == p.Id) || s.Deleted.TryGetValue(p.Id, out var gone) && gone >= p.At) p.Id += "s";
+            p.Moved = true;
             s.Runes.Add(p);
         }
         s.Slots = [];
@@ -152,6 +160,8 @@ public static partial class Loadouts
         {
             if (!a.Accounts.TryGetValue(puuid, out var own)) { a.Accounts[puuid] = acc; news = true; continue; }
             if (own.At < acc.At) { (own.Seen, own.Layout, own.At) = (acc.Seen, acc.Layout, acc.At); news = true; }
+            if (acc.Told.Except(own.Told).ToList() is { Count: > 0 } told) { own.Told.AddRange(told); news = true; }
+            if (own.Name.Length == 0 && acc.Name.Length > 0) { own.Name = acc.Name; news = true; }
             if (own.SlotsAt < acc.SlotsAt) { (own.Slots, own.SlotsAt) = (acc.Slots, acc.SlotsAt); news = true; }
         }
         return news;
@@ -161,6 +171,6 @@ public static partial class Loadouts
     private static void KeepOwners(Store a, Store b)
     {
         foreach (var r in a.Runes.Where(r => r.Account is null))
-            r.Account = b.Runes.Find(x => x.Id == r.Id)?.Account;
+            if (b.Runes.Find(x => x.Id == r.Id) is { } same) (r.Account, r.Moved) = (same.Account, r.Moved || same.Moved);
     }
 }

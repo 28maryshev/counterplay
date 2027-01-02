@@ -11,6 +11,9 @@ public sealed record ClientSlots(int Owned, IReadOnlyList<ClientPage> Pages, str
 {
     /// Сколько страниц у аккаунта по словам клиента — вместе с теми, которых в списке нет.
     internal int Given { get; init; } = Owned;
+
+    /// Ник этого аккаунта, если клиент его назвал.
+    internal string? Name { get; init; }
 }
 
 /// <summary>

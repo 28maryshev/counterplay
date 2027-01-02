@@ -32,7 +32,7 @@ public static partial class RuneSlots
         try
         {
             // Сначала — кто вошёл: до входа клиент отвечает 200 и на страницы.
-            var (loggedOut, puuid) = await WhoAsync(http, ct);
+            var (loggedOut, puuid, nick) = await WhoAsync(http, ct);
             if (loggedOut) return (true, null);
             if (!anyone && (puuid is null || !await ReadyAsync(http, ct))) return (false, null);
 
@@ -44,7 +44,7 @@ public static partial class RuneSlots
                 if (shelf.Odd.Length > 0 && shelf.Odd != _odd) Log.Write($"страницы рун: {shelf.Odd}");
                 _odd = shelf.Odd;
             }
-            var got = new ClientSlots(Fits(shelf, puuid), shelf.Pages, puuid) { Given = shelf.Owned };
+            var got = new ClientSlots(Fits(shelf, puuid), shelf.Pages, puuid) { Given = shelf.Owned, Name = nick };
             Loadouts.SeeSlots(got);
             return (false, got);
         }
@@ -56,13 +56,14 @@ public static partial class RuneSlots
     }
 
     /// Кто вошёл. 404 — никто; прочие неудачи — неизвестно.
-    private static async Task<(bool Out, string? Puuid)> WhoAsync(LcuHttpClient http, CancellationToken ct)
+    private static async Task<(bool Out, string? Puuid, string? Name)> WhoAsync(LcuHttpClient http, CancellationToken ct)
     {
         var (s, body) = await http.GetAsync("/lol-summoner/v1/current-summoner", ct);
-        if (s != 200) return (s == 404, null);
+        if (s != 200) return (s == 404, null, null);
         using var doc = JsonDocument.Parse(body);
-        return (false, doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("puuid", out var p)
-            && p.GetString() is { Length: > 0 } id ? id : null);
+        string? Str(string name) => doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(name, out var p)
+            && p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } v ? v : null;
+        return (false, Str("puuid"), Str("gameName"));
     }
 
     /// В аккаунт не вошли. Не ответил — не знаем: скажет сама запись.

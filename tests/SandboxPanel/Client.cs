@@ -70,6 +70,16 @@ internal static partial class Program
         DraftClock.Stop();
         o.Close();
         Pump();
+        MovedRunesWindow? News() => System.Windows.Application.Current.Windows.OfType<MovedRunesWindow>().FirstOrDefault(x => x.IsVisible);
+        foreach (var (button, sign) in new[] { ("Уведомление: аккаунт", Loc.T("own.newsFrom", "Main")), ("Уведомление: обновление", Loc.T("own.newsOld")) })
+        {
+            Hit(button);
+            for (var i = 0; i < 5; i++) Pump();
+            Check($"«{button}» показывает окно", News() is { } n && Descendants(n).OfType<TextBlock>().Any(t => t.Text == sign));
+            if (News() is { } shown && snap is { Length: > 0 }) Snap(shown, snap, $"news-{(button.EndsWith("ние") ? "update" : "account")}.png");
+            News()?.Close();
+            Pump();
+        }
         asked.Clear();
         Hit("С другого компьютера");
         for (var i = 0; i < 5; i++) Pump();

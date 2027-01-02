@@ -148,7 +148,7 @@ internal sealed class SandboxLcu : HttpMessageHandler
                     if (_pages.Count >= Owned) return (400, """{"message":"Max pages reached"}""");
                     return (200, Put(JsonNode.Parse(body)!.AsObject()).ToJsonString());
                 case ("GET", "/lol-summoner/v1/current-summoner"): 
-                    return _out ? (404, "{}") : (200, $"{{\"summonerId\":1,\"puuid\":\"{_account}\"}}");
+                    return _out ? (404, "{}") : (200, $"{{\"summonerId\":1,\"puuid\":\"{_account}\",\"gameName\":\"{(_account == Home ? "Main" : "Smurf " + _account[^1])}\"}}");
                 case ("GET", "/lol-item-sets/v1/item-sets/1/sets"): return (200, _sets);
                 case ("PUT", "/lol-item-sets/v1/item-sets/1/sets"): _sets = body; return (201, "");
                 case ("PATCH", "/lol-champ-select/v1/session/my-selection"): return (204, "");

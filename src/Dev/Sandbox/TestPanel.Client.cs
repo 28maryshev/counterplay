@@ -61,6 +61,8 @@ sealed partial class TestPanel
         Add(slots, "Очистить запас", "Убрать все страницы запаса песочницы", () => Loadouts.SetReserve([]));
         var life = Row("Случай");
         Add(life, "Сменить аккаунт", "По кругу: пустые слоты, чужие страницы, снова свой. В слотах — только его страницы, основные прочих — в запасе", NextAccount);
+        Add(life, "Уведомление: аккаунт", "Вошёл в другой аккаунт, и в запас добавились страницы прежнего: окно «Руны с других аккаунтов»", NewsAccount);
+        Add(life, "Уведомление: обновление", "Первый запуск после обновления со старым файлом: повторы сложены, прежнее расположение — в запасе. Запас песочницы заменяется", NewsUpdate);
         Add(life, "С другого компьютера", "Пришли руны и предметы, собранные отдельно, — программа спросит, что оставить", FromComputer);
         Add(life, "Изменить в клиенте", "Игрок сам поменял ключевую руну включённой страницы: зелёное должно погаснуть", () => Lcu.EditCurrent(NextKeystone()));
         Add(life, "До игры 0:30", "Финализация: отсчёт в шапке окон рун и предметов", () => DraftClock.Set(new DraftTimer("FINALIZATION", 30000, 30000, false)));
@@ -119,6 +121,41 @@ sealed partial class TestPanel
         LoadoutSync.Forget();   // «Потом» прошлой проверки не в счёт
         _overlay.RefreshPoolMode();
         _overlay.FollowAccount();
+    }
+
+    private void NewsAccount()
+    {
+        Loadouts.ForgetTold();
+        NextAccount();
+        ShowNews();
+    }
+
+    /// Такой файл оставляла 1.5.0 после отказов «Max pages reached».
+    private void NewsUpdate()
+    {
+        static Loadouts.SavedRunes Page(string name, RunePage p) { var r = Loadouts.SavedRunes.From(name, p); r.Account = null; return r; }
+        var support = SandboxLcu.Tank with { Perks = [8465, 8446, 8429, 8451] };
+        var old = new Loadouts.Store
+        {
+            Lineage = "sandbox-old",
+            Runes = [Page("Hwei ADC", SandboxLcu.Mage with { Perks = [8128, 8126, 8140, 8135] }), Page("Shen - Top", SandboxLcu.Tank),
+                     Page("Shen - Top", SandboxLcu.Tank), Page("Ahri - Mid", SandboxLcu.Mage), Page("Ahri - Mid", SandboxLcu.Mage)],
+            Slots = [Page("Shen - Top", SandboxLcu.Tank), Page("Taric", support), Page("Jinx", SandboxLcu.Mage with { Perks = [8112, 8139, 8140, 8135] })],
+            SlotsRev = "old", SlotsAt = Loadouts.Now(),
+        };
+        System.IO.File.WriteAllText(System.IO.Path.Combine(Loadouts.Dir, "loadouts.json"), JsonSerializer.Serialize(old));
+        Loadouts.ForgetClient();
+        Loadouts.Reload();
+        ShowNews();
+    }
+
+    /// Драфт песочницы идёт всегда, поэтому показываем и посреди него.
+    private async void ShowNews()
+    {
+        foreach (var w in LoadoutWindows.Open.ToList()) w.Close();
+        var board = new SlotBoard(() => _overlay.Slots);
+        await board.ReadAsync();
+        _overlay.ShowMoved(board, anyway: true);
     }
 
     private void FromComputer()

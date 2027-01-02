@@ -33,6 +33,9 @@ public static partial class Loadouts
         /// С какого аккаунта страница; null — с тех времён, когда этого не помнили.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Account { get; set; }
+        /// Переехала в запас из прежней общей расстановки: игрок её туда не клал.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Moved { get; set; }
 
         public static SavedRunes From(string name, RunePage p, string? id = null) => new()
         {
@@ -88,6 +91,11 @@ public static partial class Loadouts
         /// Основные страницы аккаунта — что стояло в его слотах, когда видели в последний раз.
         public List<SavedRunes> Slots { get; set; } = [];
         public long SlotsAt { get; set; }
+
+        /// Ник — подписать страницу в уведомлении.
+        public string Name { get; set; } = "";
+        /// Страницы других аккаунтов, о которых на этом уже сказали (<see cref="Key"/>).
+        public List<string> Told { get; set; } = [];
     }
 
     internal sealed class Store
@@ -105,6 +113,8 @@ public static partial class Loadouts
         public List<SavedRunes> Slots { get; set; } = [];
         /// Страниц расстановки в файле уже не было: их разобрали по запасу.
         internal bool Settled;
+        /// О сложенных повторах прежней версии сказано.
+        public bool Tidied { get; set; }
         public string SlotsRev { get; set; } = "";
         public long SlotsAt { get; set; }
         public Dictionary<string, Account> Accounts { get; set; } = [];
@@ -153,7 +163,11 @@ public static partial class Loadouts
         _store = null;
         try
         {
-            if (File.Exists(FilePath)) _store = Parse(File.ReadAllText(FilePath));
+            if (File.Exists(FilePath))
+            {
+                _store = ParseRaw(File.ReadAllText(FilePath));
+                _copies = Math.Max(_copies, Settle(_store));   // до записи файл читают не раз
+            }
         }
         catch (Exception ex)
         {
@@ -189,7 +203,7 @@ public static partial class Loadouts
         s.Settled = s.Slots.Count == 0;
         s.Slots.RemoveAll(Bad);
         foreach (var id in s.Accounts.Where(a => a.Value is null).Select(a => a.Key).ToList()) s.Accounts.Remove(id);
-        foreach (var a in s.Accounts.Values) (a.Slots ??= []).RemoveAll(Bad);
+        foreach (var a in s.Accounts.Values) { (a.Slots ??= []).RemoveAll(Bad); a.Name ??= ""; a.Told ??= []; }
         s.Items.RemoveAll(p => p?.Id is null || p.Name is null || p.Sections is null
                                || p.Sections.Any(x => x?.Name is null || x.Items is null || x.Items.Any(i => i is null)));
         return s;

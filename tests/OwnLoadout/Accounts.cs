@@ -56,6 +56,7 @@ internal static partial class Program
         await Landed();
         Files();
         await OldData();
+        await NewsData();
     }
 
     /// 02.01: мест 10, в списке 9, десятая не видна — POST получал «Max pages reached» вечно.

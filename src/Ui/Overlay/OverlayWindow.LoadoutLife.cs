@@ -33,6 +33,7 @@ public partial class OverlayWindow
     private void LoadoutsForGame()
     {
         OwnItemsPopup.IsOpen = false;
+        HideMoved();
         LoadoutWindows.CloseAll();
     }
 
@@ -86,6 +87,7 @@ public partial class OverlayWindow
             for (var left = 5; left > 0; left--)
             {
                 bool known;
+                SlotBoard? read = null;
                 if (_ownRunes is { IsVisible: true } open)
                 {
                     await open.ClientAgainAsync(reconnected: false);
@@ -94,19 +96,57 @@ public partial class OverlayWindow
                 else
                 {
                     if (_lastDraft is not null || _gameActive || Slots is null || LoadoutWindows.Open.Any()) return;
-                    var board = new SlotBoard(() => Slots);
+                    var board = read = new SlotBoard(() => Slots);
                     await board.ReadAsync();
                     if (mine != _following || _lastDraft is not null || LoadoutWindows.Open.Any()) return;   // пока читали, начался драфт
                     if (LoadoutSync.Run(this, board) is { } said) Log.Write($"руны с другого компьютера: {said.Text}");
                     known = board.Online && board.Slots.Any(p => p is not null);
                 }
-                if (known || left == 1) return;
+                if (known || left == 1)
+                {
+                    if (read is not null) ShowMoved(read);
+                    return;
+                }
                 await Task.Delay(2000);
                 if (mine != _following) return;
             }
         }
         catch (Exception ex) { Log.Write($"страницы рун аккаунта не прочитались: {ex.Message}"); }
     });
+
+    // ── Что добавилось в запас ──────────────────────────────────────────────
+
+    private MovedRunesWindow? _moved;
+
+    /// Сейчас не до чтения: примите игру, драфт, матч, программа в трее.
+    private bool Occupied => _lastDraft is not null || _draftSuppressed || _gameActive || _inTray || !IsVisible
+        || WindowState == WindowState.Minimized
+        || _phaseRaw is "ReadyCheck" or "ChampSelect" or "GameStart" or "InProgress" or "Reconnect" or "WaitingForStats";
+
+    /// Страницы с других аккаунтов, о которых на этом ещё не говорили. Не вовремя —
+    /// ждём следующего раза: зовут на каждой смене фазы.
+    /// <param name="anyway">Песочница просит показать и посреди её драфта.</param>
+    internal void ShowMoved(SlotBoard board, bool anyway = false)
+    {
+        if (!board.Online || !anyway && Occupied || LoadoutWindows.Open.Any()) return;
+        if (_moved is { IsVisible: true } shown)
+        {
+            if (shown.Account == board.Account) return;
+            HideMoved();
+        }
+        if (Loadouts.News() is not { Any: true } news) return;
+        _moved = new MovedRunesWindow(board, news);
+        _moved.OpenRunes += () => OpenOwnRunes();
+        if (IsVisible) _moved.Owner = this;
+        ShowLoadoutWindow(_moved);
+    }
+
+    /// Убрать с глаз, не считая прочитанным.
+    private void HideMoved()
+    {
+        if (_moved is { IsVisible: true } w) w.CloseQuietly();
+        _moved = null;
+    }
 
     private int _following;
     private bool _loadoutsClosing;

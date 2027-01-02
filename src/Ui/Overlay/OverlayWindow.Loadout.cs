@@ -173,6 +173,7 @@ public partial class OverlayWindow
     {
         if (_ownRunes is { IsVisible: true }) return Raise(_ownRunes, over);
         _quick?.Close();
+        if (_moved is { IsVisible: true } said) said.Close();   // запас откроется целиком — сказанное прочитано
         _ownRunes = new OwnRunesWindow(() => Slots, [.. _runeStats?.Keystones.Select(k => k.Page) ?? []]);
         _ownRunes.Enabled += (name, page) => RunesApplied(page, name, OwnRunesBtn);
         _ownRunes.Send = (page, name) => SendRunesAsync(page, name, OwnRunesBtn, name);

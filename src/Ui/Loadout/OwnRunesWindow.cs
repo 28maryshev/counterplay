@@ -337,7 +337,7 @@ internal sealed partial class OwnRunesWindow : Window
         return new StackPanel { Children = { row, gone } };
     }
 
-    private static Border RowBox(UIElement child, Brush edge, bool dashed) => new()
+    internal static Border RowBox(UIElement child, Brush edge, bool dashed) => new()
     {
         Child = child, Background = dashed ? LoadoutUi.Card : LoadoutUi.CyanDim, BorderBrush = edge,
         BorderThickness = new Thickness(1.3), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 6, 8, 6),
@@ -352,7 +352,7 @@ internal sealed partial class OwnRunesWindow : Window
         row.Children.Add(el);
     }
 
-    private static Border Number(int n, Thickness margin)
+    internal static Border Number(int n, Thickness margin)
     {
         var t = LoadoutUi.Text(n.ToString(), 13, LoadoutUi.DarkText, bold: true);
         t.HorizontalAlignment = HorizontalAlignment.Center;
@@ -382,7 +382,7 @@ internal sealed partial class OwnRunesWindow : Window
 
     /// Ключевая крупно, название и остальные руны мелко.
     /// <param name="note">Приписка к названию: «Временная».</param>
-    private static Grid Face(Loadouts.SavedRunes page, string? note = null)
+    internal static Grid Face(Loadouts.SavedRunes page, string? note = null)
     {
         var key = LoadoutUi.Rune(page.Perks[0], 36);
         var minis = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
