@@ -239,12 +239,15 @@ internal sealed partial class OwnRunesWindow : Window
     {
         _rows.RemoveAll(r => r.Slot < 0);
         _reserveList.Children.Clear();
-        _reserveCount.Text = Loc.T("own.reserveOf", _board.Reserve.Count, Loadouts.MaxReserve);
+        var (taken, others) = (_board.Taken, _board.Reserve.Count - _board.Taken);
+        _reserveCount.Text = others == 0 ? Loc.T("own.reserveOf", taken, Loadouts.MaxReserve)
+                                         : Loc.T("own.reserveOthers", taken, Loadouts.MaxReserve, others);
         _reserveCount.Foreground = _board.ReserveFull ? LoadoutUi.Bad : LoadoutUi.GoldText;
         LoadoutUi.Enable(_new, !_board.ReserveFull);
         var q = _search.Text.Trim();
-        var shown = _board.Reserve.Where(p => q.Length == 0
-            || p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        // Освобождаем место — основные других аккаунтов не предлагаем: они его не занимают.
+        var shown = _board.Reserve.Where(p => (!_room || Loadouts.Taken([p]) > 0) && (q.Length == 0
+            || p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))).ToList();
         foreach (var p in shown) _reserveList.Children.Add(ReserveRow(p));
         if (shown.Count == 0)
         {

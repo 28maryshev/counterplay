@@ -1,0 +1,96 @@
+using System.IO;
+using System.Text.Json;
+using Counterplay;
+namespace Counterplay.Tests;
+// Записать файлы кодом 1.5.0: клиент — список страниц в памяти.
+internal static partial class Program
+{
+    private sealed class Cl
+    {
+        public int Owned = 3; public int Fits = 99; public bool Forgets;
+        public List<ClientPage> Pages = []; private long _n = 100;
+        public Cl(int owned, params (string, int)[] p) { Owned = owned; foreach (var (n, k) in p) Add(n, With(k)); }
+        public void Add(string n, RunePage p) => Pages.Add(new ClientPage(_n++, n, p, Pages.Count == 0));
+        public SlotsClient Api => new(() => Task.FromResult<ClientSlots?>(new ClientSlots(Owned, [.. Pages])), (_, want) =>
+        {
+            var ok = true; var next = new List<ClientPage>();
+            for (var i = 0; i < want.Count; i++)
+            {
+                if (want[i] is not { } w) continue;
+                if (i < Pages.Count) next.Add(Pages[i] with { Name = w.Name, Page = w.Page });
+                else if (next.Count < Fits) next.Add(new ClientPage(_n++, w.Name, w.Page, false));
+                else ok = false;
+            }
+            Pages = next; return Task.FromResult(ok ? Sent.Ok : Sent.Refused);
+        }, _ => Task.FromResult(Sent.Ok));
+        public async Task<SlotBoard> Board() { var b = new SlotBoard(Api); await b.ReadAsync(); return b; }
+    }
+    private static void Dump(string name, params (string Id, Cl C)[] cl) => File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("OLD_OUT")!, name + ".json"),
+        JsonSerializer.Serialize(new { File = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(AppPaths.Root, "loadouts.json"))),
+            Clients = cl.Select(x => new { x.Id, x.C.Owned, Pages = x.C.Pages.Select(p => new { p.Name, Key = p.Page.Perks[0] }) }) }));
+    // Вошли в аккаунт: расстановка едет сама или игрок отвечает на вопрос.
+    private static async Task Enter(Cl c, string id, bool replace)
+    {
+        var b = await c.Board();
+        var what = b.SyncFor(id);
+        if (what == Loadouts.SlotSync.Nothing) return;
+        var took = what == Loadouts.SlotSync.Take ? b.FollowArrangement() : b.TakeArrangement(replace);
+        Console.WriteLine($"  {id}: {what}, взяли {took}, {(took ? await b.SaveAsync(id, bySync: true) : null)}, запас {Loadouts.Reserve.Count}");
+    }
+    private static Cl AccA() => new(4, ("А1", 8437), ("А2", 8439), ("А3", 8465));
+    private static Cl AccB() => new(4, ("Б1", 8021), ("Б2", 8010), ("Б3", 8008));
+    private static async Task Save(Cl c, string id) { var b = await c.Board(); b.Swap(0, 1); await b.SaveAsync(id); }
+    private static async Task MakeOld()
+    {
+        const string A = "TEST-acc-a", B = "TEST-acc-b", C3 = "TEST-acc-c", D = "TEST-acc-d";
+        foreach (var replace in new[] { true, false })
+        {
+            Clean(); var (a, b) = (AccA(), AccB());
+            Loadouts.AddRunes("Запас", With(8112));
+            await Save(a, A); await Enter(b, B, replace);
+            Dump(replace ? "replaced" : "added", (A, a), (B, b));
+        }
+        {   // три отказа подряд «Max pages reached»: в запасе копии основных
+            Clean(); var (a, b) = (AccA(), AccB()); await Save(a, A); b.Fits = 3;
+            for (var i = 0; i < 3; i++) await Enter(b, B, false);
+            a.Fits = 3;
+            for (var i = 0; i < 3; i++)
+            {
+                Loadouts.AddRunes("Нужная", With(8112));
+                var d = await a.Board(); d.Place(d.Reserve[^1].Id, 3); await d.SaveAsync(A);
+                foreach (var p in a.Pages.Take(2)) Loadouts.AddRunes(p.Name, p.Page);
+            }
+            Dump("refused", (A, a), (B, b));
+        }
+        {   // запас полон
+            Clean(); var (a, b) = (AccA(), AccB()); await Save(a, A);
+            for (var i = 0; i < 20; i++) Loadouts.AddRunes($"З{i}", With(8229));
+            await Enter(b, B, true); await Enter(b, B, false);
+            Dump("full", (A, a), (B, b));
+        }
+        {   // четыре аккаунта, расстановку меняли на каждом
+            Clean(); var (a, b) = (AccA(), AccB());
+            var (c, d) = (new Cl(2, ("В1", 8214), ("В2", 8229)), new Cl(25, [.. Enumerable.Range(0, 20).Select(i => ($"Г{i}", 8360))]));
+            await Save(a, A); await Enter(b, B, true); await Save(b, B); await Enter(c, C3, true); await Save(c, C3);
+            await Enter(a, A, false); await Enter(d, D, false); await Save(d, D); await Enter(a, A, false);
+            Dump("four", (A, a), (B, b), (C3, c), (D, d));
+        }
+        {   // расстановка принята пустым аккаунтом на 25 мест до входа, и он её забыл
+            Clean(); var a = AccA(); await Save(a, A);
+            var ghost = new Cl(25); await Enter(ghost, B, false);
+            Loadouts.AddRunes("С призрака", With(8351));
+            var g = await ghost.Board(); g.Place(g.Reserve.First(p => p.Name == "С призрака").Id, 20); await g.SaveAsync(B);
+            Dump("ghost", (A, a), (B, AccB()));
+        }
+        {   // номер один на двоих: страницу увели из слота, клиент отказал, в запасе её поправили
+            Clean(); var a = AccA(); await Save(a, A);
+            var board = a.Board().Result; board.Swap(0, 2); await board.SaveAsync(A);
+            var id = board.Slots[0]!.Id; board.ToReserve(0); a.Fits = 0;
+            board.Place(board.Reserve[0].Id, 3);
+            Loadouts.AddRunes("Лишняя", With(8360)); board.Refresh(); board.ToReserve(3);
+            await board.SaveAsync(A);
+            if (Loadouts.Reserve.FirstOrDefault(p => p.Id == id) is { } r) board.Update(Loadouts.SavedRunes.From("Поправленная", With(8369), r.Id));
+            Dump("edited", (A, a), (B, AccB()));
+        }
+    }
+}

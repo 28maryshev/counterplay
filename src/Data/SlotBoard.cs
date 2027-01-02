@@ -49,7 +49,10 @@ public sealed partial class SlotBoard
     /// Клиент ответил: слоты известны.
     public bool Online => _seen is not null;
 
-    public bool ReserveFull => Reserve.Count >= Loadouts.MaxReserve;
+    public bool ReserveFull => Taken >= Loadouts.MaxReserve;
+
+    /// Занято мест в запасе: основные других аккаунтов их не занимают.
+    public int Taken => Loadouts.Taken(Reserve);
 
     /// Какой слот сейчас «в игре»; −1 — ни один.
     public int Current { get; private set; } = -1;

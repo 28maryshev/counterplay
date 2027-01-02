@@ -71,6 +71,7 @@
     "slots": "Slots in the client",
     "reserve": "Reserve",
     "reserveOf": "{0} of {1}",
+    "reserveOthers": "{0} of {1} · from other accounts: {2}",
     "reserveWord": "Reserve",
     "slotCount": "Slots on this account: {0}",
     "offline": "The League client is not responding: slots will show up once it is running",

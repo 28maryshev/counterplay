@@ -78,6 +78,14 @@ public static partial class Loadouts
         Save();
     }
 
+    /// Сколько мест запаса занято. Основные других аккаунтов не в счёт: игрок их сюда не
+    /// клал, и места из-за них освобождать не должен.
+    internal static int Taken(IEnumerable<SavedRunes> pages)
+    {
+        var s = Load();
+        return pages.Count(p => !IsMain(s, p.Id));
+    }
+
     /// Страницы едут между запасом и клиентом: копия на диске сейчас — страховка, а не дубль.
     internal static IDisposable Moving() => new Move();
 
@@ -101,16 +109,38 @@ public static partial class Loadouts
     /// </summary>
     private static void Settle(Store s)
     {
-        var have = s.Runes.Select(Key).ToHashSet();
-        foreach (var p in s.Slots)
-            if ((!s.Deleted.TryGetValue(p.Id, out var gone) || gone < p.At) && have.Add(Key(p))) s.Runes.Add(p);
-        s.Slots = [];
+        FromSlots(s);
+        // Сложенную отметкой «убрано» не помечаем: на другом компьютере игрок мог удалить
+        // как раз ту копию, что осталась здесь, и пропали бы обе.
         foreach (var same in s.Runes.GroupBy(r => (r.Account, Key: Key(r))).Where(g => g.Count() > 1).ToList())
-            foreach (var extra in same.OrderBy(r => r.Id, StringComparer.Ordinal).Skip(1).ToList())
-            {
-                s.Runes.Remove(extra);
-                s.Deleted[extra.Id] = Math.Max(extra.At, s.Deleted.GetValueOrDefault(extra.Id));
-            }
+        {
+            var stays = same.MinBy(r => r.Id, StringComparer.Ordinal);
+            foreach (var extra in same.Where(r => r != stays).ToList()) s.Runes.Remove(extra);
+        }
+    }
+
+    /// Страницы прежней общей расстановки — в запас. Отказ клиента ставил на такую страницу
+    /// отметку «убрано» или отдавал её номер поправленной — тогда номер ей даём другой.
+    private static void FromSlots(Store s)
+    {
+        var have = s.Runes.Select(Key).ToHashSet();
+        foreach (var p in s.Slots.Where(p => have.Add(Key(p))))
+        {
+            while (s.Runes.Any(r => r.Id == p.Id) || s.Deleted.TryGetValue(p.Id, out var gone) && gone >= p.At) p.Id += "s";
+            s.Runes.Add(p);
+        }
+        s.Slots = [];
+    }
+
+    /// <summary>
+    /// Чьи прежние расстановки брать при слиянии. Пришедшую — только новее своей: давнюю с
+    /// тех пор заменили, и вытесненное уже лежит в запасе. А ту же, что другая копия уже
+    /// разобрала, не берём вовсе: вернулись бы страницы, которые игрок успел удалить.
+    /// </summary>
+    private static void PickSlots(Store a, Store b)
+    {
+        if (b.SlotsAt <= a.SlotsAt) b.Slots = [];
+        if (a.SlotsRev == b.SlotsRev && a.SlotsAt == b.SlotsAt && b.SlotsAt > 0 && b.Settled) a.Slots = [];
     }
 
     /// Аккаунты двух копий файла. Прежняя версия программы снимок слотов выбрасывает:

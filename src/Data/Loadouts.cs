@@ -103,13 +103,15 @@ public static partial class Loadouts
         public Dictionary<int, string> Selected { get; set; } = [];     // чемпион → страница предметов
         // Прежняя общая расстановка: при чтении её страницы уходят в запас (Settle).
         public List<SavedRunes> Slots { get; set; } = [];
+        /// Страниц расстановки в файле уже не было: их разобрали по запасу.
+        internal bool Settled;
         public string SlotsRev { get; set; } = "";
         public long SlotsAt { get; set; }
         public Dictionary<string, Account> Accounts { get; set; } = [];
         public Dictionary<string, long> Deleted { get; set; } = [];     // убранное: номер → когда
 
         /// Игрок сам ничего не сохранял. Снимки слотов не в счёт: они пишутся сами.
-        internal bool Empty => Runes.Count == 0 && Items.Count == 0;
+        internal bool Empty => Runes.Count == 0 && Items.Count == 0 && Slots.Count == 0;
     }
 
     private static Store? _store;
@@ -167,6 +169,14 @@ public static partial class Loadouts
     /// Разобрать файл; недописанные страницы отбрасываем, чтобы окно на них не споткнулось.
     internal static Store Parse(string json)
     {
+        var s = ParseRaw(json);
+        Settle(s);
+        return s;
+    }
+
+    /// То же, но прежняя расстановка ещё на своём месте: слиянию важно, чья она новее.
+    private static Store ParseRaw(string json)
+    {
         var s = JsonSerializer.Deserialize<Store>(json) ?? new Store();
         s.Lineage ??= "";
         s.SlotsRev ??= "";
@@ -176,10 +186,10 @@ public static partial class Loadouts
         static bool Bad(SavedRunes? r) => r?.Id is null || r.Name is null
             || r.Perks is not { Length: 4 } || r.Secondary is null || r.Shards is not { Length: 3 };
         s.Runes.RemoveAll(Bad);
+        s.Settled = s.Slots.Count == 0;
         s.Slots.RemoveAll(Bad);
         foreach (var id in s.Accounts.Where(a => a.Value is null).Select(a => a.Key).ToList()) s.Accounts.Remove(id);
         foreach (var a in s.Accounts.Values) (a.Slots ??= []).RemoveAll(Bad);
-        Settle(s);
         s.Items.RemoveAll(p => p?.Id is null || p.Name is null || p.Sections is null
                                || p.Sections.Any(x => x?.Name is null || x.Items is null || x.Items.Any(i => i is null)));
         return s;
@@ -226,10 +236,12 @@ public static partial class Loadouts
         }
     }
 
+    public static bool ReserveFull => Taken(Reserve) >= MaxReserve;
+
     /// Запас целиком — как в окне «Свои руны». Больше <see cref="MaxReserve"/> не берём.
     public static bool SetReserve(IReadOnlyList<SavedRunes> pages)
     {
-        if (pages.Count > MaxReserve) return false;
+        if (Taken(pages) > MaxReserve) return false;
         // И те, которых в запасе сейчас не видно: их страница стоит в слоте.
         var s = Load();
         foreach (var p in s.Runes.Concat(OthersMains(s)).Where(r => pages.All(p => p.Id != r.Id)).ToList()) Remove(p);
@@ -305,7 +317,7 @@ public static partial class Loadouts
     internal static string? StoreRunes(string name, RunePage page)
     {
         var s = Load();
-        if (Reserve.Count >= MaxReserve) return null;
+        if (ReserveFull) return null;
         var fresh = SavedRunes.From(name, page);
         s.Runes.Add(fresh);
         return Save() ? fresh.Id : null;

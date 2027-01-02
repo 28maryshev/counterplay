@@ -95,7 +95,7 @@ public static partial class RunesImporter
                 {
                     if (!Loadouts.HasRunes(victim.Page))
                     {
-                        if (Loadouts.Reserve.Count >= Loadouts.MaxReserve) return Sent.ReserveFull;
+                        if (Loadouts.ReserveFull) return Sent.ReserveFull;
                         if ((kept = Loadouts.StoreRunes(victim.Name, victim.Page)) is null) return Sent.Refused;
                     }
                     toReserve = victim.Name;

@@ -230,6 +230,7 @@ internal static partial class Program
         string Status() => Get<TextBlock>("RunesStatus") is { Visibility: Visibility.Visible } t ? t.Text : "";
         bool Lit() => apply.BorderBrush == Green;
 
+        OthersInWindow(w, shots);
         SameSet(w, lcu, shots);
 
         Console.WriteLine("правда о клиенте:");

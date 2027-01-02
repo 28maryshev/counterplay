@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Counterplay.csproj" />
     <Compile Include="..\Shared\FakeLcu.cs" />
+    <None Include="Old\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

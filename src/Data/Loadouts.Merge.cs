@@ -15,14 +15,17 @@ public static partial class Loadouts
     internal static (string Body, bool Conflict) Merge(string mine, string theirs)
     {
         Store a, b;
-        try { a = Parse(mine); } catch { return (theirs, false); }
-        try { b = Parse(theirs); } catch { return (mine, false); }
+        try { a = ParseRaw(mine); } catch { return (theirs, false); }
+        try { b = ParseRaw(theirs); } catch { return (mine, false); }
         if (b.Empty && b.Lineage != a.Lineage) return (MergeAccounts(a, b) ? JsonSerializer.Serialize(a) : mine, false);
         if (a.Empty && b.Lineage != a.Lineage) return (MergeAccounts(b, a) ? JsonSerializer.Serialize(b) : theirs, false);
         var takesTheirs = b.Absorbed.Contains(a.Lineage) && !a.Absorbed.Contains(b.Lineage);
         if (a.Lineage != b.Lineage && !takesTheirs && !a.Absorbed.Contains(b.Lineage)) return (theirs, true);
 
         var before = JsonSerializer.Serialize(a);
+        PickSlots(a, b);
+        FromSlots(a);
+        FromSlots(b);
         a.Absorbed = [.. a.Absorbed.Union(b.Absorbed)];
         if (takesTheirs) a.Lineage = b.Lineage;
         foreach (var (id, at) in b.Deleted)
@@ -35,6 +38,7 @@ public static partial class Loadouts
             if (!a.Selected.TryGetValue(champ, out var own) || a.Items.All(p => p.Id != own)) a.Selected[champ] = id;
         if (b.SlotsAt > a.SlotsAt) (a.SlotsRev, a.SlotsAt) = (b.SlotsRev, b.SlotsAt);
         MergeAccounts(a, b);
+        Settle(a);
         var after = JsonSerializer.Serialize(a);
         // Нового нет — свой текст байт в байт: проход не должен переписывать файл.
         return (after == before ? mine : after, false);
@@ -99,7 +103,7 @@ public static partial class Loadouts
         if (replace) { Backup(); MergeAccounts(b, a); _store = b; }
         else
         {
-            var runes = b.Runes.Concat(a.Runes.Where(r => b.Runes.All(x => !Same(x.ToPage(), r.ToPage())))).ToList();
+            var runes = b.Runes.Concat(a.Runes.Where(r => b.Runes.All(x => Key(x) != Key(r)))).ToList();
             if (runes.Count > MaxReserve) return false;
             // Своё переезжает в общее хозяйство: дальше компьютеры сливаются молча.
             b.Runes = runes;
