@@ -52,9 +52,20 @@ internal static partial class Program
             Loadouts.Reload();
             var c = old["Clients"]!.AsArray()[file == "full" ? 1 : 0]!;
             await pc.Board(Holds((string)c["Id"]!, (int)c["Owned"]!, [.. c["Pages"]!.AsArray().Select(p => ((string)p!["Name"]!, (int)p["Key"]!))]));
+            Loadouts.Reload();   // файл уже переписан без повторов, а сказать о них ещё не успели
             var n = Loadouts.News();
             var runes = old["File"]!["Runes"]!.AsArray().Count;
             Check($"файл 1.5.0 «{file}»: переехавшие и повторы названы верно", Fresh == added && n.Copies == (copies > 0 ? runes - Loadouts.Reserve.Count : 0), $"{Fresh}; повторов {n.Copies} из {runes}, осталось {Loadouts.Reserve.Count}");
+            if (file == "full")
+            {
+                // 1.5.0 на другом компьютере отметки «переехала» не знает и пишет файл без неё.
+                static int Moved(string body) => JsonNode.Parse(body)!["Runes"]!.AsArray().Count(x => (bool?)x!["Moved"] == true);
+                var (mine, there) = (Disk, JsonNode.Parse(Disk)!);
+                foreach (var x in there["Runes"]!.AsArray()) x!.AsObject().Remove("Moved");
+                Check("  отметка «переехала» переживает компьютер с 1.5.0", Moved(mine) > 0
+                      && Moved(Loadouts.Merge(mine, there.ToJsonString()).Body) == Moved(mine)
+                      && Moved(Loadouts.Merge(there.ToJsonString(), mine).Body) == Moved(mine), Moved(mine));
+            }
             Loadouts.Told(Loadouts.Here!, n);
             Loadouts.Reload();
             Check("  и только один раз", !Loadouts.News().Any);
@@ -71,6 +82,10 @@ internal static partial class Program
         w.UpdateRecommendations(null, null); Pump();
         var lcu = new SandboxLcu { DelayMs = 5 };
         w.ConnectLoadouts(lcu.Http(), None);
+        // ShowHidden сам отнимает фокус у любого окна: чего хотело наше, смотрим до него.
+        bool? takesFocus = null;
+        var show = w.ShowLoadoutWindow;
+        w.ShowLoadoutWindow = x => { if (x is MovedRunesWindow) takesFocus = x.ShowActivated; show(x); };
         w.ShowReadyPhase("Lobby"); Wait(0.5);
         Check("один аккаунт — окна нет", Notice is null);
         Loadouts.AddRunes("Hwei ADC", With(8229));
@@ -82,7 +97,7 @@ internal static partial class Program
         var n = Notice;
         Check("вошли в другой аккаунт — окно само", n is not null);
         if (n is null) return;
-        Check("фокуса не забирает и поверх игры не лезет", !n.ShowActivated && !n.IsActive && !n.Topmost);
+        Check("фокуса не забирает и поверх игры не лезет", takesFocus == false && !n.IsActive && !n.Topmost);
         Check("слева слоты, справа новые и откуда они", Says(n, "Чужая 1") && Says(n, "Shen - Top") && Says(n, "Hwei ADC")
               && Says(n, Loc.T("own.newsAdded", 3)) && ByText(n, Loc.T("own.newsFrom", "Main")).Count() == 3);
         Snap(n, shots, "30-news.png");
@@ -111,10 +126,27 @@ internal static partial class Program
         lcu.Enter(SandboxLcu.Home);
         w.ShowReadyPhase("Lobby"); Wait(0.6);
         Check("вернулись — о страницах второго", Notice is { } back && Says(back, Loc.T("own.newsAdded", 2)) && Says(back, Loc.T("own.newsFrom", "Smurf 2")));
+        lcu.Enter("sandbox-3", ("Третья", With(8112)));
+        w.ShowReadyPhase("Lobby"); Wait(0.6);
+        Check("сменили аккаунт при открытом окне — оно уже о новом", Notice is { Account: "sandbox-3" } third && Says(third, "Третья"), Notice?.Account);
+        lcu.Enter(SandboxLcu.Home);
+        w.ShowReadyPhase("Lobby"); Wait(0.6);
+        Check("  а непрочитанное на прежнем не пропало", Notice is { Account: SandboxLcu.Home } home && Says(home, Loc.T("own.newsAdded", 3)), Notice?.Account);
         if (Notice is { } last) Press(ByText(last, Loc.T("own.newsOpen")).First());
         Wait(0.6);
         Check("кнопка открывает «Свои руны»", Open<OwnRunesWindow>() is not null && Notice is null);
-        Open<OwnRunesWindow>()?.Close();
+        Open<OwnRunesWindow>()?.Close(); Wait(0.3);
+        Loadouts.ForgetTold();
+        w.ShowReadyPhase("Lobby"); Wait(0.6);
+        var before = Notice;
+        w.OpenOwnRunes(); Wait(0.3);
+        Check("открыл «Свои руны» сам — окно убрали", before is not null && Notice is null);
+        Open<OwnRunesWindow>()?.Close(); Wait(0.3);
+        Loadouts.ForgetTold();
+        w.ShowReadyPhase("Lobby"); Wait(0.6);
+        before = Notice;
+        w.Close(); Pump();   // в песочнице крестик прячет в трей
+        Check("программа ушла в трей — и окно с ней", before is not null && Notice is null);
         Check("в клиент ничего не писали", was.StartsWith("Чужая 1") && lcu.Names.StartsWith("Shen - Top"), lcu.Names);
         Clean();
     }
